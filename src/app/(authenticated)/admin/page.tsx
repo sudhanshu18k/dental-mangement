@@ -1720,150 +1720,176 @@ export default function AdminPage() {
 
 
       {assignModal && (
-        <div className="modal-overlay" onClick={() => setAssignModal(null)}>
-          <div className="modal-content" style={{ width: '480px', maxWidth: '95vw' }} onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2 className="modal-title">
-                <CreditCard size={22} color="#059669" />
-                Assign Plan & Mark Paid
-              </h2>
-              <button onClick={() => setAssignModal(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', padding: '0.25rem' }}>
-                <X size={22} />
+        <div style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15, 23, 42, 0.65)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', padding: '1rem' }} onClick={() => setAssignModal(null)}>
+          <div className="animate-slide-up" style={{ width: '440px', maxWidth: '100%', background: '#ffffff', borderRadius: '1.25rem', boxShadow: '0 20px 40px -8px rgba(0, 0, 0, 0.3)', overflow: 'hidden' }} onClick={e => e.stopPropagation()}>
+            <div style={{ padding: '1.5rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0f172a' }}>
+                  <CreditCard size={16} strokeWidth={2.5} />
+                </div>
+                <h2 style={{ fontSize: '1.1rem', fontWeight: 800, margin: 0, color: '#0f172a', letterSpacing: '-0.02em' }}>
+                  Assign Plan & Pay
+                </h2>
+              </div>
+              <button onClick={() => setAssignModal(null)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#94a3b8', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.2s' }}>
+                <X size={20} />
               </button>
             </div>
 
-            <div style={{ padding: '1rem', background: '#f0fdf4', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <Eye size={18} color="#059669" />
-              <div>
-                <div style={{ fontWeight: 700, color: '#166534', fontSize: '0.9rem' }}>{assignModal.email}</div>
-                <div style={{ fontSize: '0.75rem', color: '#16a34a' }}>Clinic ID: {assignModal.clinicId.slice(0, 12)}...</div>
+            <div style={{ padding: '0 1.5rem 1.5rem 1.5rem' }}>
+              <div style={{ padding: '1rem', background: '#f8fafc', border: '1px solid #f1f5f9', borderRadius: '0.75rem', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', flexShrink: 0 }}>
+                  <Eye size={18} />
+                </div>
+                <div style={{ overflow: 'hidden' }}>
+                  <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.9rem', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{assignModal.email}</div>
+                  <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 500 }}>ID: {assignModal.clinicId.slice(0, 10)}...</div>
+                </div>
               </div>
+
+              {plans.filter(p => p.isActive).length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '2rem 1rem', background: '#f8fafc', borderRadius: '0.75rem', border: '1px dashed #cbd5e1' }}>
+                  <Crown size={28} style={{ marginBottom: '0.75rem', color: '#cbd5e1' }} />
+                  <p style={{ color: '#64748b', fontWeight: 500, margin: 0, fontSize: '0.9rem' }}>No active plans available.</p>
+                </div>
+              ) : (
+                <>
+                  <div style={{ marginBottom: '1.25rem' }}>
+                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#475569', marginBottom: '0.4rem' }}>Select Plan</label>
+                    <select
+                      value={assignPlanId}
+                      onChange={e => setAssignPlanId(e.target.value)}
+                      style={{ width: '100%', padding: '0.85rem 1rem', borderRadius: '0.75rem', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.9rem', fontWeight: 600, color: '#0f172a', outline: 'none', cursor: 'pointer', appearance: 'none', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}
+                    >
+                      {plans.filter(p => p.isActive).map(p => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} — ₹{p.monthlyPrice}/mo · ₹{p.yearlyPrice}/yr
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div style={{ marginBottom: '1.5rem' }}>
+                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#475569', marginBottom: '0.4rem' }}>Billing Cycle</label>
+                    <div style={{ display: 'flex', background: '#f1f5f9', padding: '0.25rem', borderRadius: '0.75rem' }}>
+                      <button
+                        onClick={() => setAssignCycle('monthly')}
+                        style={{
+                          flex: 1, padding: '0.6rem', borderRadius: '0.5rem', border: 'none',
+                          background: assignCycle === 'monthly' ? '#ffffff' : 'transparent', cursor: 'pointer', textAlign: 'center', transition: 'all 0.2s',
+                          boxShadow: assignCycle === 'monthly' ? '0 2px 8px rgba(0,0,0,0.08)' : 'none'
+                        }}
+                      >
+                        <div style={{ fontWeight: 700, color: assignCycle === 'monthly' ? '#0f172a' : '#64748b', fontSize: '0.85rem' }}>Monthly</div>
+                        <div style={{ fontSize: '0.75rem', color: assignCycle === 'monthly' ? '#475569' : '#94a3b8', marginTop: '0.1rem', fontWeight: 500 }}>
+                          ₹{plans.find(p => p.id === assignPlanId)?.monthlyPrice.toLocaleString() || 0}
+                        </div>
+                      </button>
+                      <button
+                        onClick={() => setAssignCycle('yearly')}
+                        style={{
+                          flex: 1, padding: '0.6rem', borderRadius: '0.5rem', border: 'none',
+                          background: assignCycle === 'yearly' ? '#ffffff' : 'transparent', cursor: 'pointer', textAlign: 'center', transition: 'all 0.2s',
+                          boxShadow: assignCycle === 'yearly' ? '0 2px 8px rgba(0,0,0,0.08)' : 'none'
+                        }}
+                      >
+                        <div style={{ fontWeight: 700, color: assignCycle === 'yearly' ? '#0f172a' : '#64748b', fontSize: '0.85rem' }}>Yearly</div>
+                        <div style={{ fontSize: '0.75rem', color: assignCycle === 'yearly' ? '#475569' : '#94a3b8', marginTop: '0.1rem', fontWeight: 500 }}>
+                          ₹{plans.find(p => p.id === assignPlanId)?.yearlyPrice.toLocaleString() || 0}
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div style={{ borderTop: '1px solid #f1f5f9', margin: '1.5rem -1.5rem', padding: '1.5rem 1.5rem 0 1.5rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+                      <h4 style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>Payment Details</h4>
+                      <span style={{ fontSize: '0.65rem', color: '#64748b', fontWeight: 600, background: '#f1f5f9', padding: '0.2rem 0.5rem', borderRadius: '1rem' }}>Optional</span>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                      <div style={{ gridColumn: '1 / -1' }}>
+                        <div style={{ display: 'flex', background: '#f1f5f9', padding: '0.25rem', borderRadius: '0.75rem' }}>
+                          <button
+                            type="button"
+                            onClick={() => setAssignPaymentMethod('upi')}
+                            style={{
+                              flex: 1, padding: '0.5rem', border: 'none', borderRadius: '0.5rem',
+                              background: assignPaymentMethod === 'upi' ? '#ffffff' : 'transparent', 
+                              color: assignPaymentMethod === 'upi' ? '#0f172a' : '#64748b',
+                              fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', transition: 'all 0.2s',
+                              boxShadow: assignPaymentMethod === 'upi' ? '0 2px 8px rgba(0,0,0,0.08)' : 'none'
+                            }}
+                          >
+                            UPI
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAssignPaymentMethod('cash')}
+                            style={{
+                              flex: 1, padding: '0.5rem', border: 'none', borderRadius: '0.5rem',
+                              background: assignPaymentMethod === 'cash' ? '#ffffff' : 'transparent', 
+                              color: assignPaymentMethod === 'cash' ? '#0f172a' : '#64748b',
+                              fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', transition: 'all 0.2s',
+                              boxShadow: assignPaymentMethod === 'cash' ? '0 2px 8px rgba(0,0,0,0.08)' : 'none'
+                            }}
+                          >
+                            Cash
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 600, color: '#64748b', marginBottom: '0.3rem' }}>Amount (₹)</label>
+                        <input 
+                          type="number" 
+                          style={{ width: '100%', padding: '0.75rem 1rem', borderRadius: '0.75rem', border: '1px solid #cbd5e1', fontSize: '0.9rem', fontWeight: 600, outline: 'none' }}
+                          value={assignPaymentAmount}
+                          onChange={e => setAssignPaymentAmount(e.target.value)}
+                          placeholder="0"
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 600, color: '#64748b', marginBottom: '0.3rem' }}>Date</label>
+                        <input 
+                          type="date" 
+                          style={{ width: '100%', padding: '0.75rem 1rem', borderRadius: '0.75rem', border: '1px solid #cbd5e1', fontSize: '0.9rem', fontWeight: 600, outline: 'none', color: 'var(--on-surface)' }}
+                          value={assignPaymentDate}
+                          onChange={e => setAssignPaymentDate(e.target.value)}
+                        />
+                      </div>
+                      <div style={{ gridColumn: '1 / -1' }}>
+                        <input 
+                          type="text" 
+                          style={{ width: '100%', padding: '0.75rem 1rem', borderRadius: '0.75rem', border: '1px solid #cbd5e1', fontSize: '0.9rem', fontWeight: 500, outline: 'none' }}
+                          value={assignUpiRef}
+                          onChange={e => setAssignUpiRef(e.target.value)}
+                          placeholder={assignPaymentMethod === 'upi' ? "UPI Reference ID (e.g. 1234567890)" : "Receipt Note (e.g. Cash Receipt #123)"}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '0.75rem', marginTop: '2rem' }}>
+                    <button onClick={() => setAssignModal(null)} style={{ flex: 1, padding: '0.85rem', borderRadius: '0.75rem', border: '1px solid #e2e8f0', background: '#ffffff', color: '#475569', fontWeight: 700, fontSize: '0.9rem', cursor: 'pointer', transition: 'all 0.2s' }}>
+                      Cancel
+                    </button>
+                    <button 
+                      onClick={handleAssignPlan} 
+                      disabled={savingAssign} 
+                      style={{ 
+                        flex: 2, padding: '0.85rem', borderRadius: '0.75rem', border: 'none', background: '#0f172a', color: '#ffffff', fontWeight: 700, fontSize: '0.9rem', cursor: 'pointer', transition: 'all 0.2s',
+                        display: 'flex', alignItems: 'center', justifyItems: 'center', justifyContent: 'center', gap: '0.5rem',
+                        boxShadow: '0 8px 16px rgba(15,23,42,0.2)', opacity: savingAssign ? 0.7 : 1
+                      }}
+                    >
+                      {savingAssign ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle size={16} />}
+                      {savingAssign ? 'Processing...' : 'Activate Plan'}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
-
-            {plans.filter(p => p.isActive).length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '2rem', color: '#94a3b8' }}>
-                <Crown size={32} style={{ marginBottom: '0.5rem', opacity: 0.4 }} />
-                <p>No active plans available. Create a plan first.</p>
-              </div>
-            ) : (
-              <>
-                <div className="form-group">
-                  <label className="form-label">Select Plan</label>
-                  <select
-                    className="form-select"
-                    value={assignPlanId}
-                    onChange={e => setAssignPlanId(e.target.value)}
-                    style={{ width: '100%' }}
-                  >
-                    {plans.filter(p => p.isActive).map(p => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} — ₹{p.monthlyPrice}/mo · ₹{p.yearlyPrice}/yr
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">Billing Cycle</label>
-                  <div style={{ display: 'flex', gap: '0.75rem' }}>
-                    <button
-                      onClick={() => setAssignCycle('monthly')}
-                      style={{
-                        flex: 1, padding: '1rem', borderRadius: 'var(--radius-md)', border: assignCycle === 'monthly' ? '2px solid #059669' : '1px solid #e2e8f0',
-                        background: assignCycle === 'monthly' ? '#f0fdf4' : '#fff', cursor: 'pointer', textAlign: 'center', transition: 'all 0.2s'
-                      }}
-                    >
-                      <div style={{ fontWeight: 700, color: assignCycle === 'monthly' ? '#166534' : 'var(--on-surface)', fontSize: '1rem' }}>Monthly</div>
-                      <div style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '0.2rem' }}>
-                        ₹{plans.find(p => p.id === assignPlanId)?.monthlyPrice.toLocaleString() || 0}/mo
-                      </div>
-                    </button>
-                    <button
-                      onClick={() => setAssignCycle('yearly')}
-                      style={{
-                        flex: 1, padding: '1rem', borderRadius: 'var(--radius-md)', border: assignCycle === 'yearly' ? '2px solid #059669' : '1px solid #e2e8f0',
-                        background: assignCycle === 'yearly' ? '#f0fdf4' : '#fff', cursor: 'pointer', textAlign: 'center', transition: 'all 0.2s'
-                      }}
-                    >
-                      <div style={{ fontWeight: 700, color: assignCycle === 'yearly' ? '#166534' : 'var(--on-surface)', fontSize: '1rem' }}>Yearly</div>
-                      <div style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '0.2rem' }}>
-                        ₹{plans.find(p => p.id === assignPlanId)?.yearlyPrice.toLocaleString() || 0}/yr
-                      </div>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="form-group" style={{ marginTop: '1rem', borderTop: '1px solid #f1f5f9', paddingTop: '1rem' }}>
-                  <h4 style={{ fontSize: '0.85rem', fontWeight: 700, color: '#475569', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <CreditCard size={16} color="#059669" /> Payment Proof <span style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 500 }}>(Optional)</span>
-                  </h4>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                    <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                      <button
-                        type="button"
-                        onClick={() => setAssignPaymentMethod('upi')}
-                        style={{
-                          flex: 1, padding: '0.5rem', borderRadius: '0.5rem', border: assignPaymentMethod === 'upi' ? '2px solid #059669' : '1px solid #e2e8f0',
-                          background: assignPaymentMethod === 'upi' ? '#f0fdf4' : '#fff', color: assignPaymentMethod === 'upi' ? '#059669' : '#64748b',
-                          fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', transition: 'all 0.2s'
-                        }}
-                      >
-                        UPI
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAssignPaymentMethod('cash')}
-                        style={{
-                          flex: 1, padding: '0.5rem', borderRadius: '0.5rem', border: assignPaymentMethod === 'cash' ? '2px solid #059669' : '1px solid #e2e8f0',
-                          background: assignPaymentMethod === 'cash' ? '#f0fdf4' : '#fff', color: assignPaymentMethod === 'cash' ? '#059669' : '#64748b',
-                          fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', transition: 'all 0.2s'
-                        }}
-                      >
-                        Cash
-                      </button>
-                    </div>
-                    <div>
-                      <label className="form-label" style={{ fontSize: '0.75rem' }}>Amount Paid (₹)</label>
-                      <input 
-                        type="number" 
-                        style={{ width: '100%', padding: '0.75rem 1rem', borderRadius: '0.5rem', border: '1px solid #e2e8f0', fontSize: '0.9rem' }}
-                        value={assignPaymentAmount}
-                        onChange={e => setAssignPaymentAmount(e.target.value)}
-                        placeholder="0"
-                      />
-                    </div>
-                    <div>
-                      <label className="form-label" style={{ fontSize: '0.75rem' }}>Payment Date</label>
-                      <input 
-                        type="date" 
-                        style={{ width: '100%', padding: '0.75rem 1rem', borderRadius: '0.5rem', border: '1px solid #e2e8f0', fontSize: '0.9rem' }}
-                        value={assignPaymentDate}
-                        onChange={e => setAssignPaymentDate(e.target.value)}
-                      />
-                    </div>
-                    <div style={{ gridColumn: '1 / -1' }}>
-                      <label className="form-label" style={{ fontSize: '0.75rem' }}>
-                        {assignPaymentMethod === 'upi' ? 'UPI Reference ID' : 'Receipt Number or Note'} <span style={{ color: '#94a3b8', fontWeight: 'normal' }}>(Optional)</span>
-                      </label>
-                      <input 
-                        type="text" 
-                        style={{ width: '100%', padding: '0.75rem 1rem', borderRadius: '0.5rem', border: '1px solid #e2e8f0', fontSize: '0.9rem' }}
-                        value={assignUpiRef}
-                        onChange={e => setAssignUpiRef(e.target.value)}
-                        placeholder={assignPaymentMethod === 'upi' ? "e.g. UPI1234567890" : "e.g. Cash Receipt #123"}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '1rem' }}>
-                  <button onClick={() => setAssignModal(null)} className="btn btn-secondary btn-sm">Cancel</button>
-                  <button onClick={handleAssignPlan} className="btn btn-primary btn-sm" disabled={savingAssign} style={{ background: '#059669' }}>
-                    <CreditCard size={16} /> {savingAssign ? 'Saving...' : 'Assign & Mark Paid'}
-                  </button>
-                </div>
-              </>
-            )}
           </div>
         </div>
       )}

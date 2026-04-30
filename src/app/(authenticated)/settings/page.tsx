@@ -8,16 +8,17 @@ import { doc, updateDoc } from 'firebase/firestore';
 import {
   User, Shield, Building2, Palette, Eye, EyeOff,
   Check, AlertCircle, Users, CalendarDays, Receipt,
-  Save, Phone, MapPin, CreditCard, Moon, Database, Upload, CloudOff, Cloud, Trash2, Clock, Download, FileSpreadsheet, LifeBuoy, Send
+  Save, Phone, MapPin, CreditCard, Moon, Database, Upload, CloudOff, Cloud, Trash2, Clock, Download, FileSpreadsheet, LifeBuoy, Send, MessageSquare
 } from 'lucide-react';
 // types imported elsewhere or unnecessary
 
-type TabId = 'profile' | 'security' | 'clinic' | 'appearance' | 'data' | 'support';
+type TabId = 'profile' | 'security' | 'clinic' | 'messaging' | 'appearance' | 'data' | 'support';
 
 const TABS: { id: TabId; label: string; icon: React.ElementType }[] = [
   { id: 'profile', label: 'Profile', icon: User },
   { id: 'security', label: 'Security', icon: Shield },
   { id: 'clinic', label: 'Clinic', icon: Building2 },
+  { id: 'messaging', label: 'Messaging', icon: MessageSquare },
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'data', label: 'Data', icon: Database },
   { id: 'support', label: 'Support', icon: LifeBuoy },
@@ -61,6 +62,11 @@ export default function SettingsPage() {
   const [clinicUPI, setClinicUPI] = useState('');
   const [clinicMsg, setClinicMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  // Messaging state
+  const [msgApptConfirm, setMsgApptConfirm] = useState('Hi [Patient Name], your appointment is confirmed for [Date] at [Time].');
+  const [msgFollowUp, setMsgFollowUp] = useState('Hi [Patient Name], it is time for your follow-up checkup for [Treatment]. Please contact us to book.');
+  const [messagingMsg, setMessagingMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
   // Appearance state
   const [selectedTheme, setSelectedTheme] = useState('ocean');
   const [isDark, setIsDark] = useState(false);
@@ -93,6 +99,16 @@ export default function SettingsPage() {
     } else if (activeClinic) {
       setClinicName(activeClinic.name);
     }
+
+    const savedTemplates = localStorage.getItem('smilesync_templates');
+    if (savedTemplates) {
+      try {
+        const data = JSON.parse(savedTemplates);
+        if (data.apptConfirm) setMsgApptConfirm(data.apptConfirm);
+        if (data.followUp) setMsgFollowUp(data.followUp);
+      } catch {}
+    }
+
     const savedTheme = localStorage.getItem('smilesync_theme');
     if (savedTheme) setSelectedTheme(savedTheme);
     
@@ -179,6 +195,13 @@ export default function SettingsPage() {
       setClinicMsg({ type: 'error', text: 'Failed to update clinic configuration in the cloud.' });
     }
     setTimeout(() => setClinicMsg(null), 3000);
+  };
+
+  // Save messaging templates
+  const handleSaveTemplates = () => {
+    localStorage.setItem('smilesync_templates', JSON.stringify({ apptConfirm: msgApptConfirm, followUp: msgFollowUp }));
+    setMessagingMsg({ type: 'success', text: 'Messaging templates saved successfully!' });
+    setTimeout(() => setMessagingMsg(null), 3000);
   };
 
   // Save theme & broadcast to ThemeProvider
@@ -703,6 +726,50 @@ export default function SettingsPage() {
 
               <button className="btn btn-primary" onClick={handleSaveClinic} style={{ marginTop: '0.5rem' }}>
                 <Save size={16} /> Save Clinic Settings
+              </button>
+            </div>
+          )}
+
+          {/* ═══ MESSAGING TAB ═══ */}
+          {activeTab === 'messaging' && (
+            <div className="settings-panel">
+              <h2 className="settings-panel-title">
+                <MessageSquare size={20} /> Communication Templates
+              </h2>
+              <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1.25rem' }}>
+                Customize the default messages sent to patients via WhatsApp or SMS. Use placeholders like <code>[Patient Name]</code>, <code>[Date]</code>, <code>[Time]</code>, and <code>[Treatment]</code>.
+              </p>
+
+              <div className="form-group">
+                <label className="form-label">Appointment Confirmation Message</label>
+                <textarea 
+                  className="form-input" 
+                  value={msgApptConfirm} 
+                  onChange={e => setMsgApptConfirm(e.target.value)} 
+                  placeholder="Hi [Patient Name], your appointment is confirmed for [Date] at [Time]."
+                  style={{ minHeight: '80px', resize: 'vertical' }}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Follow-up Reminder Message</label>
+                <textarea 
+                  className="form-input" 
+                  value={msgFollowUp} 
+                  onChange={e => setMsgFollowUp(e.target.value)} 
+                  placeholder="Hi [Patient Name], it is time for your follow-up checkup for [Treatment]. Please contact us to book."
+                  style={{ minHeight: '80px', resize: 'vertical' }}
+                />
+              </div>
+
+              {messagingMsg && (
+                <div className={`settings-msg settings-msg-${messagingMsg.type}`}>
+                  <Check size={15} /> {messagingMsg.text}
+                </div>
+              )}
+
+              <button className="btn btn-primary" onClick={handleSaveTemplates} style={{ marginTop: '0.5rem' }}>
+                <Save size={16} /> Save Templates
               </button>
             </div>
           )}
