@@ -100,13 +100,18 @@ export default function SettingsPage() {
       setClinicName(activeClinic.name);
     }
 
-    const savedTemplates = localStorage.getItem('smilesync_templates');
-    if (savedTemplates) {
-      try {
-        const data = JSON.parse(savedTemplates);
-        if (data.apptConfirm) setMsgApptConfirm(data.apptConfirm);
-        if (data.followUp) setMsgFollowUp(data.followUp);
-      } catch {}
+    if (activeClinic?.messagingTemplates) {
+      if (activeClinic.messagingTemplates.apptConfirm) setMsgApptConfirm(activeClinic.messagingTemplates.apptConfirm);
+      if (activeClinic.messagingTemplates.followUp) setMsgFollowUp(activeClinic.messagingTemplates.followUp);
+    } else {
+      const savedTemplates = localStorage.getItem('smilesync_templates');
+      if (savedTemplates) {
+        try {
+          const data = JSON.parse(savedTemplates);
+          if (data.apptConfirm) setMsgApptConfirm(data.apptConfirm);
+          if (data.followUp) setMsgFollowUp(data.followUp);
+        } catch {}
+      }
     }
 
     const savedTheme = localStorage.getItem('smilesync_theme');
@@ -198,9 +203,19 @@ export default function SettingsPage() {
   };
 
   // Save messaging templates
-  const handleSaveTemplates = () => {
-    localStorage.setItem('smilesync_templates', JSON.stringify({ apptConfirm: msgApptConfirm, followUp: msgFollowUp }));
-    setMessagingMsg({ type: 'success', text: 'Messaging templates saved successfully!' });
+  const handleSaveTemplates = async () => {
+    try {
+      if (activeClinicId) {
+        await updateDoc(doc(db, 'clinics', activeClinicId), {
+          'messagingTemplates.apptConfirm': msgApptConfirm,
+          'messagingTemplates.followUp': msgFollowUp
+        });
+      }
+      localStorage.setItem('smilesync_templates', JSON.stringify({ apptConfirm: msgApptConfirm, followUp: msgFollowUp }));
+      setMessagingMsg({ type: 'success', text: 'Messaging templates saved to the cloud successfully!' });
+    } catch {
+      setMessagingMsg({ type: 'error', text: 'Failed to save messaging templates to the cloud.' });
+    }
     setTimeout(() => setMessagingMsg(null), 3000);
   };
 

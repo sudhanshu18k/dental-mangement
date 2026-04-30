@@ -90,6 +90,10 @@ export type Clinic = {
   subscriptionStartDate?: string;
   trialStartDate?: string;
   createdAt?: string;
+  messagingTemplates?: {
+    apptConfirm: string;
+    followUp: string;
+  };
 };
 
 export type UserData = {

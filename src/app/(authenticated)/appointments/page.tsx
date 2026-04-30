@@ -468,23 +468,34 @@ export default function AppointmentsPage() {
     const hour = parseInt(h);
     const timeLabel = `${hour > 12 ? hour - 12 : hour}:${m} ${hour >= 12 ? 'PM' : 'AM'}`;
 
-    const message = [
-      `*APPOINTMENT REMINDER*`,
-      `--------------------------`,
-      `Hello ${patient.name},`,
-      ``,
-      `Your dental visit at *${clinicLabel}* is scheduled for:`,
-      ``,
-      `📅  ${dateLabel}`,
-      `⏰  ${timeLabel}`,
-      appt.treatmentType ? `🦷  ${appt.treatmentType}` : '',
-      ``,
-      `📍 *Location:* ${clinicAddress || 'Our Clinic'}`,
-      ``,
-      `Please try to arrive 5–10 minutes early. We look forward to seeing you! ✨`,
-      `--------------------------`,
-      `_Reply to this message if you need to reschedule._`
-    ].filter(Boolean).join('\n');
+    const customTemplate = useStore.getState().activeClinic?.messagingTemplates?.apptConfirm;
+    let message = '';
+    
+    if (customTemplate) {
+      message = customTemplate
+        .replace(/\[Patient Name\]/g, patient.name)
+        .replace(/\[Date\]/g, dateLabel)
+        .replace(/\[Time\]/g, timeLabel)
+        .replace(/\[Treatment\]/g, appt.treatmentType || '');
+    } else {
+      message = [
+        `*APPOINTMENT REMINDER*`,
+        `--------------------------`,
+        `Hello ${patient.name},`,
+        ``,
+        `Your dental visit at *${clinicLabel}* is scheduled for:`,
+        ``,
+        `📅  ${dateLabel}`,
+        `⏰  ${timeLabel}`,
+        appt.treatmentType ? `🦷  ${appt.treatmentType}` : '',
+        ``,
+        `📍 *Location:* ${clinicAddress || 'Our Clinic'}`,
+        ``,
+        `Please try to arrive 5–10 minutes early. We look forward to seeing you! ✨`,
+        `--------------------------`,
+        `_Reply to this message if you need to reschedule._`
+      ].filter(Boolean).join('\n');
+    }
 
     // Clean phone number and open WhatsApp
     const cleanPhone = patient.phone.replace(/[^0-9+]/g, '');
