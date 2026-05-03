@@ -76,38 +76,32 @@ export default function Sidebar() {
   return (
     <aside className="sidebar">
       {/* Brand & Clinic Switcher */}
-      <div className="sidebar-brand" style={{ position: 'relative' }}>
-        <div 
-          className="sidebar-user-tile"
-          style={{ width: '100%', marginBottom: 0, padding: '0.75rem', display: 'flex', gap: '0.5rem', background: 'transparent', border: '1px solid var(--outline-variant)' }}
-        >
-          <div className="sidebar-logo" style={{ width: '32px', height: '32px', fontSize: '1rem', borderRadius: '8px' }}>
-            {activeClinic?.name?.slice(0, 2).toUpperCase() || 'SS'}
-          </div>
-          <div className="sidebar-user-info" style={{ textAlign: 'left' }}>
-            <div className="userName" style={{ fontSize: '0.9rem' }}>{activeClinic?.name || 'SmileSync'}</div>
-            <div className="userEmail" style={{ fontSize: '0.65rem' }}>WORKSPACE</div>
-          </div>
+      <div className="sidebar-brand">
+        <div className="sidebar-logo">
+          {activeClinic?.name?.slice(0, 1).toUpperCase() || 'S'}
+        </div>
+        <div className="sidebar-brand-text">
+          SmileSync
         </div>
       </div>
 
       {/* Subscription Badge */}
       {badge && (
         <div className="sidebar-sub-badge" style={{
-          margin: '0 0.75rem 0.5rem',
-          padding: '0.4rem 0.75rem',
-          borderRadius: '0.6rem',
+          margin: '0 0.75rem 1.5rem',
+          padding: '0.6rem 0.85rem',
+          borderRadius: '1rem',
           background: badge.bg,
           color: badge.color,
-          fontSize: '0.72rem',
-          fontWeight: 700,
+          fontSize: '0.75rem',
+          fontWeight: 800,
           display: 'flex',
           alignItems: 'center',
-          gap: '0.35rem',
-          letterSpacing: '0.02em',
+          gap: '0.5rem',
+          border: `1px solid ${badge.color}22`
         }}>
-          <badge.icon size={13} strokeWidth={2.5} />
-          {badge.label}
+          <badge.icon size={14} strokeWidth={3} />
+          <span>{badge.label}</span>
         </div>
       )}
 
@@ -115,7 +109,6 @@ export default function Sidebar() {
       <nav className="sidebar-nav">
         {navItems.map((item) => {
           const isActive = pathname === item.path || pathname?.startsWith(item.path + '/');
-          // Rename 'Admin' to 'Settings' visually if it points to /settings
           const itemName = item.name === 'Admin' ? 'Settings' : item.name;
           return (
             <Link
@@ -126,72 +119,146 @@ export default function Sidebar() {
               <item.icon size={20} strokeWidth={isActive ? 2.5 : 2} />
               <span className="nav-label">{itemName}</span>
               {item.name === 'Follow-ups' && pendingFollowUpCount > 0 && (
-                <span className="sidebar-followup-badge">{pendingFollowUpCount}</span>
+                <span className="sidebar-followup-badge" style={{
+                  marginLeft: 'auto',
+                  background: '#ef4444',
+                  color: 'white',
+                  fontSize: '0.7rem',
+                  fontWeight: 900,
+                  padding: '2px 6px',
+                  borderRadius: '6px',
+                  boxShadow: '0 4px 8px rgba(239, 68, 68, 0.3)'
+                }}>
+                  {pendingFollowUpCount}
+                </span>
               )}
             </Link>
           );
         })}
+        
         {/* SUPER ADMIN CONTROL CENTER */}
         {isSuperAdmin && (
           <Link
             href="/admin"
             className={`nav-link ${pathname === '/admin' ? 'active' : ''}`}
             style={{ 
-              marginTop: '1.5rem', 
+              marginTop: '2rem', 
               color: pathname === '/admin' ? '#ffffff' : '#f43f5e', 
               background: pathname === '/admin' ? 'linear-gradient(135deg, #f43f5e, #e11d48)' : 'rgba(244, 63, 94, 0.05)',
               border: pathname === '/admin' ? 'none' : '1px solid rgba(244, 63, 94, 0.15)',
-              boxShadow: pathname === '/admin' ? '0 8px 16px rgba(225, 29, 72, 0.2)' : 'none',
               padding: '0.9rem 1.25rem'
             }}
           >
-            <Shield size={20} strokeWidth={pathname === '/admin' ? 2.5 : 2} />
+            <Shield size={20} strokeWidth={2.5} />
             <span className="nav-label" style={{ fontWeight: 800 }}>Admin Center</span>
           </Link>
         )}
       </nav>
 
       {/* User Card Footer */}
-      <div className="sidebar-footer" ref={menuRef}>
+      <div className="sidebar-footer" ref={menuRef} style={{ border: 'none', paddingTop: 0 }}>
         <button
           className={`sidebar-user-tile ${menuOpen ? 'active' : ''}`}
           onClick={() => setMenuOpen(!menuOpen)}
+          style={{
+            background: 'var(--surface)',
+            border: '1px solid var(--outline-variant)',
+            borderRadius: '1.25rem',
+            padding: '0.85rem',
+            width: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.75rem',
+            transition: 'var(--transition-fast)'
+          }}
         >
-          <div className="sidebar-avatar">
+          <div className="sidebar-avatar" style={{ 
+            width: '40px', 
+            height: '40px', 
+            borderRadius: '10px', 
+            background: 'var(--primary-container)', 
+            color: 'white', 
+            display: 'flex', 
+            alignItems: 'center', 
+            justifyContent: 'center',
+            fontWeight: 800,
+            fontSize: '0.9rem'
+          }}>
             {initials}
           </div>
-          <div className="sidebar-user-info">
-            <div className="userName">{displayName}</div>
-            <div className="userEmail">{email}</div>
+          <div className="sidebar-user-info" style={{ textAlign: 'left', flex: 1 }}>
+            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--on-surface)' }}>{displayName}</div>
+            <div style={{ fontSize: '0.7rem', color: 'var(--on-surface-variant)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '120px' }}>{email}</div>
           </div>
-          <div className="sidebar-chevron">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+          <div className="sidebar-chevron" style={{ opacity: 0.5 }}>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m18 15-6-6-6 6"/></svg>
           </div>
         </button>
 
         {/* Popup Menu */}
         {menuOpen && (
-          <div className="sidebar-popup-menu">
+          <div className="sidebar-popup-menu" style={{
+            position: 'absolute',
+            bottom: '100%',
+            left: '1.25rem',
+            right: '1.25rem',
+            marginBottom: '0.75rem',
+            background: 'white',
+            borderRadius: '1.25rem',
+            boxShadow: '0 20px 50px rgba(0,0,0,0.1)',
+            border: '1px solid var(--outline-variant)',
+            overflow: 'hidden',
+            padding: '0.5rem',
+            zIndex: 100
+          }}>
             <button
               className="sidebar-popup-item"
               onClick={() => { setMenuOpen(false); router.push('/settings'); }}
+              style={{
+                width: '100%',
+                padding: '0.75rem 1rem',
+                borderRadius: '0.85rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.75rem',
+                border: 'none',
+                background: 'transparent',
+                color: 'var(--on-surface)',
+                fontWeight: 600,
+                fontSize: '0.9rem',
+                cursor: 'pointer'
+              }}
             >
-              <Settings size={15} />
+              <Settings size={16} />
               <span>Settings</span>
             </button>
-            <div className="sidebar-popup-divider" />
+            <div className="sidebar-popup-divider" style={{ height: '1px', background: 'var(--outline-variant)', margin: '0.5rem' }} />
             <button
               className="sidebar-popup-item sidebar-popup-danger"
               onClick={handleSignOut}
+              style={{
+                width: '100%',
+                padding: '0.75rem 1rem',
+                borderRadius: '0.85rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.75rem',
+                border: 'none',
+                background: 'transparent',
+                color: '#ef4444',
+                fontWeight: 600,
+                fontSize: '0.9rem',
+                cursor: 'pointer'
+              }}
             >
-              <LogOut size={15} />
+              <LogOut size={16} />
               <span>Sign Out</span>
             </button>
           </div>
         )}
         
-        <div className="sidebar-legal">
-          Made by AEONS LAB
+        <div className="sidebar-legal" style={{ marginTop: '1.5rem', fontSize: '0.65rem', textAlign: 'center', color: 'var(--on-surface-variant)', fontWeight: 600, opacity: 0.5, letterSpacing: '0.05em' }}>
+          POWERED BY AEONS LAB
         </div>
       </div>
     </aside>

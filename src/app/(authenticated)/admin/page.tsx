@@ -114,18 +114,6 @@ export default function AdminPage() {
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
 
-  useEffect(() => {
-    if (isLoading) return;
-    const adminEmail = user?.primaryEmailAddress?.emailAddress;
-    const isSuperAdmin = userData?.isSuperAdmin || isSuperAdminEmail(userData?.email) || isSuperAdminEmail(adminEmail);
-
-    if (!isSuperAdmin) {
-      router.push('/dashboard');
-      return;
-    }
-    fetchAdminData();
-  }, [userData, isLoading, router]);
-
   // Realtime subscription plans
   useEffect(() => {
     const unsub = onSnapshot(collection(db, 'subscriptionPlans'), (snap) => {
@@ -289,7 +277,7 @@ export default function AdminPage() {
     });
   };
 
-  const fetchAdminData = async () => {
+  const fetchAdminData = useCallback(async () => {
     setLoadingData(true);
     try {
       const usersSnap = await getDocs(collection(db, 'users'));
@@ -357,7 +345,19 @@ export default function AdminPage() {
     } finally {
       setLoadingData(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (isLoading) return;
+    const adminEmail = user?.primaryEmailAddress?.emailAddress;
+    const isSuperAdmin = userData?.isSuperAdmin || isSuperAdminEmail(userData?.email) || isSuperAdminEmail(adminEmail);
+
+    if (!isSuperAdmin) {
+      router.push('/dashboard');
+      return;
+    }
+    fetchAdminData();
+  }, [userData, isLoading, router, user, fetchAdminData]);
 
   // ─── Plan CRUD ───
   const handleCreateOrUpdatePlan = async () => {
