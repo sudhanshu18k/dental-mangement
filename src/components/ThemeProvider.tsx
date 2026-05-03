@@ -62,11 +62,20 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
   return <>{children}</>;
 }
 
+function hexToRgb(hex: string) {
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  return result ? 
+    `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}` : 
+    null;
+}
+
 function applyTheme(themeId: string) {
   const theme = THEMES[themeId];
   if (!theme) return;
   const root = document.documentElement;
   root.style.setProperty('--primary', theme.primary);
+  const rgb = hexToRgb(theme.primary);
+  if (rgb) root.style.setProperty('--primary-rgb', rgb);
   root.style.setProperty('--primary-container', theme.secondary);
   root.style.setProperty('--accent', theme.accent);
 }
@@ -74,7 +83,8 @@ function applyTheme(themeId: string) {
 function applyCustomBrand(hexColor: string) {
   const root = document.documentElement;
   root.style.setProperty('--primary', hexColor);
-  // Just use the primary for container and accent for now or derive them
+  const rgb = hexToRgb(hexColor);
+  if (rgb) root.style.setProperty('--primary-rgb', rgb);
   root.style.setProperty('--primary-container', hexColor);
   root.style.setProperty('--accent', hexColor);
 }

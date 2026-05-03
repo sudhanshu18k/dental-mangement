@@ -81,7 +81,7 @@ export default function Sidebar() {
           {activeClinic?.name?.slice(0, 1).toUpperCase() || 'S'}
         </div>
         <div className="sidebar-brand-text">
-          SmileSync
+          {activeClinic?.name || 'SmileSync'}
         </div>
       </div>
 
