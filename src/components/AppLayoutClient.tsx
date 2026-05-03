@@ -67,62 +67,304 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
   // We wait for Clerk to load so we don't accidentally block an admin during the initial handshake
   if (maintenanceMode && clerkLoaded && !isSuperAdmin) {
     return (
-      <div style={{ width: '100%', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2rem', background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%)', position: 'relative', overflow: 'hidden' }}>
-        {/* Animated background orbs */}
-        <div style={{ position: 'absolute', width: '400px', height: '400px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(99,102,241,0.15) 0%, transparent 70%)', top: '-100px', right: '-100px', animation: 'pulse 4s ease-in-out infinite' }} />
-        <div style={{ position: 'absolute', width: '300px', height: '300px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(236,72,153,0.1) 0%, transparent 70%)', bottom: '-80px', left: '-80px', animation: 'pulse 5s ease-in-out infinite reverse' }} />
-
-        <div style={{ maxWidth: '520px', width: '100%', background: 'rgba(30, 41, 59, 0.8)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', borderRadius: '2rem', padding: '3.5rem 3rem', textAlign: 'center', border: '1px solid rgba(255,255,255,0.08)', boxShadow: '0 25px 60px rgba(0,0,0,0.4)' }}>
-          {/* Animated wrench icon */}
-          <div style={{ width: '88px', height: '88px', borderRadius: '50%', background: 'linear-gradient(135deg, rgba(99,102,241,0.2), rgba(168,85,247,0.2))', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 2rem', animation: 'pulse 2s ease-in-out infinite', border: '1px solid rgba(99,102,241,0.2)' }}>
-            <Wrench size={40} color="#a5b4fc" style={{ animation: 'spin 8s linear infinite' }} />
+      <div className="maintenance-wrapper">
+        {/* Ambient Background Elements */}
+        <div className="maintenance-blob maintenance-blob-1" />
+        <div className="maintenance-blob maintenance-blob-2" />
+        <div className="maintenance-blob maintenance-blob-3" />
+        
+        <div className="maintenance-card glass-panel animate-slide-up">
+          <div className="maintenance-icon-ring">
+            <div className="maintenance-icon-inner">
+              <Wrench size={38} className="maintenance-wrench" />
+            </div>
           </div>
 
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#f1f5f9', marginBottom: '0.75rem', letterSpacing: '-0.02em' }}>
-            System Maintenance
-          </h1>
-          <p style={{ fontSize: '1.05rem', color: '#94a3b8', lineHeight: 1.7, marginBottom: '2.5rem', fontWeight: 500 }}>
-            {maintenanceMessage || 'We are currently upgrading the system. We\'ll be back shortly!'}
+          <h1 className="maintenance-title">System Maintenance</h1>
+          <p className="maintenance-message">
+            {maintenanceMessage || "We're currently polishing the experience. We'll be back online in a moment."}
           </p>
 
-          {/* Progress bar animation */}
-          <div style={{ width: '100%', height: '4px', borderRadius: '2px', background: 'rgba(255,255,255,0.06)', overflow: 'hidden', marginBottom: '2.5rem' }}>
-            <div style={{ width: '40%', height: '100%', borderRadius: '2px', background: 'linear-gradient(90deg, #6366f1, #a855f7, #ec4899)', animation: 'maintenanceProgress 2.5s ease-in-out infinite' }} />
+          <div className="maintenance-progress-container">
+            <div className="maintenance-progress-track">
+              <div className="maintenance-progress-fill" />
+            </div>
+            <div className="maintenance-progress-label">Optimization in progress...</div>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <div className="maintenance-actions">
             {waPhone && (
               <a
-                href={`https://wa.me/${waPhone}?text=${encodeURIComponent('Hi, the system is under maintenance. When will it be back?')}`}
+                href={`https://wa.me/${waPhone}?text=${encodeURIComponent('Hi, I need assistance during maintenance.')}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{ padding: '0.85rem 1.5rem', borderRadius: '1rem', background: 'rgba(16,185,129,0.15)', color: '#34d399', fontWeight: 700, fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', border: '1px solid rgba(16,185,129,0.2)', textDecoration: 'none', transition: 'all 0.2s' }}
+                className="maintenance-btn maintenance-btn-primary"
               >
-                <MessageCircle size={18} /> Contact Support
+                <MessageCircle size={18} />
+                <span>Contact Support</span>
               </a>
             )}
             <SignOutButton>
-              <button style={{ padding: '0.85rem 1.5rem', borderRadius: '1rem', background: 'rgba(255,255,255,0.05)', color: '#94a3b8', fontWeight: 700, fontSize: '0.9rem', border: '1px solid rgba(255,255,255,0.08)', cursor: 'pointer', transition: 'all 0.2s' }}>
-                Sign Out
+              <button className="maintenance-btn maintenance-btn-secondary">
+                <span>Sign Out</span>
               </button>
             </SignOutButton>
           </div>
         </div>
 
-        <style>{`
-          @keyframes maintenanceProgress {
-            0% { transform: translateX(-100%); }
-            50% { transform: translateX(200%); }
-            100% { transform: translateX(-100%); }
+        <div className="maintenance-footer">
+          SmileSync Premium Infrastructure
+        </div>
+
+        <style jsx>{`
+          .maintenance-wrapper {
+            width: 100%;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+            background: #020617;
+            position: relative;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
           }
-          @keyframes pulse {
-            0%, 100% { opacity: 0.7; transform: scale(1); }
-            50% { opacity: 1; transform: scale(1.05); }
+
+          .maintenance-blob {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(80px);
+            opacity: 0.15;
+            z-index: 0;
+            pointer-events: none;
+          }
+
+          .maintenance-blob-1 {
+            width: 500px;
+            height: 500px;
+            background: radial-gradient(circle, #38bdf8 0%, transparent 70%);
+            top: -100px;
+            right: -50px;
+            animation: move 20s infinite alternate ease-in-out;
+          }
+
+          .maintenance-blob-2 {
+            width: 400px;
+            height: 400px;
+            background: radial-gradient(circle, #818cf8 0%, transparent 70%);
+            bottom: -50px;
+            left: -50px;
+            animation: move 25s infinite alternate-reverse ease-in-out;
+          }
+
+          .maintenance-blob-3 {
+            width: 300px;
+            height: 300px;
+            background: radial-gradient(circle, #f472b6 0%, transparent 70%);
+            top: 20%;
+            left: 10%;
+            animation: move 30s infinite alternate ease-in-out;
+          }
+
+          .maintenance-card {
+            max-width: 480px;
+            width: 100%;
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(40px);
+            -webkit-backdrop-filter: blur(40px);
+            border-radius: 2.5rem;
+            padding: 4rem 3rem;
+            text-align: center;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 40px 100px rgba(0, 0, 0, 0.6);
+            z-index: 1;
+            position: relative;
+          }
+
+          .maintenance-icon-ring {
+            width: 96px;
+            height: 96px;
+            margin: 0 auto 2.5rem;
+            border-radius: 50%;
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.1), rgba(129, 140, 248, 0.1));
+            border: 1px solid rgba(56, 189, 248, 0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+          }
+
+          .maintenance-icon-ring::after {
+            content: '';
+            position: absolute;
+            inset: -8px;
+            border-radius: 50%;
+            border: 1px dashed rgba(56, 189, 248, 0.2);
+            animation: spin 20s linear infinite;
+          }
+
+          .maintenance-icon-inner {
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #38bdf8, #818cf8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 30px rgba(56, 189, 248, 0.3);
+          }
+
+          .maintenance-wrench {
+            color: white;
+            animation: rock 3s ease-in-out infinite;
+          }
+
+          .maintenance-title {
+            font-family: 'Manrope', sans-serif;
+            font-size: 2rem;
+            font-weight: 800;
+            color: #f8fafc;
+            margin-bottom: 1rem;
+            letter-spacing: -0.03em;
+            background: linear-gradient(to bottom, #ffffff, #94a3b8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+          }
+
+          .maintenance-message {
+            font-size: 1.05rem;
+            color: #94a3b8;
+            line-height: 1.6;
+            margin-bottom: 3rem;
+            font-weight: 500;
+          }
+
+          .maintenance-progress-container {
+            margin-bottom: 3rem;
+          }
+
+          .maintenance-progress-track {
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 0.75rem;
+          }
+
+          .maintenance-progress-fill {
+            width: 60%;
+            height: 100%;
+            background: linear-gradient(90deg, #38bdf8, #818cf8, #f472b6);
+            background-size: 200% 100%;
+            border-radius: 10px;
+            animation: progress-slide 3s infinite ease-in-out, gradient-shift 3s infinite linear;
+          }
+
+          .maintenance-progress-label {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: #64748b;
+            font-weight: 700;
+          }
+
+          .maintenance-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+          }
+
+          .maintenance-btn {
+            padding: 1rem 1.5rem;
+            border-radius: 1.25rem;
+            font-weight: 700;
+            font-size: 0.95rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.75rem;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            text-decoration: none;
+            cursor: pointer;
+          }
+
+          .maintenance-btn-primary {
+            background: #ffffff;
+            color: #020617;
+            border: none;
+            box-shadow: 0 10px 25px rgba(255, 255, 255, 0.1);
+          }
+
+          .maintenance-btn-primary:hover {
+            transform: translateY(-2px);
+            background: #f1f5f9;
+            box-shadow: 0 15px 30px rgba(255, 255, 255, 0.15);
+          }
+
+          .maintenance-btn-secondary {
+            background: rgba(255, 255, 255, 0.03);
+            color: #94a3b8;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+          }
+
+          .maintenance-btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.08);
+            color: #f1f5f9;
+            border-color: rgba(255, 255, 255, 0.15);
+          }
+
+          .maintenance-footer {
+            margin-top: 3rem;
+            font-size: 0.75rem;
+            color: #475569;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            z-index: 1;
+          }
+
+          @keyframes move {
+            0% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(30px, 30px) scale(1.1); }
+            100% { transform: translate(-20px, 10px) scale(0.9); }
+          }
+
+          @keyframes rock {
+            0%, 100% { transform: rotate(0deg); }
+            25% { transform: rotate(15deg); }
+            75% { transform: rotate(-15deg); }
+          }
+
+          @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+          }
+
+          @keyframes progress-slide {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(200%); }
+          }
+
+          @keyframes gradient-shift {
+            0% { background-position: 0% 50%; }
+            100% { background-position: 200% 50%; }
+          }
+
+          .animate-slide-up {
+            animation: slideUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+          }
+
+          @keyframes slideUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
           }
         `}</style>
       </div>
     );
   }
+
 
   // Handle completely locked out users
   if (userData?.isLocked) {
