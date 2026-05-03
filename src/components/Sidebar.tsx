@@ -6,6 +6,7 @@ import { LayoutDashboard, Users, CalendarDays, Receipt, Shield, Settings, LogOut
 import { useUser, useClerk } from '@clerk/nextjs';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { useStore } from '@/store';
+import { isSuperAdminEmail } from '@/lib/admin';
 
 const navItems = [
   { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
@@ -45,7 +46,7 @@ export default function Sidebar() {
   const displayName = user?.fullName || user?.firstName || 'Clinic Owner';
   const email = user?.primaryEmailAddress?.emailAddress || '';
   const initials = displayName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
-  const isSuperAdmin = userData?.isSuperAdmin || (userData?.email || '').toLowerCase().trim() === 'sudhanshu18k@gmail.com' || email.toLowerCase().trim() === 'sudhanshu18k@gmail.com';
+  const isSuperAdmin = userData?.isSuperAdmin || isSuperAdminEmail(userData?.email) || isSuperAdminEmail(email);
 
   const handleSignOut = () => {
     setMenuOpen(false);

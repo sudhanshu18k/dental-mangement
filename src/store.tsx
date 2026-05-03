@@ -6,6 +6,7 @@ import { Patient, Appointment, Invoice, UserData, Clinic, FollowUp, FollowUpTemp
 import { useAuth, useUser } from '@clerk/nextjs';
 import { collection, doc, setDoc, deleteDoc, onSnapshot, updateDoc, getDocs, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { isSuperAdminEmail } from '@/lib/admin';
 import { useRouter } from 'next/navigation';
 
 interface StoreState {
@@ -146,7 +147,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const isReadOnly = useMemo(() => {
     if (!activeClinic) return false;
     // Super admins are never read-only
-    if (userData?.isSuperAdmin || (userData?.email || '').toLowerCase().trim() === 'sudhanshu18k@gmail.com') return false;
+    if (userData?.isSuperAdmin || isSuperAdminEmail(userData?.email)) return false;
     const status = activeClinic.subscriptionStatus;
     if (status === 'expired' || status === 'locked' || status === 'pending') return true;
     // Check if end date has passed
@@ -181,7 +182,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const unsubUser = onSnapshot(doc(db, 'users', userId), async (snap) => {
       if (snap.exists()) {
         const data = snap.data() as UserData;
-        if ((data.email || '').toLowerCase().trim() === 'sudhanshu18k@gmail.com' || ((user?.primaryEmailAddress?.emailAddress || '').toLowerCase().trim() === 'sudhanshu18k@gmail.com')) {
+        if (isSuperAdminEmail(data.email) || isSuperAdminEmail(user?.primaryEmailAddress?.emailAddress)) {
           data.isSuperAdmin = true;
         }
 
@@ -255,7 +256,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             id: userId,
             email: newEmail,
             clinics: [{ clinicId: clinicRef.id, name: newClinic.name, role: 'owner' }],
-            isSuperAdmin: (newEmail || '').toLowerCase().trim() === 'sudhanshu18k@gmail.com'
+            isSuperAdmin: isSuperAdminEmail(newEmail)
           };
           if (user.fullName) newUserData.name = user.fullName;
           if (user.primaryPhoneNumber?.phoneNumber) newUserData.phone = user.primaryPhoneNumber.phoneNumber;

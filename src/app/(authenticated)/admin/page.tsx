@@ -6,6 +6,7 @@ import { collection, getDocs, doc, deleteDoc, getCountFromServer, getDoc, setDoc
 import { db } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
 import { UserData, Clinic, SubscriptionPlan, SubscriptionHistoryEntry, SupportTicket, BroadcastNotification, PaymentRecord } from '@/types';
+import { isSuperAdminEmail } from '@/lib/admin';
 import { 
   Shield, 
   Loader2, 
@@ -113,7 +114,7 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (isLoading) return;
-    if (!userData?.isSuperAdmin && (userData?.email || '').toLowerCase().trim() !== 'sudhanshu18k@gmail.com') {
+    if (!userData?.isSuperAdmin && !isSuperAdminEmail(userData?.email)) {
       router.push('/dashboard');
       return;
     }
@@ -327,7 +328,7 @@ export default function AdminPage() {
             return {
               userId: uData.id,
               email: uData.email,
-              isSuperAdmin: !!uData.isSuperAdmin || (uData.email || '').toLowerCase().trim() === 'sudhanshu18k@gmail.com',
+              isSuperAdmin: !!uData.isSuperAdmin || isSuperAdminEmail(uData.email),
               clinicId: clinicRef.clinicId,
               clinicName: clinicRef.name,
               patientCount: pCount,

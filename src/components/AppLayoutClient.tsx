@@ -8,6 +8,7 @@ import { useStore } from '@/store';
 import { AlertTriangle, Lock, Clock, MessageCircle, Wrench } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { isSuperAdminEmail } from '@/lib/admin';
 import { SignOutButton } from '@clerk/nextjs';
 
 // Strip everything except digits from a phone string
@@ -19,7 +20,7 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const { activeClinic, isReadOnly, subscriptionDaysLeft, userData } = useStore();
   const isOnboarding = pathname === '/onboarding';
-  const isSuperAdmin = userData?.isSuperAdmin || (userData?.email || '').toLowerCase().trim() === 'sudhanshu18k@gmail.com';
+  const isSuperAdmin = userData?.isSuperAdmin || isSuperAdminEmail(userData?.email);
 
   // Read WhatsApp settings from Firestore (platformSettings/global) — set by admin
   const [waPhone, setWaPhone] = useState<string | null>(null);
@@ -49,10 +50,9 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
 
   // Force update user document in Firestore to isSuperAdmin: true if email matches
   useEffect(() => {
-    if (userData && userData.id && !userData.isSuperAdmin && (userData.email || '').toLowerCase().trim() === 'sudhanshu18k@gmail.com') {
+    if (userData && userData.id && !userData.isSuperAdmin && isSuperAdminEmail(userData.email)) {
       import('firebase/firestore').then(({ updateDoc, doc }) => {
         updateDoc(doc(db, 'users', userData.id), { isSuperAdmin: true })
-          .then(() => console.log('Successfully updated user to super admin in Firestore'))
           .catch(err => console.error('Failed to update super admin status:', err));
       });
     }
