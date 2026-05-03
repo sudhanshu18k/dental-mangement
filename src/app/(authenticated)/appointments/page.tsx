@@ -27,7 +27,7 @@ function isToday(y: number, m: number, d: number) {
 }
 
 export default function AppointmentsPage() {
-  const { patients, appointments, addPatient, addAppointment, updateAppointment, deleteAppointment, generateFollowUpsForAppointment } = useStore();
+  const { patients, appointments, activeClinic, addPatient, addAppointment, updateAppointment, deleteAppointment, generateFollowUpsForAppointment } = useStore();
 
   /* ── Auto-generate follow-ups on status change ── */
   const handleStatusChange = (appt: Appointment, newStatus: Appointment['status']) => {
@@ -468,7 +468,7 @@ export default function AppointmentsPage() {
     const hour = parseInt(h);
     const timeLabel = `${hour > 12 ? hour - 12 : hour}:${m} ${hour >= 12 ? 'PM' : 'AM'}`;
 
-    const customTemplate = useStore.getState().activeClinic?.messagingTemplates?.apptConfirm;
+    const customTemplate = activeClinic?.messagingTemplates?.apptConfirm;
     let message = '';
     
     if (customTemplate) {

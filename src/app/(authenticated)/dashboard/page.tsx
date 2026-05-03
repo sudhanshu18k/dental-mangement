@@ -9,7 +9,7 @@ import { useMemo } from 'react';
 
 export default function DashboardPage() {
   const { user } = useUser();
-  const { patients, appointments, invoices, followUps } = useStore();
+  const { patients, appointments, invoices, followUps, activeClinic } = useStore();
 
   const totalPatients = patients.length;
   const todayAppointments = appointments.filter(a => isToday(new Date(a.date + 'T00:00:00')));
@@ -60,7 +60,7 @@ export default function DashboardPage() {
     const hour = parseInt(h);
     const timeLabel = `${hour > 12 ? hour - 12 : hour}:${m} ${hour >= 12 ? 'PM' : 'AM'}`;
     
-    const customTemplate = useStore.getState().activeClinic?.messagingTemplates?.apptConfirm;
+    const customTemplate = activeClinic?.messagingTemplates?.apptConfirm;
     let msg = '';
     
     if (customTemplate) {

@@ -86,6 +86,8 @@ export default function AdminPage() {
   const [trialDays, setTrialDays] = useState(7);
   const [waPhone, setWaPhone] = useState('');
   const [waMessage, setWaMessage] = useState('Hi, I would like to renew my SmileSync subscription.');
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [maintenanceMessage, setMaintenanceMessage] = useState('We are currently upgrading the system. We\'ll be back shortly!');
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsMsg, setSettingsMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -145,6 +147,8 @@ export default function AdminPage() {
         if (data.trialDays) setTrialDays(data.trialDays);
         if (data.waPhone) setWaPhone(data.waPhone);
         if (data.waMessage) setWaMessage(data.waMessage);
+        if (data.maintenanceMode !== undefined) setMaintenanceMode(data.maintenanceMode);
+        if (data.maintenanceMessage) setMaintenanceMessage(data.maintenanceMessage);
       }
     });
     return () => unsub();
@@ -255,6 +259,8 @@ export default function AdminPage() {
         trialDays,
         waPhone: waPhone.trim(),
         waMessage: waMessage.trim(),
+        maintenanceMode,
+        maintenanceMessage: maintenanceMessage.trim(),
         updatedAt: new Date().toISOString(),
         updatedBy: userData?.email || 'admin',
       }, { merge: true });
@@ -1315,6 +1321,63 @@ export default function AdminPage() {
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.75rem', background: '#fff', padding: '1rem 1.5rem', borderRadius: '1rem', color: '#10b981', boxShadow: '0 4px 15px rgba(0,0,0,0.02)' }}>
                 <Phone size={18} />
                 <span style={{ fontSize: '1rem', fontWeight: 800, letterSpacing: '0.02em' }}>{waPhone || 'Not Configured'}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Maintenance Mode Card */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))', gap: '1.5rem' }}>
+            <div style={{
+              background: maintenanceMode ? 'linear-gradient(135deg, #fef2f2, #fff1f2)' : '#ffffff',
+              borderRadius: '1.5rem',
+              padding: '2.5rem',
+              display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
+              boxShadow: maintenanceMode ? '0 10px 40px rgba(225, 29, 72, 0.08)' : '0 10px 40px rgba(0,0,0,0.03)',
+              border: maintenanceMode ? '1px solid rgba(225, 29, 72, 0.15)' : '1px solid rgba(0,0,0,0.03)',
+              transition: 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)'
+            }}>
+              <div>
+                <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: maintenanceMode ? 'rgba(225, 29, 72, 0.12)' : 'rgba(245, 158, 11, 0.1)', color: maintenanceMode ? '#e11d48' : '#f59e0b', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1.5rem', transition: 'all 0.3s' }}>
+                  <AlertTriangle size={24} />
+                </div>
+                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--on-surface)', marginBottom: '0.5rem', margin: 0 }}>Maintenance Mode</h3>
+                <p style={{ fontSize: '0.9rem', color: '#64748b', lineHeight: 1.6, marginBottom: '1.5rem' }}>
+                  Temporarily lock out all regular users and display a maintenance screen. Only Super Admins can access the system while enabled.
+                </p>
+                <div style={{ marginBottom: '1.5rem' }}>
+                  <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>Maintenance Message</label>
+                  <textarea
+                    value={maintenanceMessage}
+                    onChange={e => setMaintenanceMessage(e.target.value)}
+                    rows={2}
+                    placeholder="We are currently upgrading the system..."
+                    style={{
+                      width: '100%', padding: '0.85rem 1rem', borderRadius: '0.75rem', border: '1px solid #e2e8f0',
+                      background: '#f8fafc', fontSize: '0.9rem', fontWeight: 500, color: 'var(--on-surface)',
+                      outline: 'none', resize: 'vertical', lineHeight: 1.5, transition: 'all 0.2s'
+                    }}
+                  />
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '1.5rem', borderTop: '1px solid rgba(0,0,0,0.05)' }}>
+                <span style={{ fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: maintenanceMode ? '#e11d48' : '#94a3b8' }}>
+                  {maintenanceMode ? '🔴 System Locked' : '🟢 System Online'}
+                </span>
+                <button
+                  onClick={() => setMaintenanceMode(!maintenanceMode)}
+                  style={{
+                    width: '64px', height: '34px', borderRadius: '17px', border: 'none', cursor: 'pointer',
+                    background: maintenanceMode ? 'linear-gradient(135deg, #e11d48, #f43f5e)' : 'rgba(148, 163, 184, 0.2)',
+                    position: 'relative', transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)', flexShrink: 0,
+                    boxShadow: maintenanceMode ? '0 4px 15px rgba(225, 29, 72, 0.3)' : 'none'
+                  }}
+                >
+                  <div style={{
+                    position: 'absolute', top: '4px', left: maintenanceMode ? '34px' : '4px',
+                    width: '26px', height: '26px', borderRadius: '50%', background: 'white',
+                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)', boxShadow: '0 2px 5px rgba(0,0,0,0.2)'
+                  }} />
+                </button>
               </div>
             </div>
           </div>

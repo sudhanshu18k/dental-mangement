@@ -5,7 +5,7 @@ import Sidebar from './Sidebar';
 import NotificationBell from './NotificationBell';
 import { usePathname } from 'next/navigation';
 import { useStore } from '@/store';
-import { AlertTriangle, Lock, Clock, MessageCircle } from 'lucide-react';
+import { AlertTriangle, Lock, Clock, MessageCircle, Wrench } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { SignOutButton } from '@clerk/nextjs';
@@ -24,6 +24,8 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
   // Read WhatsApp settings from Firestore (platformSettings/global) — set by admin
   const [waPhone, setWaPhone] = useState<string | null>(null);
   const [waMessage, setWaMessage] = useState('Hi, I would like to renew my SmileSync subscription.');
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [maintenanceMessage, setMaintenanceMessage] = useState('');
 
   useEffect(() => {
     const unsub = onSnapshot(doc(db, 'platformSettings', 'global'), (snap) => {
@@ -38,6 +40,8 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
         if (data.waMessage) {
           setWaMessage(data.waMessage);
         }
+        setMaintenanceMode(!!data.maintenanceMode);
+        if (data.maintenanceMessage) setMaintenanceMessage(data.maintenanceMessage);
       }
     });
     return () => unsub();
@@ -56,6 +60,66 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
 
   if (isOnboarding) {
     return <div className="w-full min-h-screen bg-slate-50">{children}</div>;
+  }
+
+  // Maintenance mode — block all non-super-admin users
+  if (maintenanceMode && !isSuperAdmin) {
+    return (
+      <div style={{ width: '100%', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2rem', background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%)', position: 'relative', overflow: 'hidden' }}>
+        {/* Animated background orbs */}
+        <div style={{ position: 'absolute', width: '400px', height: '400px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(99,102,241,0.15) 0%, transparent 70%)', top: '-100px', right: '-100px', animation: 'pulse 4s ease-in-out infinite' }} />
+        <div style={{ position: 'absolute', width: '300px', height: '300px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(236,72,153,0.1) 0%, transparent 70%)', bottom: '-80px', left: '-80px', animation: 'pulse 5s ease-in-out infinite reverse' }} />
+
+        <div style={{ maxWidth: '520px', width: '100%', background: 'rgba(30, 41, 59, 0.8)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', borderRadius: '2rem', padding: '3.5rem 3rem', textAlign: 'center', border: '1px solid rgba(255,255,255,0.08)', boxShadow: '0 25px 60px rgba(0,0,0,0.4)' }}>
+          {/* Animated wrench icon */}
+          <div style={{ width: '88px', height: '88px', borderRadius: '50%', background: 'linear-gradient(135deg, rgba(99,102,241,0.2), rgba(168,85,247,0.2))', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 2rem', animation: 'pulse 2s ease-in-out infinite', border: '1px solid rgba(99,102,241,0.2)' }}>
+            <Wrench size={40} color="#a5b4fc" style={{ animation: 'spin 8s linear infinite' }} />
+          </div>
+
+          <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#f1f5f9', marginBottom: '0.75rem', letterSpacing: '-0.02em' }}>
+            System Maintenance
+          </h1>
+          <p style={{ fontSize: '1.05rem', color: '#94a3b8', lineHeight: 1.7, marginBottom: '2.5rem', fontWeight: 500 }}>
+            {maintenanceMessage || 'We are currently upgrading the system. We\'ll be back shortly!'}
+          </p>
+
+          {/* Progress bar animation */}
+          <div style={{ width: '100%', height: '4px', borderRadius: '2px', background: 'rgba(255,255,255,0.06)', overflow: 'hidden', marginBottom: '2.5rem' }}>
+            <div style={{ width: '40%', height: '100%', borderRadius: '2px', background: 'linear-gradient(90deg, #6366f1, #a855f7, #ec4899)', animation: 'maintenanceProgress 2.5s ease-in-out infinite' }} />
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            {waPhone && (
+              <a
+                href={`https://wa.me/${waPhone}?text=${encodeURIComponent('Hi, the system is under maintenance. When will it be back?')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ padding: '0.85rem 1.5rem', borderRadius: '1rem', background: 'rgba(16,185,129,0.15)', color: '#34d399', fontWeight: 700, fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', border: '1px solid rgba(16,185,129,0.2)', textDecoration: 'none', transition: 'all 0.2s' }}
+              >
+                <MessageCircle size={18} /> Contact Support
+              </a>
+            )}
+            <SignOutButton>
+              <button style={{ padding: '0.85rem 1.5rem', borderRadius: '1rem', background: 'rgba(255,255,255,0.05)', color: '#94a3b8', fontWeight: 700, fontSize: '0.9rem', border: '1px solid rgba(255,255,255,0.08)', cursor: 'pointer', transition: 'all 0.2s' }}>
+                Sign Out
+              </button>
+            </SignOutButton>
+          </div>
+        </div>
+
+        <style>{`
+          @keyframes maintenanceProgress {
+            0% { transform: translateX(-100%); }
+            50% { transform: translateX(200%); }
+            100% { transform: translateX(-100%); }
+          }
+          @keyframes pulse {
+            0%, 100% { opacity: 0.7; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.05); }
+          }
+        `}</style>
+      </div>
+    );
   }
 
   // Handle completely locked out users
