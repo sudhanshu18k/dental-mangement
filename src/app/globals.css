@@ -163,28 +163,6 @@ body::after {
 
 .card {
   background: var(--surface-container-lowest);
-  border: 1px solid rgba(0, 0, 0, 0.02);
-  border-radius: var(--radius-2xl);
-  padding: 2.5rem;
-  box-shadow: var(--glass-shadow);
-  transition: var(--transition);
-  position: relative;
-  overflow: hidden;
-}
-
-.card:hover {
-  transform: translateY(-8px);
-  box-shadow: var(--glass-shadow-hover);
-  border-color: rgba(0, 0, 0, 0.04);
-}
-
-.card-title {
-  font-size: 1.5rem;
-  font-weight: 800;
-  margin-bottom: 1.5rem;
-  color: var(--on-surface);
-}
-ontainer-lowest);
   border: none; /* The Zero-Border Mandate */
   border-radius: var(--radius-xl);
   padding: 2rem;
