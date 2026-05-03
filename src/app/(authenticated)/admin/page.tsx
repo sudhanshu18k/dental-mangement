@@ -7,6 +7,7 @@ import { db } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
 import { UserData, Clinic, SubscriptionPlan, SubscriptionHistoryEntry, SupportTicket, BroadcastNotification, PaymentRecord } from '@/types';
 import { isSuperAdminEmail } from '@/lib/admin';
+import { useUser } from '@clerk/nextjs';
 import { 
   Shield, 
   Loader2, 
@@ -53,6 +54,7 @@ type AdminStats = {
 };
 
 export default function AdminPage() {
+  const { user } = useUser();
   const { userData, isLoading } = useStore();
   const router = useRouter();
   const [stats, setStats] = useState<AdminStats[]>([]);
@@ -114,7 +116,10 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (isLoading) return;
-    if (!userData?.isSuperAdmin && !isSuperAdminEmail(userData?.email)) {
+    const adminEmail = user?.primaryEmailAddress?.emailAddress;
+    const isSuperAdmin = userData?.isSuperAdmin || isSuperAdminEmail(userData?.email) || isSuperAdminEmail(adminEmail);
+
+    if (!isSuperAdmin) {
       router.push('/dashboard');
       return;
     }

@@ -9,7 +9,7 @@ import { AlertTriangle, Lock, Clock, MessageCircle, Wrench } from 'lucide-react'
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { isSuperAdminEmail } from '@/lib/admin';
-import { SignOutButton } from '@clerk/nextjs';
+import { SignOutButton, useUser } from '@clerk/nextjs';
 
 // Strip everything except digits from a phone string
 function normalizePhone(raw: string): string {
@@ -18,9 +18,10 @@ function normalizePhone(raw: string): string {
 
 export default function AppLayoutClient({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const { user, isLoaded: clerkLoaded } = useUser();
   const { activeClinic, isReadOnly, subscriptionDaysLeft, userData } = useStore();
   const isOnboarding = pathname === '/onboarding';
-  const isSuperAdmin = userData?.isSuperAdmin || isSuperAdminEmail(userData?.email);
+  const isSuperAdmin = userData?.isSuperAdmin || isSuperAdminEmail(userData?.email) || isSuperAdminEmail(user?.primaryEmailAddress?.emailAddress);
 
   // Read WhatsApp settings from Firestore (platformSettings/global) — set by admin
   const [waPhone, setWaPhone] = useState<string | null>(null);
@@ -63,7 +64,8 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
   }
 
   // Maintenance mode — block all non-super-admin users
-  if (maintenanceMode && !isSuperAdmin) {
+  // We wait for Clerk to load so we don't accidentally block an admin during the initial handshake
+  if (maintenanceMode && clerkLoaded && !isSuperAdmin) {
     return (
       <div style={{ width: '100%', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2rem', background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%)', position: 'relative', overflow: 'hidden' }}>
         {/* Animated background orbs */}
