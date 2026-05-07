@@ -4669,6 +4669,12 @@ body:has(.signin-page) .auth-overlay-header {
 
 .sidebar-wrapper {
   height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar-wrapper .sidebar {
+  height: 100%;
 }
 
 @media (max-width: 768px) {
@@ -4691,7 +4697,6 @@ body:has(.signin-page) .auth-overlay-header {
   }
   
   .sidebar {
-    height: 100vh;
     width: 280px;
     box-shadow: 10px 0 30px rgba(0, 0, 0, 0.1);
   }
