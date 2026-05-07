@@ -17,7 +17,7 @@ const navItems = [
   { name: 'Admin', path: '/settings', icon: Shield },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user } = useUser();
@@ -83,6 +83,11 @@ export default function Sidebar() {
         <div className="sidebar-brand-text">
           {activeClinic?.name || 'SmileSync'}
         </div>
+        {onClose && (
+          <button className="mobile-close-btn" onClick={onClose} style={{ marginLeft: 'auto', background: 'transparent', border: 'none', color: 'var(--on-surface-variant)', cursor: 'pointer', display: 'none' }}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        )}
       </div>
 
       {/* Subscription Badge */}
@@ -115,6 +120,7 @@ export default function Sidebar() {
               key={item.path}
               href={item.path}
               className={`nav-link ${isActive ? 'active' : ''}`}
+              onClick={onClose}
             >
               <item.icon size={20} strokeWidth={isActive ? 2.5 : 2} />
               <span className="nav-label">{itemName}</span>
@@ -141,6 +147,7 @@ export default function Sidebar() {
           <Link
             href="/admin"
             className={`nav-link ${pathname === '/admin' ? 'active' : ''}`}
+            onClick={onClose}
             style={{ 
               marginTop: '2rem', 
               color: pathname === '/admin' ? '#ffffff' : '#f43f5e', 

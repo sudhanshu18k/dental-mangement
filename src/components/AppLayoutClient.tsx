@@ -5,7 +5,7 @@ import Sidebar from './Sidebar';
 import NotificationBell from './NotificationBell';
 import { usePathname } from 'next/navigation';
 import { useStore } from '@/store';
-import { AlertTriangle, Lock, Clock, MessageCircle, Wrench } from 'lucide-react';
+import { AlertTriangle, Lock, Clock, MessageCircle, Wrench, Menu } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { isSuperAdminEmail } from '@/lib/admin';
@@ -23,11 +23,11 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
   const isOnboarding = pathname === '/onboarding';
   const isSuperAdmin = userData?.isSuperAdmin || isSuperAdminEmail(userData?.email) || isSuperAdminEmail(user?.primaryEmailAddress?.emailAddress);
 
-  // Read WhatsApp settings from Firestore (platformSettings/global) — set by admin
   const [waPhone, setWaPhone] = useState<string | null>(null);
   const [waMessage, setWaMessage] = useState('Hi, I would like to renew my SmileSync subscription.');
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [maintenanceMessage, setMaintenanceMessage] = useState('');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     const unsub = onSnapshot(doc(db, 'platformSettings', 'global'), (snap) => {
@@ -414,15 +414,23 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
     : null;
 
   return (
-    <div className="app-layout">
-      <Sidebar />
+    <div className={`app-layout ${mobileMenuOpen ? 'sidebar-open' : ''}`}>
+      {/* Mobile Sidebar Overlay */}
+      {mobileMenuOpen && (
+        <div className="mobile-sidebar-overlay" onClick={() => setMobileMenuOpen(false)}></div>
+      )}
+      
+      <div className={`sidebar-wrapper ${mobileMenuOpen ? 'open' : ''}`}>
+        <Sidebar onClose={() => setMobileMenuOpen(false)} />
+      </div>
+
       <div className="main-area" style={{ padding: 0 }}>
         {/* Banners (Subscription, etc.) */}
         <div style={{ position: 'sticky', top: 0, zIndex: 100 }}>
           {showPendingBanner && (
-            <div className="subscription-banner subscription-banner-trial" style={{ background: 'linear-gradient(135deg, #f59e0b22, #d9770622)', borderBottom: '1px solid #f59e0b33', margin: 0, borderRadius: 0 }}>
+            <div className="subscription-banner subscription-banner-trial">
               <div className="subscription-banner-content">
-                <div className="subscription-banner-icon" style={{ color: '#d97706' }}>
+                <div className="subscription-banner-icon">
                   <AlertTriangle size={18} strokeWidth={2.5} />
                 </div>
                 <div className="subscription-banner-text">
@@ -439,7 +447,7 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
           )}
 
           {showTrialBanner && !showExpiredBanner && !showRenewalWarning && (
-            <div className="subscription-banner subscription-banner-trial" style={{ margin: 0, borderRadius: 0 }}>
+            <div className="subscription-banner subscription-banner-trial">
               <div className="subscription-banner-content">
                 <div className="subscription-banner-icon">
                   <Clock size={18} strokeWidth={2.5} />
@@ -458,7 +466,7 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
           )}
 
           {showRenewalWarning && (
-            <div className="subscription-banner subscription-banner-renewal" style={{ margin: 0, borderRadius: 0 }}>
+            <div className="subscription-banner subscription-banner-renewal">
               <div className="subscription-banner-content">
                 <div className="subscription-banner-icon">
                   <AlertTriangle size={18} strokeWidth={2.5} />
@@ -477,7 +485,7 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
           )}
 
           {showExpiredBanner && (
-            <div className="subscription-banner subscription-banner-expired" style={{ margin: 0, borderRadius: 0 }}>
+            <div className="subscription-banner subscription-banner-expired">
               <div className="subscription-banner-content">
                 <div className="subscription-banner-icon">
                   {status === 'locked' ? <Lock size={18} strokeWidth={2.5} /> : <AlertTriangle size={18} strokeWidth={2.5} />}
@@ -496,9 +504,9 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
           )}
 
           {/* Notification Top Bar */}
-          <div style={{
+          <div className="desktop-top-bar" style={{
             display: 'flex',
-            justifyContent: 'flex-end',
+            justifyContent: 'space-between',
             alignItems: 'center',
             padding: '0.75rem 2.5rem',
             borderBottom: '1px solid rgba(0,0,0,0.05)',
@@ -506,7 +514,12 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
             backdropFilter: 'blur(20px)',
             WebkitBackdropFilter: 'blur(20px)',
           }}>
-            <NotificationBell />
+            <button className="mobile-menu-btn" onClick={() => setMobileMenuOpen(true)}>
+              <Menu size={24} />
+            </button>
+            <div style={{ marginLeft: 'auto' }}>
+              <NotificationBell />
+            </div>
           </div>
         </div>
 
