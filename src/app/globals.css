@@ -4678,6 +4678,7 @@ body:has(.signin-page) .auth-overlay-header {
 }
 
 @media (max-width: 768px) {
+  /* Layout & Sidebar */
   .app-layout {
     flex-direction: column;
   }
@@ -4720,11 +4721,62 @@ body:has(.signin-page) .auth-overlay-header {
   }
 
   .main-content-panel {
-    padding: 1.25rem !important;
+    padding: 1rem !important;
   }
 
   .desktop-top-bar {
-    padding: 0.75rem 1.25rem !important;
+    padding: 0.75rem 1rem !important;
+  }
+
+  /* Typography Scaling */
+  .page-title { font-size: 2rem; }
+  .card-title { font-size: 1.25rem; }
+  .stat-value { font-size: 1.5rem; }
+  .page-subtitle { font-size: 0.8rem; }
+  .login-title { font-size: 2rem; }
+
+  /* Page Headers & General Layout */
+  .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+  .page-header > div:last-child {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .page-header .btn { width: 100%; justify-content: center; }
+
+  /* Cards & Modals */
+  .card { padding: 1.25rem; }
+  .stat-card { padding: 1.25rem 1rem; }
+  .modal-content { 
+    width: 95%; 
+    max-height: 90vh; 
+    padding: 1.5rem; 
+    margin: 1rem auto;
+  }
+
+  /* Tables - Force Horizontal Scroll */
+  .table-wrapper {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border-radius: var(--radius-lg);
+  }
+  table {
+    min-width: 600px;
+  }
+  thead th, tbody td {
+    padding: 1rem 0.75rem;
+    font-size: 0.85rem;
+  }
+
+  /* Form Elements - Prevent iOS Zoom */
+  .form-input, .form-select, .form-textarea {
+    font-size: 16px;
   }
 }
 
