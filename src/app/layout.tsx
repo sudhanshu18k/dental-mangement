@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { ClerkProvider, SignInButton, SignUpButton, Show } from '@clerk/nextjs';
 import './globals.css';
 import { StoreProvider } from '@/store';
@@ -6,6 +6,12 @@ import { StoreProvider } from '@/store';
 export const metadata: Metadata = {
   title: 'SmileSync – Owner Edition',
   description: 'A premium dental clinic management system for clinic owners. Manage patients, appointments, treatments, and billing effortlessly.',
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

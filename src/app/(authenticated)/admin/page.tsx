@@ -760,8 +760,19 @@ export default function AdminPage() {
                           <ChevronDown size={20} color="#cbd5e1" style={{ marginTop: '0.2rem' }} />
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
                             <span style={{ fontWeight: 700, color: 'var(--on-surface)', fontSize: '0.9rem' }}>{stat.name || 'Unknown User'}</span>
-                            <span style={{ fontSize: '0.8rem', color: 'var(--on-surface-variant)', fontWeight: 500 }}>{stat.email}</span>
-                            {stat.phone && <span style={{ fontSize: '0.75rem', color: '#64748b' }}>{stat.phone}</span>}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                              <a href={`mailto:${stat.email}`} style={{ fontSize: '0.8rem', color: 'var(--primary)', fontWeight: 600, textDecoration: 'none' }} title="Send Email">{stat.email}</a>
+                            </div>
+                            {stat.phone ? (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                <a href={`tel:${stat.phone}`} style={{ fontSize: '0.75rem', color: '#64748b', textDecoration: 'none', fontWeight: 500 }}>{stat.phone}</a>
+                                <a href={`https://wa.me/${stat.phone.replace(/[^0-9]/g, '')}`} target="_blank" rel="noopener noreferrer" style={{ color: '#25D366', display: 'flex', alignItems: 'center' }} title="WhatsApp Message">
+                                  <MessageCircle size={13} strokeWidth={2.5} />
+                                </a>
+                              </div>
+                            ) : (
+                              <span style={{ fontSize: '0.75rem', color: '#cbd5e1', fontStyle: 'italic' }}>No phone provided</span>
+                            )}
                           </div>
                         </td>
                         <td style={{ padding: '1.25rem 1.5rem', fontSize: '0.9rem', color: 'var(--on-surface-variant)' }}>

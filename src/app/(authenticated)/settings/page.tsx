@@ -42,6 +42,7 @@ export default function SettingsPage() {
 
   // Profile state
   const [displayName, setDisplayName] = useState('');
+  const [userPhone, setUserPhone] = useState('');
   const [profileMsg, setProfileMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [profileSaving, setProfileSaving] = useState(false);
 
@@ -86,6 +87,9 @@ export default function SettingsPage() {
   useEffect(() => {
     if (user) {
       setDisplayName(user.fullName || user.firstName || '');
+    }
+    if (userData?.phone) {
+      setUserPhone(userData.phone);
     }
     const saved = localStorage.getItem('smilesync_clinic');
     if (saved) {
@@ -152,6 +156,14 @@ export default function SettingsPage() {
     setProfileMsg(null);
     try {
       await user.update({ firstName: displayName.split(' ')[0], lastName: displayName.split(' ').slice(1).join(' ') || undefined });
+      
+      if (userData?.id) {
+        await updateDoc(doc(db, 'users', userData.id), {
+          name: displayName.trim(),
+          phone: userPhone.trim() || null
+        });
+      }
+
       setProfileMsg({ type: 'success', text: 'Profile updated successfully!' });
     } catch {
       setProfileMsg({ type: 'error', text: 'Failed to update profile. Please try again.' });
@@ -524,6 +536,17 @@ export default function SettingsPage() {
                   style={{ opacity: 0.6, cursor: 'not-allowed' }}
                 />
                 <span style={{ fontSize: '0.75rem', color: 'var(--text-light)' }}>Email is managed by your authentication provider.</span>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Phone Number</label>
+                <input
+                  className="form-input"
+                  value={userPhone}
+                  onChange={e => setUserPhone(e.target.value)}
+                  placeholder="+91 98765 43210"
+                />
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-light)' }}>This helps the SmileSync team assist you better.</span>
               </div>
 
               {profileMsg && (
