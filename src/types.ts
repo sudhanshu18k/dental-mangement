@@ -198,3 +198,14 @@ export type FollowUpTemplate = {
   isDefault: boolean;
   createdAt: string;
 };
+
+export type PromoCode = {
+  id: string;
+  code: string;
+  discountPercentage: number;
+  isActive: boolean;
+  maxUses?: number;
+  currentUses: number;
+  validUntil?: string;
+  createdAt: string;
+};

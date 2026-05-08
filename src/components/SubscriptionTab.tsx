@@ -4,8 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { useStore } from '@/store';
 import { collection, onSnapshot, doc, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { SubscriptionPlan, SupportTicket } from '@/types';
-import { Check, Crown, AlertCircle, Clock, Zap, Send } from 'lucide-react';
+import { SubscriptionPlan, SupportTicket, PromoCode } from '@/types';
+import { Check, Crown, AlertCircle, Clock, Zap, Send, Tag, X } from 'lucide-react';
 
 export default function SubscriptionTab() {
   const { activeClinic, activeClinicId, userData, subscriptionDaysLeft } = useStore();
@@ -13,6 +13,11 @@ export default function SubscriptionTab() {
   const [loading, setLoading] = useState(true);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [requestingPlanId, setRequestingPlanId] = useState<string | null>(null);
+
+  const [promoCodes, setPromoCodes] = useState<PromoCode[]>([]);
+  const [inputPromoCode, setInputPromoCode] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<PromoCode | null>(null);
+  const [promoError, setPromoError] = useState('');
 
   useEffect(() => {
     const unsub = onSnapshot(collection(db, 'subscriptionPlans'), (snap) => {
@@ -22,6 +27,39 @@ export default function SubscriptionTab() {
     });
     return () => unsub();
   }, []);
+
+  useEffect(() => {
+    const unsub = onSnapshot(collection(db, 'promoCodes'), (snap) => {
+      const pc: PromoCode[] = snap.docs.map(d => ({ ...(d.data() as PromoCode), id: d.id }));
+      setPromoCodes(pc.filter(p => p.isActive));
+    });
+    return () => unsub();
+  }, []);
+
+  const handleApplyPromo = () => {
+    setPromoError('');
+    const code = inputPromoCode.trim().toUpperCase();
+    if (!code) return;
+
+    const promo = promoCodes.find(p => p.code === code);
+    if (!promo) {
+      setPromoError('Invalid promo code');
+      return;
+    }
+
+    if (promo.validUntil && new Date(promo.validUntil) < new Date()) {
+      setPromoError('Promo code has expired');
+      return;
+    }
+
+    if (promo.maxUses && promo.currentUses >= promo.maxUses) {
+      setPromoError('Promo code usage limit reached');
+      return;
+    }
+
+    setAppliedPromo(promo);
+    setInputPromoCode('');
+  };
 
   const handleRequestUpgrade = async (plan: SubscriptionPlan) => {
     if (!activeClinicId || !userData) return;
@@ -35,7 +73,7 @@ export default function SubscriptionTab() {
         clinicName: activeClinic?.name || 'Unknown Clinic',
         userEmail: userData.email,
         subject: `Plan Upgrade Request: ${plan.name} (${billingCycle})`,
-        description: `The clinic has requested to upgrade their subscription to the ${plan.name} plan on a ${billingCycle} billing cycle. Please review and process the upgrade.`,
+        description: `The clinic has requested to upgrade their subscription to the ${plan.name} plan on a ${billingCycle} billing cycle.${appliedPromo ? `\n\nThey have applied PROMO CODE: ${appliedPromo.code} (${appliedPromo.discountPercentage}% OFF).` : ''}\n\nPlease review and process the upgrade.`,
         status: 'open',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
@@ -141,56 +179,92 @@ export default function SubscriptionTab() {
         )}
       </div>
 
-      {/* Pricing Header */}
-      <div style={{ textAlign: 'center', marginBottom: '2.5rem' }}>
-        <h3 style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--on-surface)', marginBottom: '1rem' }}>
+      {/* Pricing Header & Controls */}
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: '3.5rem', gap: '1.5rem' }}>
+        <h3 style={{ fontSize: '2.25rem', fontWeight: 800, color: 'var(--on-surface)', margin: 0, textAlign: 'center' }}>
           Choose the right plan for your clinic
         </h3>
         
-        {/* Billing Toggle */}
-        <div style={{ 
-          display: 'inline-flex', 
-          background: 'var(--surface-container-high)', 
-          padding: '0.35rem', 
-          borderRadius: '1rem',
-          border: '1px solid var(--outline-variant)'
-        }}>
-          <button 
-            onClick={() => setBillingCycle('monthly')}
-            style={{ 
-              padding: '0.6rem 1.5rem', 
-              borderRadius: '0.75rem', 
-              border: 'none', 
-              background: billingCycle === 'monthly' ? 'white' : 'transparent',
-              color: billingCycle === 'monthly' ? 'var(--on-surface)' : 'var(--on-surface-variant)',
-              fontWeight: billingCycle === 'monthly' ? 700 : 600,
-              boxShadow: billingCycle === 'monthly' ? '0 2px 8px rgba(0,0,0,0.05)' : 'none',
-              cursor: 'pointer',
-              transition: 'all 0.2s'
-            }}
-          >
-            Monthly
-          </button>
-          <button 
-            onClick={() => setBillingCycle('yearly')}
-            style={{ 
-              padding: '0.6rem 1.5rem', 
-              borderRadius: '0.75rem', 
-              border: 'none', 
-              background: billingCycle === 'yearly' ? 'white' : 'transparent',
-              color: billingCycle === 'yearly' ? 'var(--on-surface)' : 'var(--on-surface-variant)',
-              fontWeight: billingCycle === 'yearly' ? 700 : 600,
-              boxShadow: billingCycle === 'yearly' ? '0 2px 8px rgba(0,0,0,0.05)' : 'none',
-              cursor: 'pointer',
-              transition: 'all 0.2s',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem'
-            }}
-          >
-            Yearly <span style={{ background: '#dcfce7', color: '#16a34a', padding: '0.15rem 0.5rem', borderRadius: '1rem', fontSize: '0.7rem', fontWeight: 800 }}>Save ~20%</span>
-          </button>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '1.5rem', background: 'var(--surface-container-lowest)', padding: '0.75rem 1.5rem', borderRadius: '2rem', boxShadow: '0 4px 20px rgba(0,0,0,0.03)', border: '1px solid var(--outline-variant)' }}>
+          {/* Billing Toggle */}
+          <div style={{ 
+            display: 'inline-flex', 
+            background: 'var(--surface-container-high)', 
+            padding: '0.25rem', 
+            borderRadius: '1.5rem',
+          }}>
+            <button 
+              onClick={() => setBillingCycle('monthly')}
+              style={{ 
+                padding: '0.6rem 1.5rem', 
+                borderRadius: '1.25rem', 
+                border: 'none', 
+                background: billingCycle === 'monthly' ? 'white' : 'transparent',
+                color: billingCycle === 'monthly' ? 'var(--on-surface)' : 'var(--on-surface-variant)',
+                fontWeight: billingCycle === 'monthly' ? 800 : 600,
+                boxShadow: billingCycle === 'monthly' ? '0 2px 8px rgba(0,0,0,0.05)' : 'none',
+                cursor: 'pointer',
+                transition: 'all 0.2s'
+              }}
+            >
+              Monthly
+            </button>
+            <button 
+              onClick={() => setBillingCycle('yearly')}
+              style={{ 
+                padding: '0.6rem 1.5rem', 
+                borderRadius: '1.25rem', 
+                border: 'none', 
+                background: billingCycle === 'yearly' ? 'white' : 'transparent',
+                color: billingCycle === 'yearly' ? 'var(--on-surface)' : 'var(--on-surface-variant)',
+                fontWeight: billingCycle === 'yearly' ? 800 : 600,
+                boxShadow: billingCycle === 'yearly' ? '0 2px 8px rgba(0,0,0,0.05)' : 'none',
+                cursor: 'pointer',
+                transition: 'all 0.2s',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem'
+              }}
+            >
+              Yearly
+            </button>
+          </div>
+
+          {/* Divider */}
+          <div style={{ width: '1px', height: '30px', background: 'var(--outline-variant)' }} className="hidden md:block" />
+
+          {/* Promo Code Inline */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            {appliedPromo ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', background: 'rgba(22, 163, 74, 0.1)', padding: '0.4rem 0.5rem 0.4rem 1rem', borderRadius: '1.5rem', border: '1px solid rgba(22, 163, 74, 0.2)' }}>
+                <Check size={14} color="#16a34a" />
+                <span style={{ color: '#15803d', fontWeight: 800, fontSize: '0.85rem' }}>{appliedPromo.code} (-{appliedPromo.discountPercentage}%)</span>
+                <button onClick={() => setAppliedPromo(null)} style={{ background: '#fee2e2', color: '#ef4444', border: 'none', borderRadius: '50%', width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', transition: 'all 0.2s' }} title="Remove Promo">
+                  <X size={12} strokeWidth={3} />
+                </button>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                <Tag size={16} color="var(--on-surface-variant)" style={{ marginRight: '0.2rem' }} />
+                <input 
+                  type="text" 
+                  value={inputPromoCode} 
+                  onChange={e => { setInputPromoCode(e.target.value.toUpperCase()); setPromoError(''); }} 
+                  placeholder="Promo Code" 
+                  style={{ width: '130px', padding: '0.5rem 0.75rem', borderRadius: '1rem', border: '1px solid var(--outline-variant)', fontSize: '0.85rem', outline: 'none', textTransform: 'uppercase', fontWeight: 600 }} 
+                />
+                <button 
+                  onClick={handleApplyPromo}
+                  disabled={!inputPromoCode}
+                  style={{ background: 'var(--primary)', color: 'white', border: 'none', padding: '0 1rem', height: '34px', borderRadius: '1rem', fontWeight: 700, fontSize: '0.85rem', cursor: inputPromoCode ? 'pointer' : 'default', opacity: inputPromoCode ? 1 : 0.5, transition: 'all 0.2s' }}
+                >
+                  Apply
+                </button>
+              </div>
+            )}
+          </div>
         </div>
+        {promoError && <div style={{ color: '#ef4444', fontSize: '0.85rem', fontWeight: 700, background: '#fee2e2', padding: '0.4rem 1rem', borderRadius: '1rem' }}>{promoError}</div>}
       </div>
 
       {/* Pricing Cards */}
@@ -235,8 +309,22 @@ export default function SubscriptionTab() {
               <h3 style={{ fontSize: '1.5rem', fontWeight: 800, marginBottom: '0.5rem', color: 'var(--on-surface)' }}>{plan.name}</h3>
               
               <div style={{ margin: '1.5rem 0 2rem' }}>
-                <span style={{ fontSize: '2.5rem', fontWeight: 900, color: 'var(--on-surface)' }}>₹{price.toLocaleString()}</span>
-                <span style={{ color: 'var(--on-surface-variant)', fontWeight: 600 }}>/{billingCycle === 'monthly' ? 'mo' : 'yr'}</span>
+                {appliedPromo ? (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem' }}>
+                      <span style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--on-surface-variant)', textDecoration: 'line-through' }}>₹{price.toLocaleString()}</span>
+                      <span style={{ fontSize: '2.5rem', fontWeight: 900, color: 'var(--primary)' }}>
+                        ₹{Math.round(price * (1 - appliedPromo.discountPercentage / 100)).toLocaleString()}
+                      </span>
+                    </div>
+                    <span style={{ color: 'var(--on-surface-variant)', fontWeight: 600 }}>/{billingCycle === 'monthly' ? 'mo' : 'yr'} (with {appliedPromo.discountPercentage}% discount)</span>
+                  </>
+                ) : (
+                  <>
+                    <span style={{ fontSize: '2.5rem', fontWeight: 900, color: 'var(--on-surface)' }}>₹{price.toLocaleString()}</span>
+                    <span style={{ color: 'var(--on-surface-variant)', fontWeight: 600 }}>/{billingCycle === 'monthly' ? 'mo' : 'yr'}</span>
+                  </>
+                )}
               </div>
 
               <button 
@@ -289,10 +377,18 @@ export default function SubscriptionTab() {
                       </span>
                     </li>
                   )}
-                  {plan.features.map((feature, i) => (
+                  {(plan.features && plan.features.length > 0 ? plan.features : [
+                    'Unlimited Patient Records',
+                    'Smart Appointment Scheduling',
+                    'Automated WhatsApp Reminders',
+                    'Digital Clinical Charting',
+                    'Financial & Inventory Management',
+                    'Advanced Analytics Dashboard',
+                    'Priority Technical Support'
+                  ]).map((feature, i) => (
                     <li key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
-                      <Check size={18} color="var(--success)" style={{ marginTop: '0.1rem', flexShrink: 0 }} />
-                      <span style={{ fontSize: '0.9rem', color: 'var(--on-surface-variant)', fontWeight: 500 }}>{feature}</span>
+                      <Check size={18} color="#10b981" style={{ marginTop: '0.1rem', flexShrink: 0 }} />
+                      <span style={{ fontSize: '0.9rem', color: 'var(--on-surface-variant)', fontWeight: 600 }}>{feature}</span>
                     </li>
                   ))}
                 </ul>

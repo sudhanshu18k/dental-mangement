@@ -5,7 +5,7 @@ import { useStore } from '@/store';
 import { collection, getDocs, doc, deleteDoc, getCountFromServer, getDoc, setDoc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
-import { UserData, Clinic, SubscriptionPlan, SubscriptionHistoryEntry, SupportTicket, BroadcastNotification, PaymentRecord } from '@/types';
+import { UserData, Clinic, SubscriptionPlan, SubscriptionHistoryEntry, SupportTicket, BroadcastNotification, PaymentRecord, PromoCode } from '@/types';
 import { isSuperAdminEmail } from '@/lib/admin';
 import { useUser } from '@clerk/nextjs';
 import { 
@@ -33,7 +33,8 @@ import {
   Search,
   MessageCircle,
   Phone,
-  Send
+  Send,
+  Tag
 } from 'lucide-react';
 
 type AdminStats = {
@@ -108,6 +109,13 @@ export default function AdminPage() {
   // Payments state
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
 
+  // Promo Codes state
+  const [promoCodes, setPromoCodes] = useState<PromoCode[]>([]);
+  const [promoCodeName, setPromoCodeName] = useState('');
+  const [promoDiscount, setPromoDiscount] = useState('10');
+  const [promoMaxUses, setPromoMaxUses] = useState('');
+  const [promoValidUntil, setPromoValidUntil] = useState('');
+
   // Calendar state (Current month starts at 01)
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const d = new Date();
@@ -171,6 +179,15 @@ export default function AdminPage() {
     const unsub = onSnapshot(collection(db, 'subscriptionPayments'), (snap) => {
       const ps: PaymentRecord[] = snap.docs.map(d => ({ ...(d.data() as PaymentRecord), id: d.id }));
       setPayments(ps.sort((a, b) => new Date(b.paidAt).getTime() - new Date(a.paidAt).getTime()));
+    });
+    return () => unsub();
+  }, []);
+
+  // Realtime promo codes
+  useEffect(() => {
+    const unsub = onSnapshot(collection(db, 'promoCodes'), (snap) => {
+      const pc: PromoCode[] = snap.docs.map(d => ({ ...(d.data() as PromoCode), id: d.id }));
+      setPromoCodes(pc.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
     });
     return () => unsub();
   }, []);
@@ -589,6 +606,51 @@ export default function AdminPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assignModal, assignPlanId, assignCycle, plans]);
 
+  // ─── Promo Codes Management ───
+  const handleCreatePromoCode = async () => {
+    if (!promoCodeName.trim() || !promoDiscount.trim()) return;
+    try {
+      const ref = doc(collection(db, 'promoCodes'));
+      await setDoc(ref, {
+        id: ref.id,
+        code: promoCodeName.trim().toUpperCase(),
+        discountPercentage: Number(promoDiscount),
+        maxUses: promoMaxUses ? Number(promoMaxUses) : null,
+        currentUses: 0,
+        validUntil: promoValidUntil ? new Date(promoValidUntil).toISOString() : null,
+        isActive: true,
+        createdAt: new Date().toISOString()
+      });
+      setPromoCodeName('');
+      setPromoDiscount('10');
+      setPromoMaxUses('');
+      setPromoValidUntil('');
+      alert('Promo code created successfully!');
+    } catch (err) {
+      console.error(err);
+      alert('Failed to create promo code');
+    }
+  };
+
+  const handleTogglePromoCode = async (id: string, current: boolean) => {
+    try {
+      await updateDoc(doc(db, 'promoCodes', id), { isActive: !current });
+    } catch (err) {
+      console.error(err);
+      alert('Failed to update promo code');
+    }
+  };
+
+  const handleDeletePromoCode = async (id: string) => {
+    if (!confirm('Delete this promo code permanently?')) return;
+    try {
+      await deleteDoc(doc(db, 'promoCodes', id));
+    } catch (err) {
+      console.error(err);
+      alert('Failed to delete promo code');
+    }
+  };
+
   if (isLoading || loadingData) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh' }}>
@@ -689,6 +751,7 @@ export default function AdminPage() {
         <TabItem icon={<MessageCircle size={18} />} label="Broadcasts" active={activeTab === 'broadcasts'} onClick={() => setActiveTab('broadcasts')} />
         <TabItem icon={<CreditCard size={18} />} label="Payments" active={activeTab === 'payments'} onClick={() => setActiveTab('payments')} />
         <TabItem icon={<List size={18} />} label="Subscription Plans" active={activeTab === 'plans'} onClick={() => setActiveTab('plans')} />
+        <TabItem icon={<Tag size={18} />} label="Promo Codes" active={activeTab === 'promos'} onClick={() => setActiveTab('promos')} />
         <TabItem icon={<History size={18} />} label="History" active={activeTab === 'history'} onClick={() => setActiveTab('history')} />
         <TabItem icon={<Headset size={18} />} label="Support" active={activeTab === 'support'} onClick={() => setActiveTab('support')} />
         <TabItem icon={<Settings size={18} />} label="Settings" active={activeTab === 'settings'} onClick={() => setActiveTab('settings')} />
@@ -1274,6 +1337,104 @@ export default function AdminPage() {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* ═══════════════════════════════════
+          TAB: PROMO CODES
+         ═══════════════════════════════════ */}
+      {activeTab === 'promos' && (
+        <div className="animate-slide-up" style={{ display: 'flex', flexDirection: 'column', gap: '2rem', animation: 'fadeIn 0.5s ease' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '2rem' }}>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '0.5rem' }}>
+                <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(236,72,153,0.1)', color: '#ec4899', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Tag size={24} />
+                </div>
+                <h2 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Discount & Promo Codes</h2>
+              </div>
+              <p style={{ color: 'var(--on-surface-variant)' }}>Create marketing promo codes that clinics can apply during checkout.</p>
+            </div>
+
+            {/* Create Promo Code Form */}
+            <div className="card" style={{ padding: '1.5rem', flex: '1 1 400px', maxWidth: '600px', display: 'flex', flexDirection: 'column', gap: '1rem', boxShadow: '0 4px 20px rgba(0,0,0,0.02)' }}>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 800, margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Plus size={18} /> Create New Promo Code</h3>
+              
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--on-surface-variant)', marginBottom: '0.25rem', display: 'block' }}>Code Name (e.g. SUMMER50)</label>
+                  <input type="text" style={{ width: '100%', padding: '0.75rem', borderRadius: '0.75rem', border: '1px solid var(--outline-variant)' }} value={promoCodeName} onChange={e => setPromoCodeName(e.target.value.toUpperCase().replace(/\s/g, ''))} placeholder="Enter code..." />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--on-surface-variant)', marginBottom: '0.25rem', display: 'block' }}>Discount Percentage (%)</label>
+                  <input type="number" style={{ width: '100%', padding: '0.75rem', borderRadius: '0.75rem', border: '1px solid var(--outline-variant)' }} value={promoDiscount} onChange={e => setPromoDiscount(e.target.value)} min="1" max="100" />
+                </div>
+              </div>
+              
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--on-surface-variant)', marginBottom: '0.25rem', display: 'block' }}>Max Uses (Optional)</label>
+                  <input type="number" style={{ width: '100%', padding: '0.75rem', borderRadius: '0.75rem', border: '1px solid var(--outline-variant)' }} value={promoMaxUses} onChange={e => setPromoMaxUses(e.target.value)} placeholder="Leave blank for unlimited" min="1" />
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--on-surface-variant)', marginBottom: '0.25rem', display: 'block' }}>Valid Until (Optional)</label>
+                  <input type="date" style={{ width: '100%', padding: '0.75rem', borderRadius: '0.75rem', border: '1px solid var(--outline-variant)' }} value={promoValidUntil} onChange={e => setPromoValidUntil(e.target.value)} />
+                </div>
+              </div>
+
+              <button className="btn btn-primary" onClick={handleCreatePromoCode} disabled={!promoCodeName || !promoDiscount} style={{ marginTop: '0.5rem', width: '100%' }}>
+                Create Promo Code
+              </button>
+            </div>
+          </div>
+
+          <div className="card" style={{ padding: 0, overflow: 'hidden', boxShadow: '0 4px 20px rgba(0,0,0,0.02)' }}>
+            <div className="table-responsive">
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                <thead style={{ background: 'var(--surface-container-low)', borderBottom: '1px solid var(--outline-variant)' }}>
+                  <tr>
+                    <th style={{ padding: '1rem 1.5rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--on-surface-variant)', fontWeight: 800 }}>Code</th>
+                    <th style={{ padding: '1rem 1.5rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--on-surface-variant)', fontWeight: 800 }}>Discount</th>
+                    <th style={{ padding: '1rem 1.5rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--on-surface-variant)', fontWeight: 800 }}>Usage</th>
+                    <th style={{ padding: '1rem 1.5rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--on-surface-variant)', fontWeight: 800 }}>Valid Until</th>
+                    <th style={{ padding: '1rem 1.5rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--on-surface-variant)', fontWeight: 800 }}>Status</th>
+                    <th style={{ padding: '1rem 1.5rem', fontSize: '0.8rem', textTransform: 'uppercase', color: 'var(--on-surface-variant)', fontWeight: 800, textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {promoCodes.length === 0 ? (
+                    <tr><td colSpan={6} style={{ textAlign: 'center', padding: '4rem 2rem', color: '#64748b', fontWeight: 600 }}>No promo codes generated yet.</td></tr>
+                  ) : promoCodes.map((pc, i) => (
+                    <tr key={pc.id} style={{ borderBottom: i === promoCodes.length - 1 ? 'none' : '1px solid var(--outline-variant)', transition: 'background 0.2s' }} className="hover:bg-slate-50">
+                      <td style={{ padding: '1.25rem 1.5rem', fontWeight: 900, color: 'var(--primary)', letterSpacing: '0.05em', fontSize: '1.1rem' }}>{pc.code}</td>
+                      <td style={{ padding: '1.25rem 1.5rem', fontWeight: 800, fontSize: '1.1rem', color: 'var(--on-surface)' }}>{pc.discountPercentage}% OFF</td>
+                      <td style={{ padding: '1.25rem 1.5rem' }}>
+                        <span style={{ fontSize: '0.85rem', color: 'var(--on-surface-variant)', fontWeight: 700 }}>
+                          {pc.currentUses} {pc.maxUses ? `/ ${pc.maxUses}` : ''}
+                        </span>
+                      </td>
+                      <td style={{ padding: '1.25rem 1.5rem', fontSize: '0.9rem', color: 'var(--on-surface-variant)', fontWeight: 600 }}>
+                        {pc.validUntil ? new Date(pc.validUntil).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Never expires'}
+                      </td>
+                      <td style={{ padding: '1.25rem 1.5rem' }}>
+                        <button onClick={() => handleTogglePromoCode(pc.id, pc.isActive)} style={{
+                          background: pc.isActive ? '#dcfce7' : '#fee2e2', color: pc.isActive ? '#16a34a' : '#ef4444',
+                          border: 'none', padding: '0.4rem 1rem', borderRadius: '2rem', fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer', letterSpacing: '0.05em'
+                        }}>
+                          {pc.isActive ? 'ACTIVE' : 'INACTIVE'}
+                        </button>
+                      </td>
+                      <td style={{ padding: '1.25rem 1.5rem', textAlign: 'right' }}>
+                        <button className="btn btn-icon" onClick={() => handleDeletePromoCode(pc.id)} style={{ color: '#ef4444' }} title="Delete Code">
+                          <Trash2 size={18} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       )}
 
