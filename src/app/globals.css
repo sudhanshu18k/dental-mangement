@@ -3262,13 +3262,13 @@ tbody tr:hover {
 
 /* Danger variant — for expired/locked state */
 .subscription-whatsapp-btn-danger {
-  background: linear-gradient(135deg, #ef4444, #dc2626);
-  box-shadow: 0 2px 10px rgba(239, 68, 68, 0.25);
+  /* Retain WhatsApp green, but add a danger pulse */
+  animation: whatsappPulseDanger 2s ease-in-out infinite;
 }
 
-.subscription-whatsapp-btn-danger:hover {
-  background: linear-gradient(135deg, #dc2626, #b91c1c);
-  box-shadow: 0 4px 16px rgba(239, 68, 68, 0.35);
+@keyframes whatsappPulseDanger {
+  0%, 100% { box-shadow: 0 2px 10px rgba(239, 68, 68, 0.3); }
+  50% { box-shadow: 0 4px 15px rgba(239, 68, 68, 0.5), 0 0 0 4px rgba(239, 68, 68, 0.15); }
 }
 
 @keyframes slideDown {
@@ -4778,6 +4778,47 @@ body:has(.signin-page) .auth-overlay-header {
   .form-input, .form-select, .form-textarea {
     font-size: 16px;
   }
+
+  /* ═══════════════════════════════════════
+     Global Responsive Overrides
+     ═══════════════════════════════════════ */
+  .settings-layout {
+    flex-direction: column !important;
+    gap: 1.5rem !important;
+  }
+
+  .settings-tabs {
+    width: 100% !important;
+    flex-direction: row !important;
+    overflow-x: auto !important;
+    padding-bottom: 0.5rem;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .settings-tab {
+    white-space: nowrap;
+  }
+
+  /* Target inline styles via substring matching for React gridTemplateColumns
+     Since we can't easily change every single inline style globally, 
+     this ensures any complex grid automatically stacks on mobile.
+     (Exceptions like repeat(7, 1fr) for calendar are ignored because they don't match these strings) */
+  [style*="grid-template-columns: 1fr 380px"],
+  [style*="grid-template-columns: 250px 1fr auto"],
+  [style*="grid-template-columns: 1fr 1fr"],
+  [style*="grid-template-columns: repeat(3, 1fr)"],
+  [style*="grid-template-columns: repeat(auto-fit, minmax(350px, 1fr))"],
+  [style*="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr))"],
+  [style*="grid-template-columns: repeat(auto-fill, minmax(320px, 1fr))"],
+  [style*="grid-template-columns: repeat(auto-fill, minmax(200px, 1fr))"] {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Fix overflowing flex actions in admin panel */
+  td[style*="display: flex; align-items: center; justify-content: center; gap: 0.4rem;"] {
+    flex-wrap: wrap !important;
+  }
 }
+
 
 

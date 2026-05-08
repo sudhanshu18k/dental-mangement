@@ -295,7 +295,7 @@ export default function AdminPage() {
           // Each clinic is fetched in parallel
           tasks.push((async () => {
             let pCount = 0, aCount = 0;
-            let subStatus = 'active', subPlan = 'manual', subEndDate = '-', subPlanId = '';
+            let subStatus = 'active', subPlan = 'manual', subEndDate = '-', subPlanId = '', clinicPhone = '';
 
             try {
               // Run clinic doc + counts in parallel
@@ -306,11 +306,12 @@ export default function AdminPage() {
               ]);
 
               if (clinicSnap.exists()) {
-                const cData = clinicSnap.data() as Clinic;
+                const cData = clinicSnap.data() as Clinic & { phone?: string };
                 subStatus = cData.subscriptionStatus || 'active';
                 subPlan = cData.subscriptionPlan || 'manual';
                 subEndDate = cData.subscriptionEndDate || '-';
                 subPlanId = cData.subscriptionPlanId || '';
+                clinicPhone = cData.phone || '';
               }
               pCount = pSnap?.data().count ?? 0;
               aCount = aSnap?.data().count ?? 0;
@@ -319,7 +320,7 @@ export default function AdminPage() {
             }
 
             return {
-              userId: uData.id,
+              userId: userDoc.id,
               email: uData.email,
               isSuperAdmin: !!uData.isSuperAdmin || isSuperAdminEmail(uData.email),
               clinicId: clinicRef.clinicId,
@@ -332,7 +333,7 @@ export default function AdminPage() {
               subEndDate,
               isLocked: !!uData.isLocked,
               name: uData.name,
-              phone: uData.phone
+              phone: uData.phone || clinicPhone
             };
           })());
         }

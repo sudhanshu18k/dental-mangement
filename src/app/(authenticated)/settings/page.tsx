@@ -157,8 +157,8 @@ export default function SettingsPage() {
     try {
       await user.update({ firstName: displayName.split(' ')[0], lastName: displayName.split(' ').slice(1).join(' ') || undefined });
       
-      if (userData?.id) {
-        await updateDoc(doc(db, 'users', userData.id), {
+      if (user.id) {
+        await updateDoc(doc(db, 'users', user.id), {
           name: displayName.trim(),
           phone: userPhone.trim() || null
         });
@@ -203,7 +203,10 @@ export default function SettingsPage() {
     try {
       if (activeClinicId && clinicName.trim()) {
         await updateDoc(doc(db, 'clinics', activeClinicId), {
-          name: clinicName.trim()
+          name: clinicName.trim(),
+          phone: clinicPhone.trim() || null,
+          address: clinicAddress.trim() || null,
+          upi: clinicUPI.trim() || null
         });
       }
       localStorage.setItem('smilesync_clinic', JSON.stringify({ clinicName, clinicPhone, clinicAddress, clinicUPI }));

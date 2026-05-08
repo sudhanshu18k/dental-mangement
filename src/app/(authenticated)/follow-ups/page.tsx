@@ -5,7 +5,7 @@ import { useStore } from '@/store';
 import {
   Bell, CheckCircle, XCircle, MessageCircle, Clock, AlertTriangle,
   CalendarCheck, Stethoscope, Phone, Plus, X, Edit2, Trash2,
-  Send, Filter, FileText, RefreshCw, Eye, Zap
+  Send, Filter, FileText, RefreshCw, Eye, Zap, History
 } from 'lucide-react';
 import { FollowUp, FollowUpTemplate, FollowUpType, FollowUpStatus } from '@/types';
 
@@ -30,6 +30,9 @@ export default function FollowUpsPage() {
 
   // Preview modal
   const [previewFollowUp, setPreviewFollowUp] = useState<FollowUp | null>(null);
+
+  // History modal
+  const [patientHistoryModalId, setPatientHistoryModalId] = useState<string | null>(null);
 
   const today = new Date().toISOString().split('T')[0];
 
@@ -329,6 +332,14 @@ export default function FollowUpsPage() {
                       </select>
 
                       <button
+                        className="followup-action-btn followup-history-btn"
+                        onClick={() => setPatientHistoryModalId(fu.patientId)}
+                        title="Patient History"
+                      >
+                        <History size={18} />
+                      </button>
+
+                      <button
                         className="followup-action-btn followup-preview-btn"
                         onClick={() => previewMessage(fu)}
                         title="Preview Message"
@@ -408,6 +419,74 @@ export default function FollowUpsPage() {
               <button className="btn" style={{ background: '#f1f5f9' }} onClick={() => setPreviewFollowUp(null)}>
                 Cancel
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ═══ Patient History Modal ═══ */}
+      {patientHistoryModalId && (
+        <div className="modal-overlay" onClick={() => setPatientHistoryModalId(null)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '600px', width: '100%' }}>
+            <div className="modal-header">
+              <h2 className="modal-title">
+                <History size={20} /> Patient Follow-up History
+              </h2>
+              <button className="btn btn-icon" onClick={() => setPatientHistoryModalId(null)}><X size={20} /></button>
+            </div>
+            <div className="followup-history-list" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1.5rem' }}>
+              {(() => {
+                const history = followUps
+                  .filter(f => f.patientId === patientHistoryModalId && f.status !== 'pending')
+                  .sort((a, b) => b.dueDate.localeCompare(a.dueDate));
+                const patientName = getPatient(patientHistoryModalId)?.name || 'Unknown Patient';
+
+                if (history.length === 0) {
+                  return (
+                    <div className="followup-empty" style={{ padding: '3rem 2rem', background: 'var(--surface-container-lowest)', borderRadius: '1rem', textAlign: 'center' }}>
+                      <Clock size={40} style={{ color: 'var(--on-surface-variant)', opacity: 0.3, marginBottom: '1rem' }} />
+                      <p style={{ color: 'var(--on-surface-variant)', fontWeight: 600 }}>No past follow-ups recorded for {patientName}.</p>
+                    </div>
+                  );
+                }
+
+                return (
+                  <>
+                    <p style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--on-surface-variant)', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      Past Follow-ups for {patientName}
+                    </p>
+                    {history.map(h => {
+                      const tc = typeConfig[h.type] || { label: 'Unknown', color: '#000', bg: '#eee' };
+                      const sc = statusConfig[h.status] || { label: 'Unknown', color: '#000', bg: '#eee' };
+                      return (
+                        <div key={h.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1.25rem', background: 'var(--surface-container-lowest)', border: '1px solid var(--outline-variant)', borderRadius: '1rem', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+                              <span style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: tc.color, background: tc.bg, padding: '0.2rem 0.6rem', borderRadius: '1rem' }}>
+                                {tc.label}
+                              </span>
+                              <span style={{ fontSize: '0.8rem', color: 'var(--on-surface-variant)', fontWeight: 600 }}>
+                                Due: {new Date(h.dueDate + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                              </span>
+                            </div>
+                            {h.treatmentType && <div style={{ fontSize: '0.85rem', color: 'var(--on-surface)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Stethoscope size={14} color="var(--primary)" /> {h.treatmentType}</div>}
+                            {h.notes && <div style={{ fontSize: '0.8rem', color: 'var(--on-surface-variant)', marginTop: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Zap size={14} color="#d97706" /> {h.notes}</div>}
+                          </div>
+                          <div>
+                            <span style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: sc.color, background: sc.bg, padding: '0.3rem 0.85rem', borderRadius: '1rem' }}>
+                              {sc.label}
+                            </span>
+                            <div style={{ fontSize: '0.7rem', color: 'var(--on-surface-variant)', fontWeight: 600, marginTop: '0.5rem', textAlign: 'right' }}>
+                              {h.status === 'sent' && h.sentAt ? new Date(h.sentAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''}
+                              {h.status === 'dismissed' && h.dismissedAt ? new Date(h.dismissedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>

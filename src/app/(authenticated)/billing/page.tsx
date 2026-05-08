@@ -7,6 +7,7 @@ import { Invoice, InvoiceItem, Patient } from '@/types';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import QRCode from 'qrcode';
+import SubscriptionTab from '@/components/SubscriptionTab';
 
 export default function BillingPage() {
   const { patients, appointments, invoices, addPatient, addInvoice, updateInvoice, deleteInvoice } = useStore();
@@ -35,6 +36,8 @@ export default function BillingPage() {
   const [statusFilter, setStatusFilter] = useState<'All' | 'Paid' | 'Pending'>('All');
   const [sortBy, setSortBy] = useState<'date' | 'amount'>('date');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
+
+  const [activeTab, setActiveTab] = useState<'invoices' | 'subscription'>('invoices');
 
   /* ── Modal state ── */
   const [invoiceModal, setInvoiceModal] = useState(false);
@@ -497,48 +500,96 @@ Thank you for choosing ${clinicName}!`;
         <div>
           <h1 className="page-title" style={{ fontSize: '2.25rem', fontWeight: 800, letterSpacing: '-0.03em', marginBottom: '0.5rem', color: 'var(--on-surface)' }}>Billing & Invoices</h1>
           <p className="page-subtitle" style={{ fontSize: '1rem', color: 'var(--on-surface-variant)', opacity: 0.8 }}>
-            {clinicName} — {invoices.length} total records
+            {activeTab === 'invoices' ? `${clinicName} — ${invoices.length} total records` : 'Manage your clinic subscription'}
           </p>
         </div>
         <div style={{ display: 'flex', gap: '1rem' }}>
-          <button 
-            className="btn" 
-            onClick={() => { setModalMode('manual'); setInvoiceModal(true); }}
-            style={{ 
-              background: 'var(--surface-container-low)', 
-              border: '1px solid var(--outline-variant)',
-              color: 'var(--on-surface)',
-              fontWeight: 700,
-              padding: '0.75rem 1.25rem',
-              borderRadius: '1rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              boxShadow: '0 2px 8px var(--shadow-color, rgba(0,0,0,0.04))',
-              transition: 'all 0.2s'
-            }}
-          >
-            <Edit3 size={18} /> Manual Entry
-          </button>
-          <button 
-            className="btn btn-primary" 
-            onClick={() => { setModalMode('appointment'); setInvoiceModal(true); }}
-            style={{ 
-              fontWeight: 700,
-              padding: '0.75rem 1.5rem',
-              borderRadius: '1rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              boxShadow: '0 8px 16px var(--primary-shadow, rgba(14, 165, 233, 0.2))'
-            }}
-          >
-            <Plus size={20} /> Create Invoice
-          </button>
+          {activeTab === 'invoices' && (
+            <>
+              <button 
+                className="btn" 
+                onClick={() => { setModalMode('manual'); setInvoiceModal(true); }}
+                style={{ 
+                  background: 'var(--surface-container-low)', 
+                  border: '1px solid var(--outline-variant)',
+                  color: 'var(--on-surface)',
+                  fontWeight: 700,
+                  padding: '0.75rem 1.25rem',
+                  borderRadius: '1rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  boxShadow: '0 2px 8px var(--shadow-color, rgba(0,0,0,0.04))',
+                  transition: 'all 0.2s'
+                }}
+              >
+                <Edit3 size={18} /> Manual Entry
+              </button>
+              <button 
+                className="btn btn-primary" 
+                onClick={() => { setModalMode('appointment'); setInvoiceModal(true); }}
+                style={{ 
+                  fontWeight: 700,
+                  padding: '0.75rem 1.5rem',
+                  borderRadius: '1rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  boxShadow: '0 8px 16px var(--primary-shadow, rgba(14, 165, 233, 0.2))'
+                }}
+              >
+                <Plus size={20} /> Create Invoice
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* ── Stats Section ── */}
+      {/* ── Tab Switcher ── */}
+      <div style={{
+        display: 'flex',
+        gap: '0.5rem',
+        marginBottom: '2rem',
+        borderBottom: '1px solid var(--outline-variant)',
+        paddingBottom: '0.5rem'
+      }}>
+        <button
+          onClick={() => setActiveTab('invoices')}
+          style={{
+            background: 'transparent',
+            border: 'none',
+            padding: '0.5rem 1rem',
+            fontSize: '1rem',
+            fontWeight: activeTab === 'invoices' ? 800 : 600,
+            color: activeTab === 'invoices' ? 'var(--primary)' : 'var(--on-surface-variant)',
+            borderBottom: activeTab === 'invoices' ? '2px solid var(--primary)' : '2px solid transparent',
+            cursor: 'pointer',
+            transition: 'all 0.2s'
+          }}
+        >
+          Patient Invoices
+        </button>
+        <button
+          onClick={() => setActiveTab('subscription')}
+          style={{
+            background: 'transparent',
+            border: 'none',
+            padding: '0.5rem 1rem',
+            fontSize: '1rem',
+            fontWeight: activeTab === 'subscription' ? 800 : 600,
+            color: activeTab === 'subscription' ? 'var(--primary)' : 'var(--on-surface-variant)',
+            borderBottom: activeTab === 'subscription' ? '2px solid var(--primary)' : '2px solid transparent',
+            cursor: 'pointer',
+            transition: 'all 0.2s'
+          }}
+        >
+          My Subscription
+        </button>
+      </div>
+
+      {activeTab === 'invoices' ? (
+        <>
+          {/* ── Stats Section ── */}
       <div className="grid grid-3 gap-6" style={{ marginBottom: '2.5rem' }}>
         {[
           { label: 'Total Revenue', value: totalRevenue, icon: <IndianRupee size={24} />, color: 'var(--success)', bg: 'var(--success-bg)' },
@@ -840,6 +891,10 @@ Thank you for choosing ${clinicName}!`;
           </table>
         </div>
       </div>
+        </>
+      ) : (
+        <SubscriptionTab />
+      )}
 
       <style jsx>{`
         .hover-row:hover {
