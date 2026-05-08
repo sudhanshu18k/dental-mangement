@@ -386,7 +386,7 @@ h1, h2, h3, h4, .headline {
   background: #ffffff;
   border-radius: var(--radius-2xl);
   box-shadow: var(--glass-shadow);
-  overflow: hidden;
+  overflow-x: auto;
   border: 1px solid var(--outline-variant);
 }
 
@@ -4085,6 +4085,73 @@ tbody tr:hover {
     margin-top: 0.5rem;
     padding-top: 0.75rem;
     border-top: 1px solid rgba(0, 0, 0, 0.04);
+  }
+}
+
+@media (max-width: 768px) {
+  .page-header {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 1rem !important;
+  }
+  .page-header > div {
+    width: 100%;
+  }
+  .page-header > div:last-child {
+    flex-wrap: wrap;
+    justify-content: flex-start !important;
+  }
+  .page-header > div:last-child > .btn, 
+  .page-header > div:last-child > button {
+    flex: 1;
+    min-width: 140px;
+    justify-content: center;
+  }
+  
+  .followup-controls {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+  }
+  
+  .followup-tabs {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  
+  .followup-tab {
+    flex: 1 1 calc(50% - 0.5rem);
+    justify-content: center;
+  }
+  
+  .followup-status-filter, .followup-status-select {
+    width: 100%;
+  }
+  
+  .followup-patient-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+  
+  .followup-meta {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+  
+  .followup-template-select {
+    width: 100%;
+  }
+  
+  .billing-search-container {
+    width: 100% !important;
+    max-width: none !important;
+  }
+  
+  .modal-content {
+    padding: 1.5rem !important;
+    margin: 1rem;
   }
 }
 

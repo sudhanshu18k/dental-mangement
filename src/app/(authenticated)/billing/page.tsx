@@ -640,7 +640,7 @@ Thank you for choosing ${clinicName}!`;
         flexWrap: 'wrap',
       }}>
         {/* Search */}
-        <div style={{
+        <div className="billing-search-container" style={{
           flex: '1 1 280px',
           position: 'relative',
           maxWidth: '400px',
