@@ -98,8 +98,11 @@ export default function SubscriptionTab() {
     );
   }
 
-  const currentPlanName = activeClinic?.subscriptionPlan || 'No Active Plan';
-  const currentPlanMatch = plans.find(p => currentPlanName.includes(p.name) || p.id === activeClinic?.subscriptionPlanId);
+  const rawPlanName = activeClinic?.subscriptionPlan || 'No Active Plan';
+  const currentPlanName = rawPlanName === 'Manual Activation'
+    ? 'Pro Plan'
+    : rawPlanName.replace(/\s*\((Monthly|Yearly)\)$/i, '');
+  const currentPlanMatch = plans.find(p => currentPlanName.includes(p.name) || p.id === activeClinic?.subscriptionPlanId || (rawPlanName === 'Manual Activation' && p.name === 'Pro Plan'));
   const isTrial = activeClinic?.subscriptionStatus === 'trial';
 
   return (

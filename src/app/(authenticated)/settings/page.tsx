@@ -600,7 +600,9 @@ export default function SettingsPage() {
                     <div style={{ flex: '1 1 140px' }}>
                       <div style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--on-surface-variant)', letterSpacing: '0.05em', marginBottom: '0.25rem' }}>Current Plan</div>
                       <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--on-surface)' }}>
-                        {activeClinic.subscriptionPlan || 'No plan assigned'}
+                        {activeClinic.subscriptionPlan === 'Manual Activation' 
+                          ? 'Pro Plan' 
+                          : (activeClinic.subscriptionPlan?.replace(/\s*\((Monthly|Yearly)\)$/i, '') || 'No plan assigned')}
                       </div>
                     </div>
                     {/* Status */}

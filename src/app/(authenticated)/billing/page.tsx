@@ -191,244 +191,241 @@ export default function BillingPage() {
     const appt = inv.appointmentId ? appointments.find(a => a.id === inv.appointmentId) : null;
     
     const doc = new jsPDF();
+    const docWidth = doc.internal.pageSize.getWidth();
     
-    // ======== HEADER ========
+    // ======== HEADER BACKGROUND ========
+    doc.setFillColor(15, 23, 42); // Dark Slate
+    doc.rect(0, 0, docWidth, 45, 'F');
+    
+    // Clinic Name
     doc.setFont("helvetica", "bold");
     doc.setFontSize(26);
-    doc.setTextColor(14, 165, 233);
-    doc.text(clinicName, 14, 25);
+    doc.setTextColor(255, 255, 255);
+    doc.text((clinicName || 'Clinic').toUpperCase(), 15, 22);
     
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
-    doc.setTextColor(100, 116, 139);
-    doc.text('Dental Care & Aesthetics', 14, 31);
+    doc.setTextColor(148, 163, 184); // slate-400
+    doc.text('DENTAL CARE & AESTHETICS', 15, 30);
     
+    // Clinic Details (Right)
     doc.setFontSize(9);
-    doc.setTextColor(71, 85, 105);
-    const addressLines = clinicAddress.split(',').map(s => s.trim());
-    doc.text(addressLines[0] || '', 195, 20, { align: 'right' });
-    doc.text(addressLines.slice(1).join(', ') || '', 195, 25, { align: 'right' });
-    doc.text(`Phone: ${clinicPhone}`, 195, 30, { align: 'right' });
-    doc.text(`UPI: ${clinicUPI}`, 195, 35, { align: 'right' });
-
-    doc.setDrawColor(226, 232, 240);
-    doc.setLineWidth(0.5);
-    doc.line(14, 40, 195, 40);
+    doc.setTextColor(203, 213, 225); // slate-300
+    const addressStr = clinicAddress || 'Address not set';
+    const addressLines = addressStr.split(',').map(s => s.trim());
+    doc.text(addressLines[0] || '', docWidth - 15, 18, { align: 'right' });
+    if (addressLines.length > 1) {
+      doc.text(addressLines.slice(1).join(', '), docWidth - 15, 23, { align: 'right' });
+    }
+    doc.text(`Phone: ${clinicPhone || 'Not set'}`, docWidth - 15, 29, { align: 'right' });
+    doc.text(`UPI: ${clinicUPI || 'Not set'}`, docWidth - 15, 35, { align: 'right' });
 
     // ======== INVOICE TITLE & DETAILS ========
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(20);
     doc.setTextColor(15, 23, 42);
-    doc.text('INVOICE', 14, 52);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(24);
+    doc.text('INVOICE', 15, 65);
     
     doc.setFontSize(10);
-    doc.setFont("helvetica", "normal");
+    // Invoice details box
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(docWidth - 85, 55, 70, 30, 2, 2, 'FD');
     
     doc.setFont("helvetica", "bold");
-    doc.text('Invoice No:', 120, 50);
-    doc.setFont("helvetica", "normal");
-    doc.text(`#INV-${inv.id.slice(-6).toUpperCase()}`, 155, 50);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Invoice No:', docWidth - 80, 63);
+    doc.text('Date:', docWidth - 80, 71);
+    doc.text('Status:', docWidth - 80, 79);
     
-    doc.setFont("helvetica", "bold");
-    doc.text('Date:', 120, 56);
     doc.setFont("helvetica", "normal");
-    doc.text(new Date(inv.date).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' }), 155, 56);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`#INV-${inv.id.slice(-6).toUpperCase()}`, docWidth - 45, 63);
+    doc.text(new Date(inv.date).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' }), docWidth - 45, 71);
     
-    doc.setFont("helvetica", "bold");
-    doc.text('Status:', 120, 62);
     doc.setFont("helvetica", "bold");
     const statusColor = inv.status === 'Paid' ? [16, 185, 129] : [245, 158, 11];
     doc.setTextColor(statusColor[0], statusColor[1], statusColor[2]);
-    doc.text(inv.status.toUpperCase(), 155, 62);
+    doc.text(inv.status.toUpperCase(), docWidth - 45, 79);
 
     // ======== BILL TO SECTION ========
-    doc.setTextColor(15, 23, 42);
+    doc.setTextColor(100, 116, 139);
     doc.setFont("helvetica", "bold");
-    doc.text('Bill To:', 14, 65);
+    doc.setFontSize(10);
+    doc.text('BILLED TO:', 15, 80);
+    
+    doc.setTextColor(15, 23, 42);
+    doc.setFontSize(12);
+    doc.text(patient?.name || 'Unknown Patient', 15, 86);
     
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(11);
-    doc.text(patient?.name || 'Unknown Patient', 14, 71);
     doc.setFontSize(10);
     doc.setTextColor(71, 85, 105);
-    if (patient?.phone) doc.text(`Phone: ${patient.phone}`, 14, 76);
-    if (patient?.email) doc.text(`Email: ${patient.email}`, 14, 81);
+    let billY = 92;
+    if (patient?.phone) { doc.text(`Phone: ${patient.phone}`, 15, billY); billY += 5; }
+    if (patient?.email) { doc.text(`Email: ${patient.email}`, 15, billY); billY += 5; }
     if (appt?.date) {
         let displayDate = appt.date;
         try {
-            displayDate = new Date(appt.date).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' });
+            displayDate = new Date(appt.date).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         } catch(e) { /* keep original */ }
-        doc.text(`Treatment Date: ${displayDate}`, 14, 86);
+        doc.text(`Treatment Date: ${displayDate}`, 15, billY);
     }
 
     // ======== ITEMS TABLE ========
-    let tableData: (string | number)[][] = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let tableData: any[] = [];
 
     if (appt) {
-      // Appointment-linked invoice
       tableData = appt.treatments.map((t, index) => [
         index + 1,
         `Tooth #${t.toothNumber} - ${t.notes}`, 
-        `₹${t.cost.toLocaleString('en-IN')}`
+        `Rs. ${t.cost.toLocaleString('en-IN')}`
       ]);
     } else if (inv.items && inv.items.length > 0) {
-      // Manual invoice with line items
       tableData = inv.items.map((item, index) => [
         index + 1,
         item.description || 'Service',
-        `₹${item.amount.toLocaleString('en-IN')}`
+        `Rs. ${item.amount.toLocaleString('en-IN')}`
       ]);
     } else {
-      tableData = [[1, 'General Dental Treatment', `₹${inv.treatmentCost.toLocaleString('en-IN')}`]];
+      tableData = [[1, 'General Dental Treatment', `Rs. ${inv.treatmentCost.toLocaleString('en-IN')}`]];
     }
 
     autoTable(doc, {
-      startY: 95,
+      startY: 110,
       head: [['#', 'Description of Services', 'Amount']],
       body: tableData,
-      theme: 'grid',
+      theme: 'plain',
       headStyles: { 
-        fillColor: [14, 165, 233], 
-        textColor: [255, 255, 255],
+        fillColor: [248, 250, 252], 
+        textColor: [100, 116, 139],
         fontStyle: 'bold',
-        halign: 'left'
+        halign: 'left',
+        lineWidth: { bottom: 0.5 },
+        lineColor: [226, 232, 240]
       },
       columnStyles: { 
         0: { cellWidth: 15, halign: 'center' },
         1: { halign: 'left' },
-        2: { cellWidth: 40, halign: 'right' } 
+        2: { cellWidth: 45, halign: 'right', fontStyle: 'bold' } 
       },
       styles: { 
         font: 'helvetica',
         fontSize: 10, 
-        cellPadding: 6,
-        lineColor: [226, 232, 240]
+        cellPadding: 8,
+        textColor: [15, 23, 42]
       },
-      alternateRowStyles: {
-        fillColor: [248, 250, 252]
+      bodyStyles: {
+        lineWidth: { bottom: 0.5 },
+        lineColor: [241, 245, 249]
       }
     });
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const finalY = (doc as any).lastAutoTable.finalY + 10;
+    const finalY = (doc as any).lastAutoTable.finalY + 15;
     
     // ======== TOTALS SECTION ========
-    doc.setFontSize(9);
-    doc.setTextColor(148, 163, 184);
-    doc.text(`Thank you for choosing ${clinicName}.`, 14, finalY + 5);
-    doc.text('Please feel free to contact us for any queries regarding this invoice.', 14, finalY + 10);
-
-    if (inv.notes) {
-      doc.text(`Note: ${inv.notes}`, 14, finalY + 16);
-    }
-
     doc.setFontSize(10);
-    doc.setTextColor(15, 23, 42);
     
     let currentY = finalY;
     
-    doc.text('Subtotal:', 135, currentY);
-    doc.text(`₹${inv.treatmentCost.toLocaleString('en-IN')}`, 195, currentY, { align: 'right' });
+    doc.setTextColor(100, 116, 139);
+    doc.text('Subtotal:', docWidth - 75, currentY);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`Rs. ${inv.treatmentCost.toLocaleString('en-IN')}`, docWidth - 15, currentY, { align: 'right' });
     currentY += 8;
     
     if (inv.discount > 0) {
       const discAmt = (inv.treatmentCost * inv.discount) / 100;
-      doc.text(`Discount (${inv.discount}%):`, 135, currentY);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`Discount (${inv.discount}%):`, docWidth - 75, currentY);
       doc.setTextColor(16, 185, 129);
-      doc.text(`- ₹${discAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 195, currentY, { align: 'right' });
-      doc.setTextColor(15, 23, 42);
+      doc.text(`- Rs. ${discAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
       currentY += 8;
     }
     
     if (inv.tax > 0) {
       const taxableAmount = inv.treatmentCost - ((inv.treatmentCost * inv.discount) / 100);
       const taxAmt = (taxableAmount * inv.tax) / 100;
-      doc.text(`Taxes (${inv.tax}%):`, 135, currentY);
-      doc.text(`+ ₹${taxAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 195, currentY, { align: 'right' });
+      doc.setTextColor(100, 116, 139);
+      doc.text(`Taxes (${inv.tax}%):`, docWidth - 75, currentY);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`+ Rs. ${taxAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
       currentY += 8;
     }
     
-    currentY += 2;
+    currentY += 4;
     doc.setFillColor(14, 165, 233);
-    doc.rect(130, currentY, 65, 12, 'F');
+    doc.roundedRect(docWidth - 85, currentY, 70, 14, 2, 2, 'F');
     doc.setFont("helvetica", "bold");
     doc.setFontSize(12);
     doc.setTextColor(255, 255, 255);
-    doc.text('Total:', 135, currentY + 8);
-    doc.text(`₹${inv.finalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 190, currentY + 8, { align: 'right' });
+    doc.text('Total Amount:', docWidth - 80, currentY + 9);
+    doc.text(`Rs. ${inv.finalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, docWidth - 20, currentY + 9, { align: 'right' });
     
-    // ======== UPI QR CODE PAYMENT SECTION ========
-    currentY += 22;
+    // ======== LEFT SIDE NOTES & QR ========
+    let leftY = finalY;
     
-    const upiId = clinicUPI;
-    const upiName = clinicName;
+    doc.setFontSize(9);
+    doc.setTextColor(100, 116, 139);
+    doc.setFont("helvetica", "normal");
+    doc.text(`Thank you for choosing ${clinicName || 'us'}.`, 15, leftY);
+    leftY += 6;
+    if (inv.notes) {
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Note: ${inv.notes}`, 15, leftY);
+      leftY += 10;
+    }
+
+    const upiId = clinicUPI || 'smilesync@upi';
+    const upiName = clinicName || 'Clinic';
     const upiAmount = inv.finalAmount.toFixed(2);
-    const upiTxnNote = `Invoice INV-${inv.id.slice(-6).toUpperCase()}`;
+    const upiTxnNote = `INV-${inv.id.slice(-6).toUpperCase()}`;
     const upiUrl = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&am=${upiAmount}&cu=INR&tn=${encodeURIComponent(upiTxnNote)}`;
 
     try {
       const qrDataUrl = await QRCode.toDataURL(upiUrl, {
-        width: 200,
-        margin: 1,
+        width: 150,
+        margin: 0,
         color: { dark: '#0f172a', light: '#ffffff' },
         errorCorrectionLevel: 'M',
       });
 
-      const qrBoxY = currentY;
       doc.setFillColor(248, 250, 252);
       doc.setDrawColor(226, 232, 240);
-      doc.setLineWidth(0.3);
-      doc.roundedRect(14, qrBoxY, 85, 72, 3, 3, 'FD');
+      doc.roundedRect(15, leftY, 90, 35, 2, 2, 'FD');
+      
+      doc.addImage(qrDataUrl, 'PNG', 20, leftY + 5, 25, 25);
       
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(11);
+      doc.setFontSize(9);
       doc.setTextColor(15, 23, 42);
-      doc.text('Scan to Pay', 56.5, qrBoxY + 8, { align: 'center' });
-      
-      doc.addImage(qrDataUrl, 'PNG', 32, qrBoxY + 12, 48, 48);
+      doc.text('Scan to Pay via UPI', 50, leftY + 12);
       
       doc.setFont("helvetica", "normal");
-      doc.setFontSize(7.5);
-      doc.setTextColor(100, 116, 139);
-      doc.text(`UPI: ${upiId}`, 56.5, qrBoxY + 66, { align: 'center' });
-      
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8.5);
-      doc.setTextColor(71, 85, 105);
-      const instructionX = 108;
-      doc.text('Payment Instructions:', instructionX, qrBoxY + 10);
       doc.setFontSize(8);
       doc.setTextColor(100, 116, 139);
-      doc.text('1. Open any UPI app (Google Pay, PhonePe,', instructionX, qrBoxY + 18);
-      doc.text('   Paytm, BHIM, etc.)', instructionX, qrBoxY + 23);
-      doc.text('2. Scan the QR code on the left', instructionX, qrBoxY + 31);
-      doc.text('3. Verify the amount and merchant name', instructionX, qrBoxY + 39);
-      doc.text('4. Complete the payment', instructionX, qrBoxY + 47);
+      doc.text(`UPI ID: ${upiId}`, 50, leftY + 18);
+      doc.text('GPay, PhonePe, Paytm accepted.', 50, leftY + 24);
       
-      doc.setFontSize(7.5);
-      doc.setTextColor(148, 163, 184);
-      doc.text('For any payment issues, contact us at:', instructionX, qrBoxY + 57);
-      doc.text(clinicPhone, instructionX, qrBoxY + 62);
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     } catch (err) {
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.setTextColor(100, 116, 139);
-      doc.text(`Pay via UPI: ${upiId}`, 14, currentY + 5);
-      doc.text(`Amount: ₹${inv.finalAmount.toLocaleString('en-IN')}`, 14, currentY + 11);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Pay via UPI: ${upiId}`, 15, leftY + 10);
     }
     
     // ======== FOOTER ========
-    doc.setFontSize(9);
+    const pageHeight = doc.internal.pageSize.getHeight();
+    doc.setFontSize(8);
     doc.setFont("helvetica", "normal");
     doc.setTextColor(148, 163, 184);
-    doc.setLineWidth(0.5);
-    doc.setDrawColor(226, 232, 240);
-    doc.line(14, 280, 195, 280);
-    doc.text(`${clinicName} - Dental Care Management`, 105, 287, { align: 'center' });
+    doc.text(`${clinicName || 'Clinic'} • Generated by SmileSync Management System`, docWidth / 2, pageHeight - 15, { align: 'center' });
 
-    doc.save(`${clinicName.replace(/\s+/g, '_')}_Invoice_${inv.id.slice(-6).toUpperCase()}.pdf`);
+    doc.save(`${(clinicName || 'Clinic').replace(/\s+/g, '_')}_Invoice_${inv.id.slice(-6).toUpperCase()}.pdf`);
   };
 
   // Summary stats

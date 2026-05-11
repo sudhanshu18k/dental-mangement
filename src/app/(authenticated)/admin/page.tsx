@@ -492,12 +492,12 @@ export default function AdminPage() {
     endDate.setDate(endDate.getDate() + 30);
     await updateDoc(doc(db, 'clinics', clinicId), {
       subscriptionStatus: 'active',
-      subscriptionPlan: 'Manual Activation',
+      subscriptionPlan: 'Pro Plan',
       subscriptionStartDate: new Date().toISOString(),
       subscriptionEndDate: endDate.toISOString(),
     });
     const stat = stats.find(s => s.clinicId === clinicId);
-    await logHistory({ clinicId, email: stat?.email || '', action: 'activated', planName: 'Manual Activation', note: 'Quick 30-day activation' });
+    await logHistory({ clinicId, email: stat?.email || '', action: 'activated', planName: 'Pro Plan', note: 'Quick 30-day activation' });
     fetchAdminData();
   };
 

@@ -12,7 +12,19 @@ export default function DashboardPage() {
   const { patients, appointments, invoices, followUps, activeClinic } = useStore();
 
   const totalPatients = patients.length;
-  const todayAppointments = appointments.filter(a => isToday(new Date(a.date + 'T00:00:00')));
+  const now = new Date();
+  const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  
+  const todayAppointments = appointments.filter(a => a.date === localToday);
+  const upcomingAppointments = useMemo(() => {
+    return appointments
+      .filter(a => a.date >= localToday)
+      .sort((a, b) => {
+        if (a.date !== b.date) return a.date.localeCompare(b.date);
+        return a.time.localeCompare(b.time);
+      });
+  }, [appointments, localToday]);
+
   const monthlyRevenue = invoices
     .filter(i => new Date(i.date).getMonth() === new Date().getMonth() && i.status === 'Paid')
     .reduce((acc, curr) => acc + curr.finalAmount, 0);
@@ -141,11 +153,11 @@ export default function DashboardPage() {
               <CalendarDays size={20} className="text-primary" />
               <h2 className="card-title mb-0">Upcoming Appointments</h2>
             </div>
-            {todayAppointments.filter(a => a.status === 'Scheduled').length > 0 && (
+            {upcomingAppointments.filter(a => a.status === 'Scheduled').length > 0 && (
               <button
                 className="btn btn-sm btn-whatsapp"
                 onClick={() => {
-                  const scheduled = todayAppointments.filter(a => a.status === 'Scheduled');
+                  const scheduled = upcomingAppointments.slice(0, 5).filter(a => a.status === 'Scheduled');
                   if (confirm(`Send WhatsApp reminders to ${scheduled.length} patient(s)?`)) {
                     scheduled.forEach((a, i) => setTimeout(() => sendWhatsAppReminder(a), i * 800));
                   }
@@ -159,12 +171,12 @@ export default function DashboardPage() {
           </header>
 
           <div className="flex flex-col gap-3">
-            {todayAppointments.length === 0 ? (
+            {upcomingAppointments.length === 0 ? (
               <div className="empty-state p-8 text-center text-on-surface-variant opacity-60 bg-surface-container-low rounded-xl">
                 No upcoming appointments.
               </div>
             ) : (
-              todayAppointments.slice(0, 5).map(app => {
+              upcomingAppointments.slice(0, 5).map(app => {
                 const patient = patients.find(p => p.id === app.patientId);
                 return (
                   <div key={app.id} className="schedule-item">

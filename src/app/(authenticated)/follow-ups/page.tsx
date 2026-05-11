@@ -21,7 +21,7 @@ export default function FollowUpsPage() {
   } = useStore();
 
   const [activeTab, setActiveTab] = useState<TabFilter>('all');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('pending');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [selectedTemplate, setSelectedTemplate] = useState<Record<string, string>>({});
 
   // Template modal state
@@ -374,10 +374,22 @@ export default function FollowUpsPage() {
                   )}
 
                   {fu.status !== 'pending' && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                       <span className="followup-status-badge" style={{ background: sc.bg, color: sc.color }}>
                         {sc.label}
                       </span>
+                      {fu.sentAt && (
+                        <span style={{ fontSize: '0.75rem', color: 'var(--on-surface-variant)', fontWeight: 600 }}>
+                          {new Date(fu.sentAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                        </span>
+                      )}
+                      <button
+                        className="followup-action-btn followup-history-btn"
+                        onClick={() => setPatientHistoryModalId(fu.patientId)}
+                        title="Patient History"
+                      >
+                        <History size={18} />
+                      </button>
                       <button
                         className="followup-action-btn"
                         onClick={() => deleteFollowUp(fu.id)}
