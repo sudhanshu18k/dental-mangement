@@ -13,6 +13,19 @@ export default function SubscriptionTab() {
   const [loading, setLoading] = useState(true);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [requestingPlanId, setRequestingPlanId] = useState<string | null>(null);
+  const [upgradeSuccess, setUpgradeSuccess] = useState<string | null>(null);
+  const [waPhone, setWaPhone] = useState<string | null>(null);
+
+  // Pull admin WhatsApp number from platformSettings
+  useEffect(() => {
+    import('firebase/firestore').then(({ doc, getDoc }) => {
+      getDoc(doc(db, 'platformSettings', 'global')).then(snap => {
+        if (snap.exists() && snap.data().waPhone) {
+          setWaPhone(snap.data().waPhone.replace(/[^0-9]/g, ''));
+        }
+      });
+    });
+  }, []);
 
   const [promoCodes, setPromoCodes] = useState<PromoCode[]>([]);
   const [inputPromoCode, setInputPromoCode] = useState('');
@@ -79,10 +92,10 @@ export default function SubscriptionTab() {
         updatedAt: new Date().toISOString()
       };
       await setDoc(ticketRef, ticket);
-      alert('Upgrade request sent successfully! Our team will contact you shortly to process the change.');
+      setUpgradeSuccess(plan.name);
+      setTimeout(() => setUpgradeSuccess(null), 8000);
     } catch (err) {
       console.error('Error requesting upgrade:', err);
-      alert('Failed to send upgrade request. Please try again later.');
     } finally {
       setRequestingPlanId(null);
     }
@@ -164,22 +177,53 @@ export default function SubscriptionTab() {
             )}
           </div>
         </div>
-        {isTrial && (
-          <div style={{ textAlign: 'right' }}>
-            <span style={{ 
-              display: 'inline-block', 
-              background: '#fef9c3', 
-              color: '#854d0e', 
-              padding: '0.5rem 1rem', 
-              borderRadius: '0.75rem',
-              fontWeight: 700,
-              fontSize: '0.85rem'
-            }}>
-              Trial Mode Active
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.75rem', flexShrink: 0 }}>
+          {isTrial && (
+            <span style={{ background: '#fef9c3', color: '#854d0e', padding: '0.4rem 0.9rem', borderRadius: '0.75rem', fontWeight: 700, fontSize: '0.82rem' }}>
+              ⚠️ Trial Mode
             </span>
-            <p style={{ margin: '0.5rem 0 0', fontSize: '0.85rem', opacity: 0.9 }}>Upgrade now to avoid interruption.</p>
-          </div>
-        )}
+          )}
+          <button
+            onClick={async () => {
+              if (!activeClinicId || !userData) return;
+              try {
+                const { doc: fDoc, collection: fCol, setDoc: fSet } = await import('firebase/firestore');
+                const ref = fDoc(fCol(db, 'support_tickets'));
+                await fSet(ref, {
+                  id: ref.id,
+                  clinicId: activeClinicId,
+                  clinicName: activeClinic?.name || 'Unknown',
+                  userEmail: userData.email,
+                  subject: `Plan Upgrade Request from ${activeClinic?.name || 'Clinic'}`,
+                  description: `The clinic has requested to upgrade their subscription.\n\nCurrent plan: ${currentPlanName}\nBilling preference: ${billingCycle}`,
+                  status: 'open',
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                });
+                setUpgradeSuccess(currentPlanName + ' → upgrade');
+                setTimeout(() => setUpgradeSuccess(null), 8000);
+              } catch (e) { console.error(e); }
+            }}
+            style={{
+              background: 'white',
+              color: 'var(--primary)',
+              border: 'none',
+              padding: '0.65rem 1.4rem',
+              borderRadius: '1rem',
+              fontWeight: 800,
+              fontSize: '0.9rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+              transition: 'all 0.2s',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <Zap size={16} /> Request Upgrade
+          </button>
+        </div>
       </div>
 
       {/* Pricing Header & Controls */}
@@ -270,140 +314,208 @@ export default function SubscriptionTab() {
         {promoError && <div style={{ color: '#ef4444', fontSize: '0.85rem', fontWeight: 700, background: '#fee2e2', padding: '0.4rem 1rem', borderRadius: '1rem' }}>{promoError}</div>}
       </div>
 
-      {/* Pricing Cards */}
-      <div className="grid grid-3 gap-6" style={{ alignItems: 'stretch', paddingTop: '1.5rem' }}>
-        {plans.map((plan) => {
-          const isCurrent = currentPlanMatch?.id === plan.id;
+      {/* Upgrade success banner */}
+      {upgradeSuccess && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '1rem', padding: '1rem 1.5rem', marginBottom: '2rem' }}>
+          <Check size={20} color="#16a34a" />
+          <div>
+            <div style={{ fontWeight: 800, color: '#15803d' }}>Upgrade request sent!</div>
+            <div style={{ fontSize: '0.85rem', color: '#166534' }}>Your request for the <b style={{ textTransform: 'capitalize' }}>{upgradeSuccess}</b> plan has been received. Our team will activate it within 24 hours.</div>
+          </div>
+        </div>
+      )}
+
+      {/* Pricing Cards — centered, max 420px per card */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: `repeat(auto-fill, minmax(min(340px, 100%), 420px))`,
+        gap: '1.5rem',
+        alignItems: 'stretch',
+        justifyContent: 'center',
+      }}>
+        {/* Only show the plan assigned by admin */}
+        {plans.filter(p => p.id === currentPlanMatch?.id).length === 0 ? (
+          <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: '3rem', color: 'var(--on-surface-variant)' }}>
+            <Crown size={40} style={{ opacity: 0.3, marginBottom: '1rem' }} />
+            <p style={{ fontWeight: 700, fontSize: '1.1rem' }}>No plan assigned yet.</p>
+            <p style={{ fontSize: '0.875rem', marginTop: '0.5rem' }}>Contact support to get a plan activated for your clinic.</p>
+          </div>
+        ) : plans.filter(p => p.id === currentPlanMatch?.id).map((plan) => {
+          const isCurrent = true;
           const price = billingCycle === 'monthly' ? plan.monthlyPrice : plan.yearlyPrice;
           
           return (
-            <div key={plan.id} className="card" style={{ 
-              padding: '2.5rem 2rem', 
+            <div key={plan.id} style={{ 
               borderRadius: '1.5rem',
               border: isCurrent ? '2px solid var(--primary)' : '1px solid var(--outline-variant)',
               background: 'var(--surface-container-lowest)',
-              position: 'relative',
               display: 'flex',
               flexDirection: 'column',
-              boxShadow: isCurrent ? '0 12px 40px -10px var(--primary-shadow, rgba(14, 165, 233, 0.2))' : '0 4px 20px var(--shadow-color, rgba(0,0,0,0.04))',
-              transform: isCurrent ? 'translateY(-8px)' : 'none',
-              transition: 'all 0.3s'
+              boxShadow: isCurrent
+                ? '0 16px 50px -10px var(--primary-shadow, rgba(14,165,233,0.25))'
+                : '0 4px 20px rgba(0,0,0,0.04)',
+              overflow: 'hidden',
+              transition: 'all 0.3s',
             }}>
-              {isCurrent && (
-                <div style={{ 
-                  position: 'absolute', 
-                  top: '-12px', 
-                  left: '50%', 
-                  transform: 'translateX(-50%)',
-                  background: 'var(--primary)',
-                  color: 'white',
-                  padding: '0.25rem 1rem',
-                  borderRadius: '1rem',
-                  fontSize: '0.75rem',
+              {/* Card top stripe — colored for current plan */}
+              <div style={{
+                padding: '1rem 1.75rem',
+                background: 'var(--primary)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                minHeight: '3.25rem',
+              }}>
+                <span style={{
+                  fontSize: '0.95rem',
                   fontWeight: 800,
-                  letterSpacing: '0.05em',
-                  textTransform: 'uppercase',
-                  boxShadow: '0 4px 10px var(--primary-shadow)'
+                  textTransform: 'capitalize',
+                  color: isCurrent ? 'white' : 'var(--on-surface-variant)',
+                  letterSpacing: '-0.01em',
                 }}>
-                  Current Plan
-                </div>
-              )}
-              
-              <h3 style={{ fontSize: '1.5rem', fontWeight: 800, marginBottom: '0.5rem', color: 'var(--on-surface)', textTransform: 'capitalize' }}>{plan.name}</h3>
-              
-              <div style={{ margin: '1.5rem 0 2rem' }}>
-                {appliedPromo ? (
-                  <>
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem' }}>
-                      <span style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--on-surface-variant)', textDecoration: 'line-through' }}>₹{price.toLocaleString()}</span>
-                      <span style={{ fontSize: '2.5rem', fontWeight: 900, color: 'var(--primary)' }}>
-                        ₹{Math.round(price * (1 - appliedPromo.discountPercentage / 100)).toLocaleString()}
-                      </span>
-                    </div>
-                    <span style={{ color: 'var(--on-surface-variant)', fontWeight: 600 }}>/{billingCycle === 'monthly' ? 'mo' : 'yr'} (with {appliedPromo.discountPercentage}% discount)</span>
-                  </>
-                ) : (
-                  <>
-                    <span style={{ fontSize: '2.5rem', fontWeight: 900, color: 'var(--on-surface)' }}>₹{price.toLocaleString()}</span>
-                    <span style={{ color: 'var(--on-surface-variant)', fontWeight: 600 }}>/{billingCycle === 'monthly' ? 'mo' : 'yr'}</span>
-                  </>
+                  {plan.name}
+                </span>
+                {isCurrent && (
+                  <span style={{
+                    background: 'rgba(255,255,255,0.25)',
+                    color: 'white',
+                    padding: '0.2rem 0.75rem',
+                    borderRadius: '2rem',
+                    fontSize: '0.72rem',
+                    fontWeight: 800,
+                    letterSpacing: '0.06em',
+                    textTransform: 'uppercase',
+                    whiteSpace: 'nowrap',
+                  }}>
+                    ✓ Current
+                  </span>
                 )}
               </div>
 
-              <button 
-                onClick={() => handleRequestUpgrade(plan)}
-                disabled={isCurrent || requestingPlanId === plan.id}
-                style={{ 
-                  width: '100%',
-                  padding: '0.875rem',
-                  borderRadius: '1rem',
-                  border: isCurrent ? 'none' : '1px solid var(--primary)',
-                  background: isCurrent ? 'var(--surface-container-high)' : 'var(--primary)',
-                  color: isCurrent ? 'var(--on-surface-variant)' : 'white',
-                  fontWeight: 800,
-                  fontSize: '1rem',
-                  cursor: isCurrent ? 'default' : 'pointer',
-                  opacity: requestingPlanId === plan.id ? 0.7 : 1,
-                  display: 'flex',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                  transition: 'all 0.2s',
-                  marginBottom: '2rem'
-                }}
-              >
-                {requestingPlanId === plan.id ? (
-                  <div style={{ animation: 'spin 1s linear infinite' }}><Zap size={18} /></div>
-                ) : isCurrent ? (
-                  <>Active Plan</>
-                ) : (
-                  <>Request Upgrade <Send size={16} /></>
-                )}
-              </button>
+              {/* Card body */}
+              <div style={{ padding: '1.75rem', display: 'flex', flexDirection: 'column', flex: 1 }}>
+                {/* Price */}
+                <div style={{ marginBottom: '1.5rem' }}>
+                  {appliedPromo ? (
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem' }}>
+                        <span style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--on-surface-variant)', textDecoration: 'line-through' }}>
+                          ₹{price.toLocaleString()}
+                        </span>
+                        <span style={{ fontSize: '2.25rem', fontWeight: 900, color: 'var(--primary)', letterSpacing: '-0.03em' }}>
+                          ₹{Math.round(price * (1 - appliedPromo.discountPercentage / 100)).toLocaleString()}
+                        </span>
+                      </div>
+                      <span style={{ color: 'var(--on-surface-variant)', fontWeight: 600, fontSize: '0.85rem' }}>
+                        /{billingCycle === 'monthly' ? 'mo' : 'yr'} · {appliedPromo.discountPercentage}% off applied
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.15rem' }}>
+                        <span style={{ fontSize: '2.25rem', fontWeight: 900, color: 'var(--on-surface)', letterSpacing: '-0.03em' }}>
+                          ₹{price.toLocaleString()}
+                        </span>
+                        <span style={{ color: 'var(--on-surface-variant)', fontWeight: 600, fontSize: '0.9rem', marginLeft: '0.15rem' }}>
+                          /{billingCycle === 'monthly' ? 'mo' : 'yr'}
+                        </span>
+                      </div>
+                    </>
+                  )}
+                </div>
 
-              <div style={{ flex: 1 }}>
-                <p style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--on-surface)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '1rem' }}>Includes:</p>
-                <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-                  {plan.maxPatients && (
-                    <li style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
-                      <Check size={18} color="var(--success)" style={{ marginTop: '0.1rem', flexShrink: 0 }} />
-                      <span style={{ fontSize: '0.9rem', color: 'var(--on-surface-variant)', fontWeight: 500 }}>
-                        Up to <b>{plan.maxPatients}</b> Patients
-                      </span>
-                    </li>
-                  )}
-                  {plan.maxAppointments && (
-                    <li style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
-                      <Check size={18} color="var(--success)" style={{ marginTop: '0.1rem', flexShrink: 0 }} />
-                      <span style={{ fontSize: '0.9rem', color: 'var(--on-surface-variant)', fontWeight: 500 }}>
-                        Up to <b>{plan.maxAppointments}</b> Appointments
-                      </span>
-                    </li>
-                  )}
-                  {(plan.features && plan.features.length > 0 ? plan.features : [
-                    'Unlimited Patient Records',
-                    'Smart Appointment Scheduling',
-                    'Automated WhatsApp Reminders',
-                    'Digital Clinical Charting',
-                    'Financial & Inventory Management',
-                    'Advanced Analytics Dashboard',
-                    'Priority Technical Support'
-                  ]).map((feature, i) => (
-                    <li key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
-                      <Check size={18} color="#10b981" style={{ marginTop: '0.1rem', flexShrink: 0 }} />
-                      <span style={{ fontSize: '0.9rem', color: 'var(--on-surface-variant)', fontWeight: 600 }}>{feature}</span>
-                    </li>
-                  ))}
-                </ul>
+                {/* CTA Button */}
+                {isCurrent ? (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', padding: '0.7rem', borderRadius: '0.875rem', background: 'var(--surface-container-high)', color: 'var(--on-surface-variant)', fontWeight: 700, fontSize: '0.88rem', marginBottom: '1.5rem' }}>
+                    <Check size={15} color="#10b981" /> Your Active Plan
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => handleRequestUpgrade(plan)}
+                    disabled={requestingPlanId === plan.id}
+                    style={{
+                      width: '100%', padding: '0.8rem', borderRadius: '0.875rem', border: 'none',
+                      background: 'linear-gradient(135deg, var(--primary) 0%, var(--secondary, #0284c7) 100%)',
+                      color: 'white', fontWeight: 800, fontSize: '0.92rem',
+                      cursor: requestingPlanId === plan.id ? 'default' : 'pointer',
+                      opacity: requestingPlanId === plan.id ? 0.7 : 1,
+                      display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.5rem',
+                      transition: 'all 0.2s', marginBottom: '1.5rem',
+                      boxShadow: '0 4px 15px var(--primary-shadow, rgba(14,165,233,0.3))',
+                    }}
+                  >
+                    {requestingPlanId === plan.id ? (
+                      <div style={{ animation: 'spin 1s linear infinite' }}><Zap size={18} /></div>
+                    ) : (
+                      <>Request Upgrade <Send size={15} /></>
+                    )}
+                  </button>
+                )}
+
+                {/* Features */}
+                <div style={{ flex: 1 }}>
+                  <p style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '0.85rem' }}>
+                    Includes:
+                  </p>
+                  <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+                    {plan.maxPatients && (
+                      <li style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                        <Check size={15} color="#10b981" style={{ flexShrink: 0 }} />
+                        <span style={{ fontSize: '0.875rem', color: 'var(--on-surface-variant)', fontWeight: 500 }}>
+                          Up to <b>{plan.maxPatients}</b> Patients
+                        </span>
+                      </li>
+                    )}
+                    {plan.maxAppointments && (
+                      <li style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                        <Check size={15} color="#10b981" style={{ flexShrink: 0 }} />
+                        <span style={{ fontSize: '0.875rem', color: 'var(--on-surface-variant)', fontWeight: 500 }}>
+                          Up to <b>{plan.maxAppointments}</b> Appointments
+                        </span>
+                      </li>
+                    )}
+                    {(plan.features && plan.features.length > 0 ? plan.features : [
+                      'Unlimited Patient Records',
+                      'Smart Appointment Scheduling',
+                      'Automated WhatsApp Reminders',
+                      'Digital Clinical Charting',
+                      'Financial & Inventory Management',
+                      'Advanced Analytics Dashboard',
+                      'Priority Technical Support'
+                    ]).map((feature, i) => (
+                      <li key={i} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                        <Check size={15} color="#10b981" style={{ flexShrink: 0 }} />
+                        <span style={{ fontSize: '0.875rem', color: 'var(--on-surface-variant)', fontWeight: 500 }}>{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
             </div>
           );
         })}
       </div>
       
-      <div style={{ marginTop: '3rem', textAlign: 'center', color: 'var(--on-surface-variant)', fontSize: '0.85rem' }}>
+      {/* What happens next */}
+      <div style={{ marginTop: '3rem', background: 'var(--surface-container-lowest)', border: '1px solid var(--outline-variant)', borderRadius: '1.5rem', padding: '2rem' }}>
+        <h4 style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--on-surface)', marginBottom: '1.5rem', textAlign: 'center' }}>How upgrading works</h4>
+        <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+          {[
+            { step: '1', title: 'Request Upgrade', desc: 'Click "Request Upgrade" on any plan above.' },
+            { step: '2', title: 'Team Reviews', desc: 'Our team processes your request within 24 hours.' },
+            { step: '3', title: 'Plan Activated', desc: 'Your new plan goes live — no downtime, ever.' },
+          ].map(s => (
+            <div key={s.step} style={{ flex: '1 1 180px', textAlign: 'center', maxWidth: '200px' }}>
+              <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: 'var(--primary)', color: 'white', fontWeight: 800, fontSize: '1.1rem', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 0.75rem' }}>{s.step}</div>
+              <div style={{ fontWeight: 700, color: 'var(--on-surface)', marginBottom: '0.3rem' }}>{s.title}</div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--on-surface-variant)' }}>{s.desc}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div style={{ marginTop: '1.5rem', textAlign: 'center', color: 'var(--on-surface-variant)', fontSize: '0.85rem' }}>
         <p style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}>
-          <AlertCircle size={16} /> Need a custom enterprise plan? <a href="mailto:support@smilesync.com" style={{ color: 'var(--primary)', fontWeight: 700, textDecoration: 'none' }}>Contact Support</a>
+          <AlertCircle size={16} /> Need a custom plan? <a href="mailto:support@smilesync.com" style={{ color: 'var(--primary)', fontWeight: 700, textDecoration: 'none' }}>Contact Support</a>
         </p>
       </div>
     </div>
