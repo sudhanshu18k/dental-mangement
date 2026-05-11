@@ -271,7 +271,7 @@ export default function SubscriptionTab() {
       </div>
 
       {/* Pricing Cards */}
-      <div className="grid grid-3 gap-6" style={{ alignItems: 'stretch' }}>
+      <div className="grid grid-3 gap-6" style={{ alignItems: 'stretch', paddingTop: '1.5rem' }}>
         {plans.map((plan) => {
           const isCurrent = currentPlanMatch?.id === plan.id;
           const price = billingCycle === 'monthly' ? plan.monthlyPrice : plan.yearlyPrice;
@@ -309,7 +309,7 @@ export default function SubscriptionTab() {
                 </div>
               )}
               
-              <h3 style={{ fontSize: '1.5rem', fontWeight: 800, marginBottom: '0.5rem', color: 'var(--on-surface)' }}>{plan.name}</h3>
+              <h3 style={{ fontSize: '1.5rem', fontWeight: 800, marginBottom: '0.5rem', color: 'var(--on-surface)', textTransform: 'capitalize' }}>{plan.name}</h3>
               
               <div style={{ margin: '1.5rem 0 2rem' }}>
                 {appliedPromo ? (
