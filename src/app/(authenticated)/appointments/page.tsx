@@ -1043,89 +1043,96 @@ export default function AppointmentsPage() {
 
                 return (
                   <div key={a.id} className="cal-appt-card" style={{ 
-                    padding: '1.25rem',
-                    margin: '0.75rem 0',
+                    padding: '0.85rem 1rem',
+                    margin: '0.6rem 0',
                     display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
+                    flexDirection: 'column',
+                    gap: '0.4rem',
                     borderLeft: `4px solid ${statusColor}`,
                     background: 'white',
                     borderRadius: '1rem',
-                    boxShadow: '0 2px 10px rgba(0,0,0,0.03)'
+                    boxShadow: '0 2px 12px rgba(0,0,0,0.05)',
+                    overflow: 'hidden',
                   }}>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.4rem' }}>
-                        <span style={{ fontWeight: 700, fontSize: '1.05rem', color: '#1e293b' }}>{patient?.name || 'Unknown'}</span>
-                        <select
-                          value={a.status}
-                          onChange={e => handleStatusChange(a, e.target.value as Appointment['status'])}
-                          style={{
-                            fontSize: '0.7rem',
-                            fontWeight: 700,
-                            padding: '0.15rem 0.6rem',
-                            borderRadius: '1rem',
-                            background: statusBg,
-                            color: statusColor,
-                            border: 'none',
-                            cursor: 'pointer',
-                            textTransform: 'lowercase'
-                          }}
-                        >
-                          <option value="Scheduled">scheduled</option>
-                          <option value="Completed">completed</option>
-                          <option value="Cancelled">cancelled</option>
-                        </select>
-                      </div>
-                      <div style={{ fontSize: '0.85rem', color: '#64748b' }}>
-                        {a.treatmentType} • {a.date} at {a.time}
-                      </div>
-                      {a.treatments && a.treatments.length > 0 && (
-                        <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.2rem' }}>
-                          Tooth #{a.treatments.map(t => t.toothNumber).join(',')}
-                        </div>
+                    {/* Row 1: Name + Cost */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                      <span style={{ fontWeight: 700, fontSize: '0.97rem', color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
+                        {patient?.name || 'Unknown'}
+                      </span>
+                      {apptCost > 0 && (
+                        <span style={{ fontWeight: 800, fontSize: '1rem', color: '#1e293b', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                          ₹{apptCost.toLocaleString('en-IN')}
+                        </span>
                       )}
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
-                      <div style={{ fontWeight: 800, fontSize: '1.2rem', color: '#1e293b', minWidth: '60px', textAlign: 'right' }}>
-                        ₹{apptCost}
-                      </div>
-                      
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    {/* Row 2: Status + Actions */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                      <select
+                        value={a.status}
+                        onChange={e => handleStatusChange(a, e.target.value as Appointment['status'])}
+                        style={{
+                          fontSize: '0.72rem', fontWeight: 700,
+                          padding: '0.18rem 0.55rem',
+                          borderRadius: '1rem',
+                          background: statusBg, color: statusColor,
+                          border: 'none', cursor: 'pointer',
+                          textTransform: 'lowercase', flexShrink: 0
+                        }}
+                      >
+                        <option value="Scheduled">scheduled</option>
+                        <option value="Completed">completed</option>
+                        <option value="Cancelled">cancelled</option>
+                      </select>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.1rem' }}>
                         {a.status === 'Completed' && (
                           <button 
                             className="btn btn-sm" 
                             onClick={() => openPrescription(a)}
                             style={{ 
-                              background: '#e0f2fe', 
-                              color: '#0ea5e9',
-                              padding: '0.4rem 0.85rem',
-                              borderRadius: '2rem',
-                              fontWeight: 600,
-                              fontSize: '0.78rem',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '0.35rem',
-                              border: 'none',
-                              cursor: 'pointer'
+                              background: '#e0f2fe', color: '#0ea5e9',
+                              padding: '0.2rem 0.6rem', borderRadius: '1.5rem',
+                              fontWeight: 600, fontSize: '0.72rem',
+                              display: 'flex', alignItems: 'center', gap: '0.2rem',
+                              border: 'none', cursor: 'pointer', whiteSpace: 'nowrap'
                             }}
                           >
-                            <LinkIcon size={14} /> {hasRx ? 'View Rx' : 'Rx'}
+                            <LinkIcon size={11} /> {hasRx ? 'View Rx' : 'Rx'}
                           </button>
                         )}
                         <button 
                           onClick={() => openEdit(a)}
-                          style={{ background: 'none', border: 'none', color: '#64748b', fontSize: '0.85rem', fontWeight: 500, cursor: 'pointer', padding: '0.5rem' }}
+                          style={{ background: 'none', border: 'none', color: '#64748b', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', padding: '0.2rem 0.4rem' }}
                         >
                           Edit
                         </button>
                         <button 
                           onClick={() => { if (confirm('Delete?')) deleteAppointment(a.id); }}
-                          style={{ background: 'none', border: 'none', color: '#f87171', fontSize: '0.85rem', fontWeight: 500, cursor: 'pointer', padding: '0.5rem' }}
+                          style={{ background: 'none', border: 'none', color: '#f87171', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', padding: '0.2rem 0.4rem' }}
                         >
                           Delete
                         </button>
                       </div>
+                    </div>
+
+                    {/* Row 3: Treatment + Date + Teeth */}
+                    <div style={{ fontSize: '0.78rem', color: '#64748b', lineHeight: 1.5 }}>
+                      <div>
+                        {a.treatmentType && <span>{a.treatmentType} • </span>}
+                        {(() => {
+                          try { return new Date(a.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); }
+                          catch { return a.date; }
+                        })()} at {(() => {
+                          const [h, m] = a.time.split(':');
+                          const hour = parseInt(h);
+                          return `${hour > 12 ? hour - 12 : hour === 0 ? 12 : hour}:${m} ${hour >= 12 ? 'PM' : 'AM'}`;
+                        })()}
+                      </div>
+                      {a.treatments && a.treatments.length > 0 && (
+                        <div style={{ color: '#94a3b8', marginTop: '0.1rem' }}>
+                          Tooth #{a.treatments.map(t => t.toothNumber).join(', ')}
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
