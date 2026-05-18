@@ -24,10 +24,15 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const { signOut } = useClerk();
   const { activeClinic, userData, isReadOnly, subscriptionDaysLeft, followUps } = useStore();
 
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
   const pendingFollowUpCount = useMemo(() => {
-    const today = new Date().toISOString().split('T')[0];
+    if (!mounted) return 0;
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     return followUps.filter(f => f.status === 'pending' && f.dueDate <= today).length;
-  }, [followUps]);
+  }, [followUps, mounted]);
   
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
