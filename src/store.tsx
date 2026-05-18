@@ -497,24 +497,42 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (appt.status === 'Completed') {
       const rules = getFollowUpRules(appt.treatmentType || 'general');
 
-      for (const rule of rules) {
-        // Skip if a follow-up with same label already exists
-        if (existingLabels.includes(rule.label)) continue;
+      if (appt.followUpDate) {
+        const rule = rules[0] || { type: 'post_treatment', label: 'Follow-up' };
+        if (!existingLabels.includes(rule.label)) {
+          const ref = doc(collection(db, 'clinics', activeClinicId, 'followUps'));
+          await setDoc(ref, {
+            id: ref.id,
+            patientId: appt.patientId,
+            appointmentId: appt.id,
+            type: rule.type,
+            dueDate: appt.followUpDate,
+            status: 'pending',
+            treatmentType: appt.treatmentType || '',
+            notes: rule.label,
+            createdAt: now.toISOString(),
+          });
+        }
+      } else {
+        for (const rule of rules) {
+          // Skip if a follow-up with same label already exists
+          if (existingLabels.includes(rule.label)) continue;
 
-        const dueDate = new Date(now);
-        dueDate.setDate(dueDate.getDate() + rule.daysAfter);
-        const ref = doc(collection(db, 'clinics', activeClinicId, 'followUps'));
-        await setDoc(ref, {
-          id: ref.id,
-          patientId: appt.patientId,
-          appointmentId: appt.id,
-          type: rule.type,
-          dueDate: dueDate.toISOString().split('T')[0],
-          status: 'pending',
-          treatmentType: appt.treatmentType || '',
-          notes: rule.label,
-          createdAt: now.toISOString(),
-        });
+          const dueDate = new Date(now);
+          dueDate.setDate(dueDate.getDate() + rule.daysAfter);
+          const ref = doc(collection(db, 'clinics', activeClinicId, 'followUps'));
+          await setDoc(ref, {
+            id: ref.id,
+            patientId: appt.patientId,
+            appointmentId: appt.id,
+            type: rule.type,
+            dueDate: dueDate.toISOString().split('T')[0],
+            status: 'pending',
+            treatmentType: appt.treatmentType || '',
+            notes: rule.label,
+            createdAt: now.toISOString(),
+          });
+        }
       }
     } else if (appt.status === 'Cancelled') {
       // Missed appointment follow-up (1 day later)

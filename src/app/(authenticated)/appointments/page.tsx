@@ -185,7 +185,10 @@ export default function AppointmentsPage() {
     setApptModal('add');
   };
   const openEdit = (a: Appointment) => {
-    setCurrent(a);
+    setCurrent({
+      ...a,
+      tempFollowUpDate: a.followUpDate || (a.treatments && a.treatments.length > 0 ? a.treatments[0].followUpDate : '')
+    });
     const p = patients.find(p => p.id === a.patientId);
     setPatientSearch(p ? `${p.name} (${p.phone})` : '');
     setPatientDropdownOpen(false);
@@ -416,7 +419,8 @@ export default function AppointmentsPage() {
       time: current.time!,
       treatmentType: current.treatmentType || '',
       status: current.status || 'Scheduled',
-      treatments: treatmentsToSave
+      treatments: treatmentsToSave,
+      followUpDate: current.tempFollowUpDate || ''
     };
 
     if (apptModal === 'edit' && current.id) {

@@ -41,6 +41,7 @@ export type Appointment = {
   prescription?: RxItem[];
   diagnosis?: string;
   notes?: string;
+  followUpDate?: string;
 };
 
 export type InvoiceItem = {
