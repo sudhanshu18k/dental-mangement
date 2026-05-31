@@ -76,6 +76,24 @@ export default function FollowUpsPage() {
     dismissed: { label: 'Dismissed', color: '#6b7280', bg: '#f3f4f6' },
   };
 
+  // Helper: compute human-readable time interval between two dates
+  const computeTimeSinceVisit = (fromDateStr: string, toDateStr: string): string => {
+    const from = new Date(fromDateStr + 'T00:00:00');
+    const to = new Date(toDateStr + 'T00:00:00');
+    const diffMs = to.getTime() - from.getTime();
+    const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+
+    if (diffDays <= 0) return 'today';
+    if (diffDays === 1) return '1 day';
+    if (diffDays < 7) return `${diffDays} days`;
+    if (diffDays < 14) return '1 week';
+    if (diffDays < 30) return `${Math.round(diffDays / 7)} weeks`;
+    if (diffDays < 60) return '1 month';
+    if (diffDays < 365) return `${Math.round(diffDays / 30)} months`;
+    if (diffDays < 730) return '1 year';
+    return `${Math.round(diffDays / 365)} years`;
+  };
+
   // Build WhatsApp message from template
   const buildMessage = (followUp: FollowUp, templateId?: string) => {
     const patient = getPatient(followUp.patientId);
@@ -85,13 +103,17 @@ export default function FollowUpsPage() {
     if (!template || !patient) return '';
 
     const clinicName = activeClinic?.name || 'Our Clinic';
+    const timeSinceVisit = appt?.date
+      ? computeTimeSinceVisit(appt.date, followUp.dueDate)
+      : '';
 
     const msg = template.message
       .replace(/\{\{patientName\}\}/g, patient.name)
       .replace(/\{\{clinicName\}\}/g, clinicName)
       .replace(/\{\{treatmentType\}\}/g, followUp.treatmentType || appt?.treatmentType || 'your treatment')
       .replace(/\{\{appointmentDate\}\}/g, appt?.date ? new Date(appt.date).toLocaleDateString('en-IN', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : '')
-      .replace(/\{\{followUpDate\}\}/g, new Date(followUp.dueDate).toLocaleDateString('en-IN', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }));
+      .replace(/\{\{followUpDate\}\}/g, new Date(followUp.dueDate).toLocaleDateString('en-IN', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }))
+      .replace(/\{\{timeSinceVisit\}\}/g, timeSinceVisit);
 
     return msg;
   };
@@ -306,8 +328,34 @@ export default function FollowUpsPage() {
                       </div>
                     )}
                     <div className={`followup-meta-item followup-due ${isOverdue ? 'overdue' : ''}`}>
-                      <Clock size={14} /> 
-                      {new Date(fu.dueDate + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      <Clock size={14} />
+                      {fu.status === 'pending' ? (
+                        <input
+                          type="date"
+                          className="followup-date-input"
+                          value={fu.dueDate}
+                          onChange={e => {
+                            if (e.target.value) {
+                              updateFollowUp(fu.id, { dueDate: e.target.value });
+                            }
+                          }}
+                          style={{
+                            border: 'none',
+                            background: 'transparent',
+                            fontWeight: 700,
+                            fontSize: '0.82rem',
+                            color: isOverdue ? '#e11d48' : 'inherit',
+                            cursor: 'pointer',
+                            padding: '0.15rem 0.3rem',
+                            borderRadius: '0.4rem',
+                            outline: 'none',
+                          }}
+                          onFocus={e => { e.target.style.background = 'var(--surface-container-low)'; e.target.style.boxShadow = '0 0 0 2px var(--primary-container)'; }}
+                          onBlur={e => { e.target.style.background = 'transparent'; e.target.style.boxShadow = 'none'; }}
+                        />
+                      ) : (
+                        <span>{new Date(fu.dueDate + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                      )}
                       {isOverdue && <span className="overdue-badge">OVERDUE</span>}
                     </div>
                   </div>
@@ -598,7 +646,7 @@ export default function FollowUpsPage() {
                   <div className="form-group">
                     <label className="form-label">Message Template</label>
                     <div className="followup-placeholder-bar">
-                      {['{{patientName}}', '{{clinicName}}', '{{treatmentType}}', '{{appointmentDate}}', '{{followUpDate}}'].map(p => (
+                      {['{{patientName}}', '{{clinicName}}', '{{treatmentType}}', '{{appointmentDate}}', '{{followUpDate}}', '{{timeSinceVisit}}'].map(p => (
                         <button key={p} type="button" className="followup-placeholder-btn" onClick={() => insertPlaceholder(p)}>
                           {p.replace(/\{\{|\}\}/g, '')}
                         </button>
@@ -628,7 +676,8 @@ export default function FollowUpsPage() {
                           .replace(/\{\{clinicName\}\}/g, activeClinic?.name || 'SmileSync Dental')
                           .replace(/\{\{treatmentType\}\}/g, 'Root Canal')
                           .replace(/\{\{appointmentDate\}\}/g, 'Monday, April 25, 2026')
-                          .replace(/\{\{followUpDate\}\}/g, 'Tuesday, April 26, 2026')}
+                          .replace(/\{\{followUpDate\}\}/g, 'Tuesday, May 2, 2026')
+                          .replace(/\{\{timeSinceVisit\}\}/g, '1 week')}
                       </div>
                     </div>
                   )}
