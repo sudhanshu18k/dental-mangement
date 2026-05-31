@@ -94,11 +94,42 @@ export default function FollowUpsPage() {
     return `${Math.round(diffDays / 365)} years`;
   };
 
+  // Helper: auto-match templates with treatment type or type defaults
+  const getBestTemplateId = (fu: FollowUp) => {
+    // 1. Try exact treatmentType match first (case-insensitive)
+    if (fu.treatmentType) {
+      const match = followUpTemplates.find(
+        t => t.type === fu.type && 
+        t.treatmentType?.toLowerCase().trim() === fu.treatmentType?.toLowerCase().trim()
+      );
+      if (match) return match.id;
+    }
+    // 2. Try partial match
+    if (fu.treatmentType) {
+      const fuTreatment = fu.treatmentType.toLowerCase();
+      const match = followUpTemplates.find(
+        t => t.type === fu.type && 
+        t.treatmentType &&
+        (fuTreatment.includes(t.treatmentType.toLowerCase()) ||
+         t.treatmentType.toLowerCase().includes(fuTreatment))
+      );
+      if (match) return match.id;
+    }
+    // 3. Fallback to default template of that type
+    const defaultMatch = followUpTemplates.find(t => t.type === fu.type && t.isDefault);
+    if (defaultMatch) return defaultMatch.id;
+
+    // 4. Fallback to first available template of that type
+    const typeMatch = followUpTemplates.find(t => t.type === fu.type);
+    return typeMatch?.id || '';
+  };
+
   // Build WhatsApp message from template
   const buildMessage = (followUp: FollowUp, templateId?: string) => {
     const patient = getPatient(followUp.patientId);
     const appt = getAppointment(followUp.appointmentId);
-    const template = followUpTemplates.find(t => t.id === (templateId || selectedTemplate[followUp.id]));
+    const finalTemplateId = templateId || selectedTemplate[followUp.id] || getBestTemplateId(followUp);
+    const template = followUpTemplates.find(t => t.id === finalTemplateId);
 
     if (!template || !patient) return '';
 
@@ -126,9 +157,7 @@ export default function FollowUpsPage() {
       return;
     }
 
-    const templateId = selectedTemplate[followUp.id];
-    // Auto-pick a template of the matching type if none selected
-    const finalTemplateId = templateId || followUpTemplates.find(t => t.type === followUp.type)?.id;
+    const finalTemplateId = selectedTemplate[followUp.id] || getBestTemplateId(followUp);
     if (!finalTemplateId) {
       alert('No template found. Please create a template first.');
       return;
@@ -138,6 +167,33 @@ export default function FollowUpsPage() {
     const cleanPhone = patient.phone.replace(/[^0-9+]/g, '');
     const whatsappPhone = cleanPhone.startsWith('+') ? cleanPhone.slice(1) : (cleanPhone.startsWith('91') ? cleanPhone : '91' + cleanPhone);
     window.open(`https://wa.me/${whatsappPhone}?text=${encodeURIComponent(message)}`, '_blank');
+
+    // Mark as sent
+    updateFollowUp(followUp.id, { status: 'sent', sentAt: new Date().toISOString(), templateId: finalTemplateId });
+  };
+
+  // Send SMS
+  const sendSMS = (followUp: FollowUp) => {
+    const patient = getPatient(followUp.patientId);
+    if (!patient?.phone) {
+      alert('This patient has no phone number on file.');
+      return;
+    }
+
+    const finalTemplateId = selectedTemplate[followUp.id] || getBestTemplateId(followUp);
+    if (!finalTemplateId) {
+      alert('No template found. Please create a template first.');
+      return;
+    }
+
+    const message = buildMessage(followUp, finalTemplateId);
+    const cleanPhone = patient.phone.replace(/[^0-9+]/g, '');
+    
+    // Check if user is on mobile for proper SMS URL separator
+    const isMobile = typeof window !== 'undefined' && /Android|iPhone/i.test(window.navigator.userAgent);
+    const separator = isMobile ? '&' : '?';
+    
+    window.open(`sms:${cleanPhone}${separator}body=${encodeURIComponent(message)}`, '_blank');
 
     // Mark as sent
     updateFollowUp(followUp.id, { status: 'sent', sentAt: new Date().toISOString(), templateId: finalTemplateId });
@@ -183,9 +239,9 @@ export default function FollowUpsPage() {
 
   // Preview message modal
   const previewMessage = (followUp: FollowUp) => {
-    const templateId = selectedTemplate[followUp.id] || followUpTemplates.find(t => t.type === followUp.type)?.id;
+    const templateId = selectedTemplate[followUp.id] || getBestTemplateId(followUp);
     if (!templateId) {
-      alert('Select a template first.');
+      alert('No template found. Please create a template first.');
       return;
     }
     setPreviewFollowUp(followUp);
@@ -366,7 +422,7 @@ export default function FollowUpsPage() {
                     <>
                       <select
                         className="followup-template-select"
-                        value={selectedTemplate[fu.id] || ''}
+                        value={selectedTemplate[fu.id] || getBestTemplateId(fu)}
                         onChange={e => setSelectedTemplate(prev => ({ ...prev, [fu.id]: e.target.value }))}
                       >
                         <option value="">Choose template...</option>
@@ -398,9 +454,23 @@ export default function FollowUpsPage() {
                       <button
                         className="followup-action-btn followup-whatsapp-btn"
                         onClick={() => sendWhatsApp(fu)}
+                        title="Send via WhatsApp"
                       >
                         <MessageCircle size={18} />
-                        <span>Send WhatsApp</span>
+                        <span>WhatsApp</span>
+                      </button>
+
+                      <button
+                        className="followup-action-btn"
+                        onClick={() => sendSMS(fu)}
+                        title="Send via SMS"
+                        style={{
+                          background: 'rgba(var(--primary-rgb, 0, 97, 163), 0.08)',
+                          color: 'var(--primary)',
+                          borderColor: 'rgba(var(--primary-rgb, 0, 97, 163), 0.15)',
+                        }}
+                      >
+                        <Send size={18} />
                       </button>
 
                       <button
@@ -469,12 +539,15 @@ export default function FollowUpsPage() {
                 <span>WhatsApp Message</span>
               </div>
               <div className="followup-preview-body">
-                {buildMessage(previewFollowUp, selectedTemplate[previewFollowUp.id] || followUpTemplates.find(t => t.type === previewFollowUp.type)?.id)}
+                {buildMessage(previewFollowUp, selectedTemplate[previewFollowUp.id] || getBestTemplateId(previewFollowUp))}
               </div>
             </div>
             <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem' }}>
               <button className="btn btn-whatsapp" style={{ flex: 1 }} onClick={() => { sendWhatsApp(previewFollowUp); setPreviewFollowUp(null); }}>
-                <Send size={16} /> Send via WhatsApp
+                <MessageCircle size={16} /> Send via WhatsApp
+              </button>
+              <button className="btn" style={{ background: 'rgba(var(--primary-rgb, 0, 97, 163), 0.08)', color: 'var(--primary)', border: '1px solid rgba(var(--primary-rgb, 0, 97, 163), 0.15)', flex: 1 }} onClick={() => { sendSMS(previewFollowUp); setPreviewFollowUp(null); }}>
+                <Send size={16} /> Send via SMS
               </button>
               <button className="btn" style={{ background: '#f1f5f9' }} onClick={() => setPreviewFollowUp(null)}>
                 Cancel

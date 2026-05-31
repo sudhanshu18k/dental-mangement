@@ -95,6 +95,8 @@ export default function SignInPage() {
 
             <div className="signin-clerk-wrapper">
               <SignIn
+                forceRedirectUrl="/dashboard"
+                signUpUrl="/sign-up"
                 appearance={{
                   baseTheme: undefined,
                   elements: {
