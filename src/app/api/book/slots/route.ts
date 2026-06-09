@@ -1,0 +1,79 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { doc, getDoc, collection, getDocs, query, where } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const clinicId = searchParams.get('clinicId');
+    const date = searchParams.get('date'); // YYYY-MM-DD
+
+    if (!clinicId || !date) {
+      return NextResponse.json({ error: 'Missing clinicId or date' }, { status: 400 });
+    }
+
+    const clinicSnap = await getDoc(doc(db, 'clinics', clinicId));
+    if (!clinicSnap.exists()) {
+      return NextResponse.json({ error: 'Clinic not found' }, { status: 404 });
+    }
+
+    const clinicData = clinicSnap.data();
+    if (clinicData.onlineBooking?.enabled === false) {
+      return NextResponse.json({ error: 'Online booking is disabled' }, { status: 403 });
+    }
+
+    // Default business hours: 9:00 AM to 6:00 PM, 30 min slots
+    const startHour = clinicData.onlineBooking?.startHour || 9;
+    const endHour = clinicData.onlineBooking?.endHour || 18;
+    const slotDuration = clinicData.onlineBooking?.slotDuration || 30; // minutes
+
+    // Generate all possible slots
+    const allSlots: string[] = [];
+    for (let h = startHour; h < endHour; h++) {
+      for (let m = 0; m < 60; m += slotDuration) {
+        const hStr = h.toString().padStart(2, '0');
+        const mStr = m.toString().padStart(2, '0');
+        allSlots.push(`${hStr}:${mStr}`);
+      }
+    }
+
+    // Fetch existing appointments for the date
+    const apptsSnap = await getDocs(
+      query(
+        collection(db, 'clinics', clinicId, 'appointments'),
+        where('date', '==', date),
+        where('status', '==', 'Scheduled')
+      )
+    );
+
+    const bookedTimes = apptsSnap.docs.map(d => d.data().time);
+
+    // Filter out booked slots
+    const availableSlots = allSlots.filter(slot => !bookedTimes.includes(slot));
+
+    // Also filter out past times if the date is today
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    
+    let finalSlots = availableSlots;
+    if (date === todayStr) {
+      const currentHour = now.getHours();
+      const currentMin = now.getMinutes();
+      finalSlots = availableSlots.filter(slot => {
+        const [sh, sm] = slot.split(':').map(Number);
+        if (sh > currentHour) return true;
+        if (sh === currentHour && sm > currentMin) return true;
+        return false;
+      });
+    }
+
+    return NextResponse.json({
+      clinicName: clinicData.name || 'SmileSync Dental',
+      availableSlots: finalSlots
+    });
+
+  } catch (error) {
+    console.error('API /slots error:', error);
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+  }
+}

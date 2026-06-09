@@ -8,16 +8,17 @@ import { doc, updateDoc } from 'firebase/firestore';
 import {
   User, Shield, Building2, Palette, Eye, EyeOff,
   Check, AlertCircle, Users, CalendarDays, Receipt,
-  Save, Phone, MapPin, CreditCard, Moon, Database, Upload, CloudOff, Cloud, Trash2, Clock, Download, FileSpreadsheet, LifeBuoy, Send, MessageSquare
+  Save, Phone, MapPin, CreditCard, Moon, Database, Upload, CloudOff, Cloud, Trash2, Clock, Download, FileSpreadsheet, LifeBuoy, Send, MessageSquare, Globe
 } from 'lucide-react';
 // types imported elsewhere or unnecessary
 
-type TabId = 'profile' | 'security' | 'clinic' | 'messaging' | 'appearance' | 'data' | 'support';
+type TabId = 'profile' | 'security' | 'clinic' | 'online_booking' | 'messaging' | 'appearance' | 'data' | 'support';
 
 const TABS: { id: TabId; label: string; icon: React.ElementType }[] = [
   { id: 'profile', label: 'Profile', icon: User },
   { id: 'security', label: 'Security', icon: Shield },
   { id: 'clinic', label: 'Clinic', icon: Building2 },
+  { id: 'online_booking', label: 'Online Booking', icon: Globe },
   { id: 'messaging', label: 'Messaging', icon: MessageSquare },
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'data', label: 'Data', icon: Database },
@@ -83,6 +84,11 @@ export default function SettingsPage() {
   const [ticketMsg, setTicketMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [ticketSaving, setTicketSaving] = useState(false);
 
+  // Online Booking state
+  const [obEnabled, setObEnabled] = useState(false);
+  const [obMsg, setObMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [obSaving, setObSaving] = useState(false);
+
   // Load clinic settings from localStorage
   useEffect(() => {
     if (user) {
@@ -102,6 +108,10 @@ export default function SettingsPage() {
       } catch { /* ignore */ }
     } else if (activeClinic) {
       setClinicName(activeClinic.name);
+    }
+
+    if (activeClinic?.onlineBooking) {
+      setObEnabled(activeClinic.onlineBooking.enabled);
     }
 
     if (activeClinic?.messagingTemplates) {
@@ -215,6 +225,26 @@ export default function SettingsPage() {
       setClinicMsg({ type: 'error', text: 'Failed to update clinic configuration in the cloud.' });
     }
     setTimeout(() => setClinicMsg(null), 3000);
+  };
+
+  // Save online booking settings
+  const handleSaveOnlineBooking = async () => {
+    if (!activeClinicId) return;
+    setObSaving(true);
+    setObMsg(null);
+    try {
+      await updateDoc(doc(db, 'clinics', activeClinicId), {
+        'onlineBooking.enabled': obEnabled,
+        'onlineBooking.startHour': 9,
+        'onlineBooking.endHour': 18,
+        'onlineBooking.slotDuration': 30
+      });
+      setObMsg({ type: 'success', text: 'Online booking settings saved!' });
+    } catch {
+      setObMsg({ type: 'error', text: 'Failed to save online booking settings.' });
+    }
+    setObSaving(false);
+    setTimeout(() => setObMsg(null), 3000);
   };
 
   // Save messaging templates
@@ -1100,6 +1130,81 @@ export default function SettingsPage() {
                   </div>
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* ═══ ONLINE BOOKING TAB ═══ */}
+          {activeTab === 'online_booking' && (
+            <div className="settings-panel">
+              <h2 className="settings-panel-title">
+                <Globe size={20} /> Online Booking Widget
+              </h2>
+              <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1.5rem' }}>
+                Allow patients to book appointments directly from your website or Google Business Profile.
+              </p>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '1.25rem', background: obEnabled ? '#f0fdf4' : '#f8fafc', borderRadius: 'var(--radius-xl)', border: `1px solid ${obEnabled ? '#86efac' : 'var(--outline-variant)'}`, marginBottom: '2rem', transition: 'var(--transition)' }}>
+                <div>
+                  <div style={{ fontWeight: 700, color: 'var(--on-surface)', fontSize: '1.05rem', marginBottom: '0.25rem' }}>Enable Online Booking</div>
+                  <div style={{ fontSize: '0.85rem', color: 'var(--on-surface-variant)' }}>When enabled, your public booking page will accept appointments.</div>
+                </div>
+                <button
+                  onClick={() => setObEnabled(!obEnabled)}
+                  style={{
+                    width: '52px', height: '28px', borderRadius: '14px', border: 'none', cursor: 'pointer',
+                    background: obEnabled ? '#10b981' : 'rgba(148, 163, 184, 0.3)',
+                    position: 'relative', transition: 'var(--transition-fast)'
+                  }}
+                >
+                  <div style={{
+                    position: 'absolute', top: '2px', left: obEnabled ? '26px' : '2px',
+                    width: '24px', height: '24px', borderRadius: '50%', background: 'white',
+                    transition: 'var(--transition-fast)', boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
+                  }} />
+                </button>
+              </div>
+
+              {obEnabled && (
+                <div className="animate-fade-in" style={{ marginBottom: '2rem' }}>
+                  <div className="form-group">
+                    <label className="form-label">Direct Booking Link</label>
+                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      <input className="form-input" readOnly value={`${window.location.origin}/book/${activeClinicId}`} style={{ flex: '1 1 200px' }} />
+                      <button 
+                        className="btn btn-secondary" 
+                        onClick={() => {
+                          navigator.clipboard.writeText(`${window.location.origin}/book/${activeClinicId}`);
+                          alert('Copied to clipboard!');
+                        }}
+                      >Copy</button>
+                      <a href={`/book/${activeClinicId}`} target="_blank" rel="noopener noreferrer" className="btn btn-primary" style={{ textDecoration: 'none' }}>Open</a>
+                    </div>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-light)', marginTop: '0.25rem' }}>Share this link on WhatsApp, Instagram, or Google Business.</span>
+                  </div>
+
+                  <div className="form-group" style={{ marginTop: '1.5rem' }}>
+                    <label className="form-label">Website Embed Code (iframe)</label>
+                    <textarea 
+                      className="form-input" 
+                      readOnly 
+                      value={`<iframe src="${window.location.origin}/book/${activeClinicId}" width="100%" height="700" style="border:none; border-radius:16px; box-shadow:0 10px 30px rgba(0,0,0,0.1);"></iframe>`}
+                      style={{ minHeight: '80px', fontFamily: 'monospace', fontSize: '0.85rem' }}
+                    />
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-light)', marginTop: '0.25rem' }}>Copy and paste this HTML code to embed the booking widget directly on your clinic's website.</span>
+                  </div>
+                </div>
+              )}
+
+              {obMsg && (
+                <div className={`settings-msg settings-msg-${obMsg.type}`} style={{ marginBottom: '1rem' }}>
+                  {obMsg.type === 'success' ? <Check size={15} /> : <AlertCircle size={15} />}
+                  {obMsg.text}
+                </div>
+              )}
+
+              <button className="btn btn-primary" onClick={handleSaveOnlineBooking} disabled={obSaving} style={{ marginTop: '0.5rem' }}>
+                <Save size={16} /> {obSaving ? 'Saving...' : 'Save Settings'}
+              </button>
             </div>
           )}
 

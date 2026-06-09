@@ -95,6 +95,12 @@ export type Clinic = {
     apptConfirm: string;
     followUp: string;
   };
+  onlineBooking?: {
+    enabled: boolean;
+    startHour?: number;
+    endHour?: number;
+    slotDuration?: number;
+  };
 };
 
 export type UserData = {
