@@ -52,6 +52,15 @@ type AdminStats = {
   isLocked: boolean;
   name?: string;
   phone?: string;
+  paymentDetailsSubmitted?: boolean;
+  submittedUpiRef?: string;
+  submittedPaymentMethod?: 'upi' | 'cash';
+  submittedPaymentAmount?: number;
+  submittedPaymentDate?: string;
+  submittedPromoCode?: string;
+  subscriptionPlanName?: string;
+  subscriptionPlanCycle?: 'monthly' | 'yearly';
+  subscriptionPlanPrice?: number;
 };
 
 export default function AdminPage() {
@@ -313,6 +322,15 @@ export default function AdminPage() {
           tasks.push((async () => {
             let pCount = 0, aCount = 0;
             let subStatus = 'active', subPlan = 'manual', subEndDate = '-', subPlanId = '', clinicPhone = '';
+            let paymentDetailsSubmitted = false;
+            let submittedUpiRef = '';
+            let submittedPaymentMethod: 'upi' | 'cash' = 'upi';
+            let submittedPaymentAmount = 0;
+            let submittedPaymentDate = '';
+            let submittedPromoCode = '';
+            let subscriptionPlanName = '';
+            let subscriptionPlanCycle: 'monthly' | 'yearly' = 'monthly';
+            let subscriptionPlanPrice = 0;
 
             try {
               // Run clinic doc + counts in parallel
@@ -329,6 +347,15 @@ export default function AdminPage() {
                 subEndDate = cData.subscriptionEndDate || '-';
                 subPlanId = cData.subscriptionPlanId || '';
                 clinicPhone = cData.phone || '';
+                paymentDetailsSubmitted = cData.paymentDetailsSubmitted || false;
+                submittedUpiRef = cData.submittedUpiRef || '';
+                submittedPaymentMethod = cData.submittedPaymentMethod || 'upi';
+                submittedPaymentAmount = cData.submittedPaymentAmount || 0;
+                submittedPaymentDate = cData.submittedPaymentDate || '';
+                submittedPromoCode = cData.submittedPromoCode || '';
+                subscriptionPlanName = cData.subscriptionPlanName || '';
+                subscriptionPlanCycle = cData.subscriptionPlanCycle || 'monthly';
+                subscriptionPlanPrice = cData.subscriptionPlanPrice || 0;
               }
               pCount = pSnap?.data().count ?? 0;
               aCount = aSnap?.data().count ?? 0;
@@ -350,7 +377,16 @@ export default function AdminPage() {
               subEndDate,
               isLocked: !!uData.isLocked,
               name: uData.name,
-              phone: uData.phone || clinicPhone
+              phone: uData.phone || clinicPhone,
+              paymentDetailsSubmitted,
+              submittedUpiRef,
+              submittedPaymentMethod,
+              submittedPaymentAmount,
+              submittedPaymentDate,
+              submittedPromoCode,
+              subscriptionPlanName,
+              subscriptionPlanCycle,
+              subscriptionPlanPrice
             };
           })());
         }
@@ -375,6 +411,57 @@ export default function AdminPage() {
       return;
     }
     fetchAdminData();
+
+    // Listen to changes in the clinics collection in real-time
+    const unsub = onSnapshot(collection(db, 'clinics'), (snap) => {
+      setStats(prev => {
+        let changed = false;
+        const copy = prev.map(s => {
+          const docChange = snap.docs.find(d => d.id === s.clinicId);
+          if (docChange) {
+            const cData = docChange.data() as Clinic;
+            const updated = {
+              ...s,
+              subStatus: cData.subscriptionStatus || 'active',
+              subPlan: cData.subscriptionPlan || 'manual',
+              subEndDate: cData.subscriptionEndDate || '-',
+              subPlanId: cData.subscriptionPlanId || '',
+              paymentDetailsSubmitted: cData.paymentDetailsSubmitted || false,
+              submittedUpiRef: cData.submittedUpiRef || '',
+              submittedPaymentMethod: cData.submittedPaymentMethod || 'upi',
+              submittedPaymentAmount: cData.submittedPaymentAmount || 0,
+              submittedPaymentDate: cData.submittedPaymentDate || '',
+              submittedPromoCode: cData.submittedPromoCode || '',
+              subscriptionPlanName: cData.subscriptionPlanName || '',
+              subscriptionPlanCycle: cData.subscriptionPlanCycle || 'monthly',
+              subscriptionPlanPrice: cData.subscriptionPlanPrice || 0
+            };
+            if (
+              s.subStatus !== updated.subStatus ||
+              s.subPlan !== updated.subPlan ||
+              s.subEndDate !== updated.subEndDate ||
+              s.subPlanId !== updated.subPlanId ||
+              s.paymentDetailsSubmitted !== updated.paymentDetailsSubmitted ||
+              s.submittedUpiRef !== updated.submittedUpiRef ||
+              s.submittedPaymentMethod !== updated.submittedPaymentMethod ||
+              s.submittedPaymentAmount !== updated.submittedPaymentAmount ||
+              s.submittedPaymentDate !== updated.submittedPaymentDate ||
+              s.submittedPromoCode !== updated.submittedPromoCode ||
+              s.subscriptionPlanName !== updated.subscriptionPlanName ||
+              s.subscriptionPlanCycle !== updated.subscriptionPlanCycle ||
+              s.subscriptionPlanPrice !== updated.subscriptionPlanPrice
+            ) {
+              changed = true;
+              return updated;
+            }
+          }
+          return s;
+        });
+        return changed ? copy : prev;
+      });
+    });
+
+    return () => unsub();
   }, [userData, isLoading, router, user, fetchAdminData]);
 
   // ─── Plan CRUD ───
@@ -549,42 +636,17 @@ export default function AdminPage() {
       const plan = plans.find(p => p.id === assignPlanId);
       if (!plan) { setSavingAssign(false); return; }
 
-      const now = new Date();
-      const endDate = new Date();
-      const durationDays = plan.duration || 30;
-      
-      if (assignCycle === 'monthly') {
-        endDate.setDate(endDate.getDate() + durationDays);
-      } else {
-        const multiplier = durationDays > 30 ? 1 : 12;
-        endDate.setDate(endDate.getDate() + (durationDays * multiplier));
-      }
-
       await updateDoc(doc(db, 'clinics', assignModal.clinicId), {
-        subscriptionStatus: 'active',
+        subscriptionStatus: 'pending',
         subscriptionPlanId: plan.id,
-        subscriptionPlan: `${plan.name} (${assignCycle === 'monthly' ? 'Monthly' : 'Yearly'})`,
-        subscriptionStartDate: now.toISOString(),
-        subscriptionEndDate: endDate.toISOString(),
+        subscriptionPlanName: plan.name,
+        subscriptionPlanCycle: assignCycle,
+        subscriptionPlanPrice: assignCycle === 'monthly' ? plan.monthlyPrice : plan.yearlyPrice,
+        subscriptionPlan: `${plan.name} (${assignCycle === 'monthly' ? 'Monthly' : 'Yearly'}) (Pending Payment)`,
+        subscriptionStartDate: '',
+        subscriptionEndDate: '',
+        paymentDetailsSubmitted: false,
       });
-
-      // Log payment record if amount is provided
-      if (assignPaymentAmount && Number(assignPaymentAmount) > 0) {
-        const paymentRef = doc(collection(db, 'subscriptionPayments'));
-        await setDoc(paymentRef, {
-          id: paymentRef.id,
-          clinicId: assignModal.clinicId,
-          clinicName: assignModal.name || assignModal.email,
-          email: assignModal.email,
-          amount: Number(assignPaymentAmount),
-          paymentMethod: assignPaymentMethod,
-          transactionId: assignUpiRef || '',
-          planName: `${plan.name} (${assignCycle === 'monthly' ? 'Monthly' : 'Yearly'})`,
-          paidAt: new Date(assignPaymentDate).toISOString(),
-          recordedBy: userData?.email || 'admin',
-          cycle: assignCycle
-        });
-      }
 
       await logHistory({
         clinicId: assignModal.clinicId,
@@ -593,7 +655,7 @@ export default function AdminPage() {
         planName: plan.name,
         amount: assignCycle === 'monthly' ? plan.monthlyPrice : plan.yearlyPrice,
         cycle: assignCycle,
-        note: `Assigned ${plan.name} (${assignCycle}) — ₹${assignCycle === 'monthly' ? plan.monthlyPrice : plan.yearlyPrice}`,
+        note: `Assigned plan template ${plan.name} (${assignCycle}) — Clinic checkout required.`,
       });
 
       setAssignModal(null);
@@ -605,6 +667,78 @@ export default function AdminPage() {
     setSavingAssign(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assignModal, assignPlanId, assignCycle, plans]);
+
+  const handleApprovePayment = async (stat: AdminStats) => {
+    if (!stat.clinicId) return;
+    
+    const confirmApprove = window.confirm(`Approve payment of ₹${stat.submittedPaymentAmount} for ${stat.clinicName}?`);
+    if (!confirmApprove) return;
+
+    try {
+      const now = new Date();
+      const endDate = new Date();
+      const plan = plans.find(p => p.id === stat.subPlanId);
+      const durationDays = plan?.duration || 30;
+
+      if (stat.subscriptionPlanCycle === 'monthly') {
+        endDate.setDate(endDate.getDate() + durationDays);
+      } else {
+        const multiplier = durationDays > 30 ? 1 : 12;
+        endDate.setDate(endDate.getDate() + (durationDays * multiplier));
+      }
+
+      await updateDoc(doc(db, 'clinics', stat.clinicId), {
+        subscriptionStatus: 'active',
+        subscriptionPlan: `${stat.subscriptionPlanName || 'Plan'} (${stat.subscriptionPlanCycle === 'monthly' ? 'Monthly' : 'Yearly'})`,
+        subscriptionStartDate: now.toISOString(),
+        subscriptionEndDate: endDate.toISOString(),
+        paymentDetailsSubmitted: false,
+      });
+
+      // Log payment record in subscriptionPayments
+      const paymentRef = doc(collection(db, 'subscriptionPayments'));
+      await setDoc(paymentRef, {
+        id: paymentRef.id,
+        clinicId: stat.clinicId,
+        clinicName: stat.clinicName,
+        email: stat.email,
+        amount: stat.submittedPaymentAmount || 0,
+        paymentMethod: stat.submittedPaymentMethod || 'upi',
+        transactionId: stat.submittedUpiRef || '',
+        planName: `${stat.subscriptionPlanName || 'Plan'} (${stat.subscriptionPlanCycle === 'monthly' ? 'Monthly' : 'Yearly'})`,
+        paidAt: stat.submittedPaymentDate ? new Date(stat.submittedPaymentDate).toISOString() : now.toISOString(),
+        recordedBy: userData?.email || 'admin',
+        cycle: stat.subscriptionPlanCycle || 'monthly'
+      });
+
+      await logHistory({
+        clinicId: stat.clinicId,
+        email: stat.email,
+        action: 'activated',
+        planName: stat.subscriptionPlanName || '',
+        amount: stat.submittedPaymentAmount || 0,
+        cycle: stat.subscriptionPlanCycle,
+        note: `Approved payment & activated ${stat.subscriptionPlanName} (${stat.subscriptionPlanCycle}) — Transaction Ref: ${stat.submittedUpiRef}`,
+      });
+
+      const notifRef = doc(collection(db, 'clinics', stat.clinicId, 'notifications'));
+      await setDoc(notifRef, {
+        id: notifRef.id,
+        broadcastId: 'payment_approved',
+        title: 'Subscription Activated! 🎉',
+        message: `Your payment of ₹${stat.submittedPaymentAmount} has been approved. The ${stat.subscriptionPlanName} plan is now active.`,
+        sentAt: new Date().toISOString(),
+        sentBy: 'System',
+        isRead: false
+      });
+
+      alert('Subscription payment approved and plan activated successfully!');
+      fetchAdminData();
+    } catch (error) {
+      console.error('Failed to approve payment', error);
+      alert('Failed to approve payment.');
+    }
+  };
 
   // ─── Promo Codes Management ───
   const handleCreatePromoCode = async () => {
@@ -660,7 +794,7 @@ export default function AdminPage() {
   }
 
   const filteredStats = stats.filter(s => {
-    const matchesSearch = s.email.toLowerCase().includes(searchQuery.toLowerCase()) || s.clinicName.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch = (s.email || '').toLowerCase().includes(searchQuery.toLowerCase()) || (s.clinicName || '').toLowerCase().includes(searchQuery.toLowerCase());
     const matchesPill = filterPill === 'All' 
       ? true 
       : filterPill === 'Active' ? ['active', 'manual'].includes(s.subStatus)
@@ -773,7 +907,7 @@ export default function AdminPage() {
             />
             
             <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center', fontSize: '0.85rem', fontWeight: 600, color: 'var(--on-surface-variant)' }}>
-              {['All', 'Active', 'Trial', 'Expired', 'Locked'].map(pill => (
+              {['All', 'Active', 'Trial', 'Pending', 'Expired', 'Locked'].map(pill => (
                 <button 
                   key={pill}
                   onClick={() => setFilterPill(pill)}
@@ -865,7 +999,20 @@ export default function AdminPage() {
                               {stat.subStatus}
                             </span>
                             <span style={{ fontSize: '0.75rem', color: 'var(--on-surface-variant)', fontWeight: 600 }}>{stat.subPlan}</span>
-                            <span style={{ fontSize: '0.65rem', color: '#94a3b8' }}>Until {formatDate(stat.subEndDate)}</span>
+                            {stat.subStatus !== 'pending' && (
+                              <span style={{ fontSize: '0.65rem', color: '#94a3b8' }}>Until {formatDate(stat.subEndDate)}</span>
+                            )}
+                            {stat.subStatus === 'pending' && stat.paymentDetailsSubmitted && (
+                              <div style={{ marginTop: '0.3rem', padding: '0.4rem 0.6rem', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '0.5rem', fontSize: '0.75rem' }}>
+                                <div style={{ color: '#166534', fontWeight: 700 }}>💰 Payment Submitted</div>
+                                <div style={{ color: '#14532d', fontSize: '0.7rem', marginTop: '0.1rem', lineHeight: '1.25' }}>
+                                  <b>Amt:</b> ₹{stat.submittedPaymentAmount}<br />
+                                  <b>Ref:</b> {stat.submittedUpiRef}<br />
+                                  <b>Date:</b> {stat.submittedPaymentDate}
+                                  {stat.submittedPromoCode && <><br /><b>Promo:</b> {stat.submittedPromoCode}</>}
+                                </div>
+                              </div>
+                            )}
                           </div>
                         </td>
                         <td style={{ padding: '1.25rem 1.5rem' }}>
@@ -873,10 +1020,19 @@ export default function AdminPage() {
                             <button
                               onClick={() => openAssignModal(stat)}
                               style={{ background: '#059669', color: '#fff', border: 'none', padding: '0.35rem 0.75rem', borderRadius: '0.5rem', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', transition: 'all 0.2s' }}
-                              title="Assign Plan & Mark Paid"
+                              title="Assign Plan Template"
                             >
                               <CreditCard size={13} /> Assign Plan
                             </button>
+                            {stat.subStatus === 'pending' && stat.paymentDetailsSubmitted && (
+                              <button
+                                onClick={() => handleApprovePayment(stat)}
+                                style={{ background: '#10b981', color: '#fff', border: 'none', padding: '0.35rem 0.75rem', borderRadius: '0.5rem', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', transition: 'all 0.2s' }}
+                                title="Approve payment & activate plan"
+                              >
+                                <CheckCircle size={13} /> Approve Payment
+                              </button>
+                            )}
                             {(stat.subStatus === 'expired' || stat.subStatus === 'locked' || stat.subStatus === 'trial' || stat.subStatus === 'pending') && (
                               <button
                                 onClick={() => handleQuickActivate(stat.clinicId)}
@@ -886,7 +1042,7 @@ export default function AdminPage() {
                                 <Zap size={13} /> Activate
                               </button>
                             )}
-                            {stat.subStatus === 'pending' && (
+                            {stat.subStatus === 'pending' && !stat.subscriptionPlanName && (
                               <button
                                 onClick={() => handleApproveTrial(stat.clinicId)}
                                 style={{ background: '#f59e0b', color: '#fff', border: 'none', padding: '0.35rem 0.65rem', borderRadius: '0.5rem', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', transition: 'all 0.2s' }}
@@ -1796,6 +1952,91 @@ export default function AdminPage() {
               Total: ₹{payments.reduce((sum, p) => sum + p.amount, 0).toLocaleString()}
             </div>
           </div>
+
+          {/* Pending Approvals Section */}
+          {(() => {
+            const pendingApprovals = stats.filter(s => s.subStatus === 'pending' && s.paymentDetailsSubmitted);
+            if (pendingApprovals.length === 0) return null;
+            return (
+              <div style={{ 
+                background: 'rgba(99, 102, 241, 0.03)', 
+                border: '1px dashed rgba(99, 102, 241, 0.3)', 
+                borderRadius: '1.5rem', 
+                padding: '1.5rem',
+                marginBottom: '1rem' 
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.25rem' }}>
+                  <span style={{ display: 'inline-block', width: '8px', height: '8px', background: 'var(--primary)', borderRadius: '50%', animation: 'ping 1.5s infinite' }}></span>
+                  <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#4f46e5', margin: 0 }}>
+                    Pending Payment Verifications ({pendingApprovals.length})
+                  </h3>
+                </div>
+                <div className="table-wrapper" style={{ padding: 0, border: '1px solid rgba(99,102,241,0.1)', background: '#fff', borderRadius: '1rem', overflow: 'hidden' }}>
+                  <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+                    <thead>
+                      <tr style={{ background: 'rgba(99, 102, 241, 0.05)', borderBottom: '1px solid rgba(99, 102, 241, 0.1)' }}>
+                        <th style={{ ...thStyle, color: '#4f46e5', fontWeight: 800 }}>CLINIC / OWNER</th>
+                        <th style={{ ...thStyle, color: '#4f46e5', fontWeight: 800 }}>ASSIGNED PLAN</th>
+                        <th style={{ ...thStyle, color: '#4f46e5', fontWeight: 800 }}>SUBMITTED DETAILS</th>
+                        <th style={{ ...thStyle, color: '#4f46e5', fontWeight: 800 }}>TRANSACTION ID</th>
+                        <th style={{ ...thStyle, color: '#4f46e5', fontWeight: 800, textAlign: 'center' }}>ACTION</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pendingApprovals.map((s, idx) => (
+                        <tr key={s.clinicId} style={{ borderBottom: idx === pendingApprovals.length - 1 ? 'none' : '1px solid #f1f5f9' }}>
+                          <td style={{ padding: '1.25rem 1.5rem' }}>
+                            <div style={{ fontWeight: 800, color: 'var(--on-surface)', fontSize: '0.9rem' }}>{s.clinicName}</div>
+                            <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 500 }}>{s.name || 'Owner'} ({s.email})</div>
+                            {s.phone && <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>{s.phone}</div>}
+                          </td>
+                          <td style={{ padding: '1.25rem 1.5rem' }}>
+                            <div style={{ fontWeight: 700, color: 'var(--on-surface)' }}>{s.subscriptionPlanName || 'Plan template'}</div>
+                            <div style={{ fontSize: '0.78rem', color: '#64748b', textTransform: 'capitalize' }}>{s.subscriptionPlanCycle} Cycle</div>
+                          </td>
+                          <td style={{ padding: '1.25rem 1.5rem' }}>
+                            <div style={{ fontWeight: 800, color: '#059669', fontSize: '1rem' }}>₹{s.submittedPaymentAmount}</div>
+                            <div style={{ fontSize: '0.8rem', color: '#64748b', textTransform: 'capitalize' }}>Method: {s.submittedPaymentMethod}</div>
+                            <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Date: {s.submittedPaymentDate}</div>
+                            {s.submittedPromoCode && (
+                              <div style={{ display: 'inline-block', padding: '0.1rem 0.4rem', background: '#ffe4e6', color: '#e11d48', borderRadius: '0.25rem', fontSize: '0.65rem', fontWeight: 800, marginTop: '0.25rem' }}>
+                                Promo: {s.submittedPromoCode}
+                              </div>
+                            )}
+                          </td>
+                          <td style={{ padding: '1.25rem 1.5rem', fontFamily: 'monospace', fontSize: '0.85rem', fontWeight: 600, color: '#475569' }}>
+                            {s.submittedUpiRef || '—'}
+                          </td>
+                          <td style={{ padding: '1.25rem 1.5rem', textAlign: 'center' }}>
+                            <button
+                              onClick={() => handleApprovePayment(s)}
+                              style={{ 
+                                background: '#10b981', 
+                                color: '#fff', 
+                                border: 'none', 
+                                padding: '0.5rem 1rem', 
+                                borderRadius: '0.5rem', 
+                                fontSize: '0.8rem', 
+                                fontWeight: 700, 
+                                cursor: 'pointer', 
+                                display: 'inline-flex', 
+                                alignItems: 'center', 
+                                gap: '0.3rem', 
+                                boxShadow: '0 4px 12px rgba(16,185,129,0.15)',
+                                transition: 'all 0.2s'
+                              }}
+                            >
+                              <CheckCircle size={14} /> Approve & Activate
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="table-wrapper card" style={{ padding: 0, borderRadius: '1.5rem' }}>
             <table style={{ borderCollapse: 'collapse', width: '100%' }}>

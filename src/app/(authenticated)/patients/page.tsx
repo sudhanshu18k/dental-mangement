@@ -51,7 +51,8 @@ export default function PatientsPage() {
   };
 
   const filtered = patients.filter(p =>
-    p.name.toLowerCase().includes(search.toLowerCase()) || p.phone.includes(search)
+    (p.name || '').toLowerCase().includes(search.toLowerCase()) ||
+    (p.phone || '').includes(search)
   );
 
   /* ── Pagination ── */

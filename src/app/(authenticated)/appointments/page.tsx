@@ -114,7 +114,7 @@ export default function AppointmentsPage() {
     if (!patientSearch.trim()) return patients;
     const q = patientSearch.toLowerCase();
     return patients.filter(p =>
-      p.name.toLowerCase().includes(q) ||
+      (p.name || '').toLowerCase().includes(q) ||
       (p.phone || '').toLowerCase().includes(q)
     );
   }, [patients, patientSearch]);

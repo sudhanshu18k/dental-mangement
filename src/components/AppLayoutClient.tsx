@@ -5,7 +5,7 @@ import Sidebar from './Sidebar';
 import NotificationBell from './NotificationBell';
 import { usePathname } from 'next/navigation';
 import { useStore } from '@/store';
-import { AlertTriangle, Lock, Clock, MessageCircle, Wrench, Menu } from 'lucide-react';
+import { AlertTriangle, Lock, Clock, MessageCircle, Wrench, Menu, CreditCard } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { isSuperAdminEmail } from '@/lib/admin';
@@ -428,21 +428,26 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
         {/* Banners (Subscription, etc.) */}
         <div style={{ position: 'sticky', top: 0, zIndex: 100 }}>
           {showPendingBanner && (
-            <div className="subscription-banner subscription-banner-trial">
+            <div className="subscription-banner subscription-banner-pending">
               <div className="subscription-banner-content">
                 <div className="subscription-banner-icon">
-                  <AlertTriangle size={18} strokeWidth={2.5} />
+                  {activeClinic?.paymentDetailsSubmitted ? (
+                    <Clock size={18} strokeWidth={2.5} />
+                  ) : (
+                    <CreditCard size={18} strokeWidth={2.5} />
+                  )}
                 </div>
                 <div className="subscription-banner-text">
-                  <strong>Pending Approval</strong> — Your account is awaiting admin activation.
+                  {activeClinic?.paymentDetailsSubmitted ? (
+                    <><strong>Payment Verifying</strong> — Your transaction is being verified. Awaiting activation.</>
+                  ) : (
+                    <><strong>Payment Pending</strong> — Complete checkout under My Subscription to activate your plan.</>
+                  )}
                 </div>
               </div>
-              {whatsappUrl && (
-                <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="subscription-whatsapp-btn">
-                  <MessageCircle size={15} />
-                  Contact Admin
-                </a>
-              )}
+              <a href="/billing?tab=subscription" className="subscription-whatsapp-btn" style={{ background: 'rgba(99, 102, 241, 0.15)', color: '#3730a3' }}>
+                {activeClinic?.paymentDetailsSubmitted ? 'View Status' : 'Pay Now'}
+              </a>
             </div>
           )}
 

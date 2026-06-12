@@ -101,6 +101,15 @@ export type Clinic = {
     endHour?: number;
     slotDuration?: number;
   };
+  subscriptionPlanName?: string;
+  subscriptionPlanCycle?: 'monthly' | 'yearly';
+  subscriptionPlanPrice?: number;
+  paymentDetailsSubmitted?: boolean;
+  submittedUpiRef?: string;
+  submittedPaymentMethod?: 'upi' | 'cash';
+  submittedPaymentAmount?: number;
+  submittedPaymentDate?: string;
+  submittedPromoCode?: string;
 };
 
 export type UserData = {

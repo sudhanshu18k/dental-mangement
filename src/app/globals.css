@@ -3061,6 +3061,26 @@ tbody tr:hover {
   border-bottom-color: rgba(245, 158, 11, 0.2);
 }
 
+/* ── Pending Banner ── */
+.subscription-banner-pending {
+  background: linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 50%, #e0e7ff 100%);
+  border-bottom-color: rgba(99, 102, 241, 0.2);
+}
+
+.subscription-banner-pending .subscription-banner-icon {
+  background: rgba(99, 102, 241, 0.2);
+  color: #3730a3;
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.15);
+}
+
+.subscription-banner-pending .subscription-banner-text {
+  color: #312e81;
+}
+
+.subscription-banner-pending .subscription-banner-text strong {
+  color: #3730a3;
+}
+
 /* ── Expired Banner ── */
 .subscription-banner-expired {
   background: linear-gradient(135deg, #fee2e2 0%, #fecaca 50%, #fee2e2 100%);
@@ -3323,6 +3343,24 @@ tbody tr:hover {
 .dark .subscription-banner-trial .subscription-banner-icon {
   background: rgba(245, 158, 11, 0.15);
   color: #fbbf24;
+}
+
+.dark .subscription-banner-pending {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(79, 70, 229, 0.08));
+  border-bottom-color: rgba(99, 102, 241, 0.1);
+}
+
+.dark .subscription-banner-pending .subscription-banner-text {
+  color: #c7d2fe;
+}
+
+.dark .subscription-banner-pending .subscription-banner-text strong {
+  color: #a5b4fc;
+}
+
+.dark .subscription-banner-pending .subscription-banner-icon {
+  background: rgba(99, 102, 241, 0.15);
+  color: #a5b4fc;
 }
 
 .dark .subscription-banner-expired {

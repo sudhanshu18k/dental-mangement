@@ -31,6 +31,15 @@ export default function BillingPage() {
     }
   }, []);
 
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('tab') === 'subscription') {
+        setActiveTab('subscription');
+      }
+    }
+  }, []);
+
   /* ── Search, Filter, Sort state ── */
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Paid' | 'Pending'>('All');
@@ -66,7 +75,7 @@ export default function BillingPage() {
     if (!manualPatientSearch.trim()) return patients;
     const q = manualPatientSearch.toLowerCase();
     return patients.filter(p =>
-      p.name.toLowerCase().includes(q) ||
+      (p.name || '').toLowerCase().includes(q) ||
       (p.phone || '').toLowerCase().includes(q)
     );
   }, [patients, manualPatientSearch]);
