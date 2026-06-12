@@ -155,7 +155,7 @@ export default function SettingsPage() {
     if (pCount > 0 || aCount > 0 || iCount > 0) {
       setLegacyCounts({ patients: pCount, appointments: aCount, invoices: iCount });
     }
-  }, [user, activeClinic]);
+  }, [user, activeClinic, userData]);
 
 
 
@@ -1187,10 +1187,10 @@ export default function SettingsPage() {
                     <textarea 
                       className="form-input" 
                       readOnly 
-                      value={`<iframe src="${window.location.origin}/book/${activeClinicId}" width="100%" height="700" style="border:none; border-radius:16px; box-shadow:0 10px 30px rgba(0,0,0,0.1);"></iframe>`}
+                      value={`<iframe src="${typeof window !== 'undefined' ? window.location.origin : ''}/book/${activeClinicId}" width="100%" height="700" style="border:none; border-radius:16px; box-shadow:0 10px 30px rgba(0,0,0,0.1);"></iframe>`}
                       style={{ minHeight: '80px', fontFamily: 'monospace', fontSize: '0.85rem' }}
                     />
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-light)', marginTop: '0.25rem' }}>Copy and paste this HTML code to embed the booking widget directly on your clinic's website.</span>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-light)', marginTop: '0.25rem' }}>Copy and paste this HTML code to embed the booking widget directly on your clinic&apos;s website.</span>
                   </div>
                 </div>
               )}

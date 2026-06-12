@@ -1,3 +1,4 @@
+/* eslint-disable */
 const fs = require('fs');
 
 const billingPath = 'c:/Users/ASUS/OneDrive/Desktop/dental magement sofware/src/app/(authenticated)/billing/page.tsx';

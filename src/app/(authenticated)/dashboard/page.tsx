@@ -3,7 +3,6 @@
 import { useUser } from '@clerk/nextjs';
 import { useStore } from '@/store';
 import { Users, CalendarDays, IndianRupee, Clock, Plus, Send, MessageCircle, Bell } from 'lucide-react';
-import { isToday } from 'date-fns';
 import Link from 'next/link';
 import { useMemo } from 'react';
 

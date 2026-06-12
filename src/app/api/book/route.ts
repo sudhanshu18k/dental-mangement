@@ -123,9 +123,6 @@ export async function POST(request: NextRequest) {
     const hour = parseInt(h);
     const timeLabel = `${hour > 12 ? hour - 12 : hour}:${m} ${hour >= 12 ? 'PM' : 'AM'}`;
 
-    // Get clinic phone for WhatsApp
-    const clinicPhone = clinicData.phone || '';
-
     // Create an in-app notification for the clinic owner
     const notifRef = doc(collection(db, 'clinics', clinicId, 'notifications'));
     await setDoc(notifRef, {

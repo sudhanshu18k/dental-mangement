@@ -14,18 +14,7 @@ export default function SubscriptionTab() {
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [requestingPlanId, setRequestingPlanId] = useState<string | null>(null);
   const [upgradeSuccess, setUpgradeSuccess] = useState<string | null>(null);
-  const [waPhone, setWaPhone] = useState<string | null>(null);
 
-  // Pull admin WhatsApp number from platformSettings
-  useEffect(() => {
-    import('firebase/firestore').then(({ doc, getDoc }) => {
-      getDoc(doc(db, 'platformSettings', 'global')).then(snap => {
-        if (snap.exists() && snap.data().waPhone) {
-          setWaPhone(snap.data().waPhone.replace(/[^0-9]/g, ''));
-        }
-      });
-    });
-  }, []);
 
   const [promoCodes, setPromoCodes] = useState<PromoCode[]>([]);
   const [inputPromoCode, setInputPromoCode] = useState('');

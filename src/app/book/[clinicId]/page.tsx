@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
-import { Calendar as CalendarIcon, Clock, User, Phone, Mail, Stethoscope, CheckCircle, AlertCircle, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Calendar as CalendarIcon, Clock, User, Phone, CheckCircle, AlertCircle, ChevronRight, ChevronLeft } from 'lucide-react';
 
 type BookingStep = 'date_time' | 'details' | 'success';
 
@@ -25,7 +25,7 @@ export default function PublicBookingPage() {
   // Patient Details
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
+  const email = '';
   const [treatment, setTreatment] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -74,8 +74,8 @@ export default function PublicBookingPage() {
         
         setAvailableSlots(data.availableSlots || []);
         if (data.clinicName) setClinicName(data.clinicName);
-      } catch (err: any) {
-        setError(err.message);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
       } finally {
         setSlotsLoading(false);
       }
@@ -124,8 +124,8 @@ export default function PublicBookingPage() {
 
       setSuccessData(data.confirmation);
       setStep('success');
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
