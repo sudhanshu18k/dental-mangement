@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import '../../../app/globals.css';
 
 export const metadata: Metadata = {
   title: 'Book an Appointment – SmileSync',
@@ -8,10 +7,8 @@ export const metadata: Metadata = {
 
 export default function BookingLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body style={{ margin: 0, padding: 0, background: 'transparent' }}>
-        {children}
-      </body>
-    </html>
+    <div style={{ margin: 0, padding: 0, background: 'transparent', minHeight: '100vh' }}>
+      {children}
+    </div>
   );
 }
