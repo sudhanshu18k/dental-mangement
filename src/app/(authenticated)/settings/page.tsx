@@ -234,11 +234,15 @@ export default function SettingsPage() {
     setObMsg(null);
     try {
       await updateDoc(doc(db, 'clinics', activeClinicId), {
-        'onlineBooking.enabled': obEnabled,
-        'onlineBooking.startHour': 9,
-        'onlineBooking.endHour': 18,
-        'onlineBooking.slotDuration': 30
+        onlineBooking: {
+          ...(activeClinic?.onlineBooking || {}),
+          enabled: obEnabled,
+          startHour: activeClinic?.onlineBooking?.startHour || 9,
+          endHour: activeClinic?.onlineBooking?.endHour || 18,
+          slotDuration: activeClinic?.onlineBooking?.slotDuration || 30
+        }
       });
+      // Update local state if setActiveClinic exists or we just rely on refresh.
       setObMsg({ type: 'success', text: 'Online booking settings saved!' });
     } catch {
       setObMsg({ type: 'error', text: 'Failed to save online booking settings.' });

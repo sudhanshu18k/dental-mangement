@@ -74,6 +74,9 @@ export async function GET(request: NextRequest) {
 
   } catch (error) {
     console.error('API /slots error:', error);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Internal Server Error' },
+      { status: 500 }
+    );
   }
 }

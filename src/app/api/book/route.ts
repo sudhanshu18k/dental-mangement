@@ -150,7 +150,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Booking API error:', error);
     return NextResponse.json(
-      { error: 'An unexpected error occurred. Please try again.' },
+      { error: error instanceof Error ? error.message : 'An unexpected error occurred. Please try again.' },
       { status: 500 }
     );
   }
