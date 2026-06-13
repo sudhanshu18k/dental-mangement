@@ -305,6 +305,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
 
         setActiveClinic({ ...data, id: snap.id });
+      } else {
+        setActiveClinic(null);
+        if (userId) {
+          import('firebase/firestore').then(async ({ getDoc, updateDoc, doc }) => {
+            const userDocRef = doc(db, 'users', userId);
+            const uSnap = await getDoc(userDocRef);
+            if (uSnap.exists()) {
+              const uData = uSnap.data();
+              if (uData.clinics) {
+                const newClinics = uData.clinics.filter((c: any) => c.clinicId !== activeClinicId);
+                await updateDoc(userDocRef, { clinics: newClinics });
+              }
+            }
+          }).catch(console.error);
+        }
       }
     }, (error) => {
       console.error("Database Error (clinics):", error);
