@@ -1183,12 +1183,13 @@ export default function SettingsPage() {
                   <div className="form-group">
                     <label className="form-label">Direct Booking Link</label>
                     <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <input className="form-input" readOnly value={activeClinicId ? `${origin}/book/${activeClinicId}` : ''} style={{ flex: '1 1 200px' }} />
+                      <input className="form-input" readOnly value={activeClinicId ? `${origin || (typeof window !== 'undefined' ? window.location.origin : '')}/book/${activeClinicId}` : ''} style={{ flex: '1 1 200px' }} />
                       <button 
                         className="btn btn-secondary" 
                         onClick={() => {
                           if (activeClinicId) {
-                            navigator.clipboard.writeText(`${origin}/book/${activeClinicId}`);
+                            const currentOrigin = origin || (typeof window !== 'undefined' ? window.location.origin : '');
+                            navigator.clipboard.writeText(`${currentOrigin}/book/${activeClinicId}`);
                             alert('Copied to clipboard!');
                           }
                         }}
@@ -1203,7 +1204,7 @@ export default function SettingsPage() {
                     <textarea 
                       className="form-input" 
                       readOnly 
-                      value={activeClinicId ? `<iframe src="${origin}/book/${activeClinicId}" width="100%" height="700" style="border:none; border-radius:16px; box-shadow:0 10px 30px rgba(0,0,0,0.1);"></iframe>` : ''}
+                      value={activeClinicId ? `<iframe src="${origin || (typeof window !== 'undefined' ? window.location.origin : '')}/book/${activeClinicId}" width="100%" height="700" style="border:none; border-radius:16px; box-shadow:0 10px 30px rgba(0,0,0,0.1);"></iframe>` : ''}
                       style={{ minHeight: '80px', fontFamily: 'monospace', fontSize: '0.85rem' }}
                     />
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-light)', marginTop: '0.25rem' }}>Copy and paste this HTML code to embed the booking widget directly on your clinic&apos;s website.</span>

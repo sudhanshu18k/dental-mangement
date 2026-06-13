@@ -2,7 +2,7 @@
 
 import { useUser } from '@clerk/nextjs';
 import { useStore } from '@/store';
-import { Users, CalendarDays, IndianRupee, Clock, Plus, Send, MessageCircle, Bell } from 'lucide-react';
+import { Users, CalendarDays, IndianRupee, Clock, Plus, Send, MessageCircle, Bell, Globe } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo } from 'react';
 
@@ -182,7 +182,24 @@ export default function DashboardPage() {
                     <div className="flex gap-4 items-center">
                       <div className="schedule-time">{app.time}</div>
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: '1rem' }}>{patient?.name || 'Unknown'}</div>
+                        <div style={{ fontWeight: 700, fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                          {patient?.name || 'Unknown'}
+                          {app.source === 'online_booking' && (
+                            <span style={{
+                              fontSize: '0.65rem',
+                              fontWeight: 700,
+                              padding: '0.1rem 0.45rem',
+                              borderRadius: '0.4rem',
+                              background: '#e0f2fe',
+                              color: '#0369a1',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.2rem',
+                            }}>
+                              <Globe size={10} /> Online
+                            </span>
+                          )}
+                        </div>
                         <div style={{ fontSize: '0.8rem', color: 'var(--on-surface-variant)' }}>{app.treatmentType}</div>
                       </div>
                     </div>

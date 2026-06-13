@@ -42,6 +42,7 @@ export type Appointment = {
   diagnosis?: string;
   notes?: string;
   followUpDate?: string;
+  source?: string;
 };
 
 export type InvoiceItem = {

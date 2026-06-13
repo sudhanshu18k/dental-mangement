@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { useStore } from '@/store';
-import { CalendarDays, Plus, Edit2, Trash2, X, Stethoscope, ChevronLeft, ChevronRight, Clock, MessageCircle, Search, ChevronDown, UserPlus, FileText, Printer, Link as LinkIcon } from 'lucide-react';
+import { CalendarDays, Plus, Edit2, Trash2, X, Stethoscope, ChevronLeft, ChevronRight, Clock, MessageCircle, Search, ChevronDown, UserPlus, FileText, Printer, Link as LinkIcon, Globe } from 'lucide-react';
 import { Appointment, Treatment, RxItem } from '@/types';
 import ToothSelector from '@/components/ToothSelector';
 import jsPDF from 'jspdf';
@@ -612,7 +612,24 @@ export default function AppointmentsPage() {
                           <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{a.time}</div>
                         </td>
                         <td>
-                          <div style={{ fontWeight: 600, color: 'var(--primary)' }}>{patient?.name || 'Unknown'}</div>
+                          <div style={{ fontWeight: 600, color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                            {patient?.name || 'Unknown'}
+                            {a.source === 'online_booking' && (
+                              <span style={{
+                                fontSize: '0.65rem',
+                                fontWeight: 700,
+                                padding: '0.1rem 0.45rem',
+                                borderRadius: '0.4rem',
+                                background: '#e0f2fe',
+                                color: '#0369a1',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.2rem',
+                              }}>
+                                <Globe size={10} /> Online
+                              </span>
+                            )}
+                          </div>
                           <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{patient?.phone}</div>
                         </td>
                         <td>{a.treatmentType || '-'}</td>
@@ -908,12 +925,27 @@ export default function AppointmentsPage() {
                                   </div>
                                   {/* Patient & Treatment */}
                                   <div style={{ flex: 1, minWidth: 0 }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.15rem' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.15rem', flexWrap: 'wrap' }}>
                                       <span style={{ fontWeight: 700, fontSize: '0.95rem', color: '#1e293b' }}>{patient?.name || 'Unknown'}</span>
                                       <span style={{
                                         fontSize: '0.65rem', fontWeight: 700, padding: '0.1rem 0.45rem',
                                         borderRadius: '0.4rem', background: statusBg, color: statusColor,
                                       }}>{a.status}</span>
+                                      {a.source === 'online_booking' && (
+                                        <span style={{
+                                          fontSize: '0.65rem',
+                                          fontWeight: 700,
+                                          padding: '0.1rem 0.45rem',
+                                          borderRadius: '0.4rem',
+                                          background: '#e0f2fe',
+                                          color: '#0369a1',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '0.2rem',
+                                        }}>
+                                          <Globe size={10} /> Online
+                                        </span>
+                                      )}
                                     </div>
                                     <div style={{ fontSize: '0.78rem', color: '#64748b', display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
                                       {a.treatmentType && <span>🦷 {a.treatmentType}</span>}
@@ -1060,9 +1092,27 @@ export default function AppointmentsPage() {
                   }}>
                     {/* Row 1: Name + Cost */}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                      <span style={{ fontWeight: 700, fontSize: '0.97rem', color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
-                        {patient?.name || 'Unknown'}
-                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', overflow: 'hidden', flex: 1 }}>
+                        <span style={{ fontWeight: 700, fontSize: '0.97rem', color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {patient?.name || 'Unknown'}
+                        </span>
+                        {a.source === 'online_booking' && (
+                          <span style={{
+                            fontSize: '0.65rem',
+                            fontWeight: 700,
+                            padding: '0.1rem 0.45rem',
+                            borderRadius: '0.4rem',
+                            background: '#e0f2fe',
+                            color: '#0369a1',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.2rem',
+                            flexShrink: 0,
+                          }}>
+                            <Globe size={10} /> Online
+                          </span>
+                        )}
+                      </div>
                       {apptCost > 0 && (
                         <span style={{ fontWeight: 800, fontSize: '1rem', color: '#1e293b', whiteSpace: 'nowrap', flexShrink: 0 }}>
                           ₹{apptCost.toLocaleString('en-IN')}
