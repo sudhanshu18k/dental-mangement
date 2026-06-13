@@ -44,6 +44,12 @@ export default function PublicBookingPage() {
     for (let i = 0; i < 14; i++) {
       const d = new Date(today);
       d.setDate(today.getDate() + i);
+      
+      // If it's today and past 6 PM (18:00), skip to avoid showing "No slots" immediately
+      if (i === 0 && today.getHours() >= 18) {
+        continue;
+      }
+
       // Skip Sundays (0)
       if (d.getDay() !== 0) {
         const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -60,7 +66,13 @@ export default function PublicBookingPage() {
 
   // Fetch slots when date changes
   useEffect(() => {
-    if (!clinicId || !selectedDate) return;
+    if (!clinicId || clinicId === 'null' || clinicId === 'undefined' || !selectedDate) {
+      if (clinicId === 'null' || clinicId === 'undefined') {
+        setError('Invalid clinic link. Please request a new link from the clinic.');
+        setSlotsLoading(false);
+      }
+      return;
+    }
 
     const fetchSlots = async () => {
       setSlotsLoading(true);
