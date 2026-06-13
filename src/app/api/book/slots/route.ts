@@ -41,12 +41,13 @@ export async function GET(request: NextRequest) {
     const apptsSnap = await getDocs(
       query(
         collection(db, 'clinics', clinicId, 'appointments'),
-        where('date', '==', date),
-        where('status', '==', 'Scheduled')
+        where('date', '==', date)
       )
     );
 
-    const bookedTimes = apptsSnap.docs.map(d => d.data().time);
+    const bookedTimes = apptsSnap.docs
+      .filter(d => d.data().status === 'Scheduled')
+      .map(d => d.data().time);
 
     // Filter out booked slots
     const availableSlots = allSlots.filter(slot => !bookedTimes.includes(slot));

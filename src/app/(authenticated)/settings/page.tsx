@@ -644,7 +644,7 @@ export default function SettingsPage() {
                     <div style={{ flex: '1 1 140px' }}>
                       <div style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--on-surface-variant)', letterSpacing: '0.05em', marginBottom: '0.25rem' }}>Current Plan</div>
                       <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--on-surface)' }}>
-                        {activeClinic.subscriptionPlan === 'Manual Activation' 
+                        {activeClinic.subscriptionStatus === 'manual' || activeClinic.subscriptionPlan === 'Manual Activation' 
                           ? 'Pro Plan' 
                           : (activeClinic.subscriptionPlan?.replace(/\s*\((Monthly|Yearly)\)$/i, '') || 'No plan assigned')}
                       </div>
@@ -660,7 +660,7 @@ export default function SettingsPage() {
                           expired: { bg: '#fee2e2', text: '#dc2626' },
                           locked: { bg: '#fce7f3', text: '#be185d' },
                           inactive: { bg: '#f1f5f9', text: '#64748b' },
-                          manual: { bg: '#f1f5f9', text: '#64748b' },
+                          manual: { bg: '#d1fae5', text: '#059669' },
                           pending: { bg: '#fef3c7', text: '#d97706' },
                         };
                         const c = colors[s] || colors.inactive;

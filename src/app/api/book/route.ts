@@ -31,13 +31,16 @@ export async function POST(request: NextRequest) {
     const existingApptsSnap = await getDocs(
       query(
         collection(db, 'clinics', clinicId, 'appointments'),
-        where('date', '==', date),
-        where('time', '==', time),
-        where('status', '==', 'Scheduled')
+        where('date', '==', date)
       )
     );
 
-    if (!existingApptsSnap.empty) {
+    const isSlotTaken = existingApptsSnap.docs.some(d => {
+      const data = d.data();
+      return data.time === time && data.status === 'Scheduled';
+    });
+
+    if (isSlotTaken) {
       return NextResponse.json({ error: 'This time slot is already booked. Please choose another.' }, { status: 409 });
     }
 
@@ -62,15 +65,14 @@ export async function POST(request: NextRequest) {
       const upcomingApptsSnap = await getDocs(
         query(
           collection(db, 'clinics', clinicId, 'appointments'),
-          where('patientId', '==', patientId),
-          where('status', '==', 'Scheduled')
+          where('patientId', '==', patientId)
         )
       );
       
       // Filter in memory to find any appointment from today onwards
       const hasUpcoming = upcomingApptsSnap.docs.some(d => {
-        const apptDate = d.data().date;
-        return apptDate >= todayStr;
+        const data = d.data();
+        return data.status === 'Scheduled' && data.date >= todayStr;
       });
 
       if (hasUpcoming) {

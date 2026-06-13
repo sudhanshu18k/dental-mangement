@@ -72,7 +72,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
     if (status === 'trial' && subscriptionDaysLeft !== null && subscriptionDaysLeft >= 0) {
       return { label: `Trial · ${subscriptionDaysLeft}d`, color: '#d97706', bg: '#fef3c7', icon: Clock };
     }
-    if (status === 'active') {
+    if (status === 'active' || status === 'manual') {
       return { label: 'Active', color: '#059669', bg: '#d1fae5', icon: CheckCircle };
     }
     return null;

@@ -109,7 +109,7 @@ export default function SubscriptionTab() {
     );
   }
 
-  const rawPlanName = activeClinic?.subscriptionPlan || 'No Active Plan';
+  const rawPlanName = activeClinic?.subscriptionStatus === 'manual' ? 'Manual Activation' : (activeClinic?.subscriptionPlan || 'No Active Plan');
   const currentPlanName = rawPlanName === 'Manual Activation'
     ? 'Pro Plan'
     : rawPlanName.replace(/\s*\((Monthly|Yearly)\)$/i, '');
@@ -440,7 +440,7 @@ export default function SubscriptionTab() {
                 width: '8px', 
                 height: '8px', 
                 borderRadius: '50%', 
-                background: activeClinic?.subscriptionStatus === 'active' ? '#4ade80' : 
+                background: (activeClinic?.subscriptionStatus === 'active' || activeClinic?.subscriptionStatus === 'manual') ? '#4ade80' : 
                            activeClinic?.subscriptionStatus === 'trial' ? '#fde047' : '#f87171' 
               }} />
               Status: <span style={{ textTransform: 'capitalize' }}>{activeClinic?.subscriptionStatus || 'Unknown'}</span>
