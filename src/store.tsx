@@ -207,7 +207,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         
         setUserData(data);
 
-        if (!data.clinics || data.clinics.length === 0) {
+        // Filter out corrupted clinic IDs (like literal 'null' strings)
+        const validClinics = data.clinics?.filter(c => c.clinicId && c.clinicId !== 'null') || [];
+
+        if (validClinics.length === 0) {
           // Auto create clinic in pending state (admin must approve for trial)
           const clinicRef = doc(collection(db, 'clinics'));
           const now = new Date().toISOString();
@@ -229,9 +232,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           router.push('/dashboard');
           setIsLoading(false);
         } else {
-          // If no active clinic selected, pick the first one
-          if (!activeClinicId) {
-            setActiveClinicId(data.clinics[0].clinicId);
+          // If no active clinic selected, pick the first valid one
+          if (!activeClinicId || activeClinicId === 'null') {
+            setActiveClinicId(validClinics[0].clinicId);
           }
         }
       } else {

@@ -89,6 +89,9 @@ export default function SettingsPage() {
   const [obMsg, setObMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [obSaving, setObSaving] = useState(false);
 
+  // Origin for widget
+  const [origin, setOrigin] = useState('');
+
   // Load clinic settings from localStorage
   useEffect(() => {
     if (user) {
@@ -154,6 +157,10 @@ export default function SettingsPage() {
     }
     if (pCount > 0 || aCount > 0 || iCount > 0) {
       setLegacyCounts({ patients: pCount, appointments: aCount, invoices: iCount });
+    }
+
+    if (typeof window !== 'undefined') {
+      setOrigin(window.location.origin);
     }
   }, [user, activeClinic, userData]);
 
@@ -229,7 +236,10 @@ export default function SettingsPage() {
 
   // Save online booking settings
   const handleSaveOnlineBooking = async () => {
-    if (!activeClinicId) return;
+    if (!activeClinicId || activeClinicId === 'null') {
+      setObMsg({ type: 'error', text: 'Invalid clinic ID. Please refresh or contact support.' });
+      return;
+    }
     setObSaving(true);
     setObMsg(null);
     try {
@@ -242,13 +252,13 @@ export default function SettingsPage() {
           slotDuration: activeClinic?.onlineBooking?.slotDuration || 30
         }
       });
-      // Update local state if setActiveClinic exists or we just rely on refresh.
       setObMsg({ type: 'success', text: 'Online booking settings saved!' });
-    } catch {
-      setObMsg({ type: 'error', text: 'Failed to save online booking settings.' });
+    } catch (err) {
+      console.error('Error saving online booking:', err);
+      setObMsg({ type: 'error', text: 'Failed to save online booking settings. ' + (err instanceof Error ? err.message : '') });
     }
     setObSaving(false);
-    setTimeout(() => setObMsg(null), 3000);
+    setTimeout(() => setObMsg(null), 4000);
   };
 
   // Save messaging templates
@@ -1173,15 +1183,17 @@ export default function SettingsPage() {
                   <div className="form-group">
                     <label className="form-label">Direct Booking Link</label>
                     <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <input className="form-input" readOnly value={`${window.location.origin}/book/${activeClinicId}`} style={{ flex: '1 1 200px' }} />
+                      <input className="form-input" readOnly value={activeClinicId ? `${origin}/book/${activeClinicId}` : ''} style={{ flex: '1 1 200px' }} />
                       <button 
                         className="btn btn-secondary" 
                         onClick={() => {
-                          navigator.clipboard.writeText(`${window.location.origin}/book/${activeClinicId}`);
-                          alert('Copied to clipboard!');
+                          if (activeClinicId) {
+                            navigator.clipboard.writeText(`${origin}/book/${activeClinicId}`);
+                            alert('Copied to clipboard!');
+                          }
                         }}
                       >Copy</button>
-                      <a href={`/book/${activeClinicId}`} target="_blank" rel="noopener noreferrer" className="btn btn-primary" style={{ textDecoration: 'none' }}>Open</a>
+                      <a href={activeClinicId ? `/book/${activeClinicId}` : '#'} target="_blank" rel="noopener noreferrer" className="btn btn-primary" style={{ textDecoration: 'none' }}>Open</a>
                     </div>
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-light)', marginTop: '0.25rem' }}>Share this link on WhatsApp, Instagram, or Google Business.</span>
                   </div>
@@ -1191,7 +1203,7 @@ export default function SettingsPage() {
                     <textarea 
                       className="form-input" 
                       readOnly 
-                      value={`<iframe src="${typeof window !== 'undefined' ? window.location.origin : ''}/book/${activeClinicId}" width="100%" height="700" style="border:none; border-radius:16px; box-shadow:0 10px 30px rgba(0,0,0,0.1);"></iframe>`}
+                      value={activeClinicId ? `<iframe src="${origin}/book/${activeClinicId}" width="100%" height="700" style="border:none; border-radius:16px; box-shadow:0 10px 30px rgba(0,0,0,0.1);"></iframe>` : ''}
                       style={{ minHeight: '80px', fontFamily: 'monospace', fontSize: '0.85rem' }}
                     />
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-light)', marginTop: '0.25rem' }}>Copy and paste this HTML code to embed the booking widget directly on your clinic&apos;s website.</span>
