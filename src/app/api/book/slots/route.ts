@@ -52,8 +52,10 @@ export async function GET(request: NextRequest) {
     // Filter out booked slots
     const availableSlots = allSlots.filter(slot => !bookedTimes.includes(slot));
 
-    // Also filter out past times if the date is today
-    const now = new Date();
+    // Get current time in IST (Indian Standard Time) by default or use a specific locale
+    const nowStr = new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' });
+    const now = new Date(nowStr);
+    
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     
     let finalSlots = availableSlots;
