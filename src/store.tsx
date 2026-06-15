@@ -4,7 +4,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Patient, Appointment, Invoice, UserData, Clinic, FollowUp, FollowUpTemplate } from '@/types';
 import { useAuth, useUser } from '@clerk/nextjs';
-import { collection, doc, setDoc, deleteDoc, onSnapshot, updateDoc, getDocs, query, where } from 'firebase/firestore';
+import { collection, doc, setDoc, deleteDoc, onSnapshot, updateDoc, getDocs, query, where, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { isSuperAdminEmail } from '@/lib/admin';
 import { useRouter } from 'next/navigation';
@@ -211,17 +211,37 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const validClinics = data.clinics?.filter(c => c.clinicId && c.clinicId !== 'null') || [];
 
         if (validClinics.length === 0) {
-          // Auto create clinic in pending state (admin must approve for trial)
+          // Auto create clinic with trial if trial is enabled in platform settings
+          let trialDays = 7;
+          let isTrialActive = true;
+          try {
+            const globalSnap = await getDoc(doc(db, 'platformSettings', 'global'));
+            if (globalSnap.exists()) {
+              const globalData = globalSnap.data();
+              if (globalData.trialDays !== undefined) trialDays = Number(globalData.trialDays);
+              if (globalData.trialEnabled !== undefined) isTrialActive = !!globalData.trialEnabled;
+            }
+          } catch (e) {
+            console.error("Failed to fetch trial details:", e);
+          }
+
           const clinicRef = doc(collection(db, 'clinics'));
           const now = new Date().toISOString();
+          const endDate = new Date();
+          endDate.setDate(endDate.getDate() + trialDays);
+
           const newClinic = {
             id: clinicRef.id,
             name: `${user?.fullName || 'My'} Clinic`,
             ownerId: userId,
             joinCode: Math.random().toString(36).substring(2, 8).toUpperCase(),
-            subscriptionStatus: 'pending',
+            subscriptionStatus: isTrialActive ? 'trial' : 'pending',
+            subscriptionPlan: isTrialActive ? 'Free Trial' : 'Pending Approval',
             subscriptionStartDate: now,
-            subscriptionPlan: 'Pending Approval',
+            ...(isTrialActive ? {
+              trialStartDate: now,
+              subscriptionEndDate: endDate.toISOString()
+            } : {})
           };
           await setDoc(clinicRef, newClinic);
           
@@ -238,20 +258,40 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }
         }
       } else {
-        // New user - auto create a default clinic with 7-day trial
+        // New user - auto create a default clinic
         if (user?.emailAddresses[0]?.emailAddress) {
           const newEmail = user.emailAddresses[0].emailAddress;
           
+          let trialDays = 7;
+          let isTrialActive = true;
+          try {
+            const globalSnap = await getDoc(doc(db, 'platformSettings', 'global'));
+            if (globalSnap.exists()) {
+              const globalData = globalSnap.data();
+              if (globalData.trialDays !== undefined) trialDays = Number(globalData.trialDays);
+              if (globalData.trialEnabled !== undefined) isTrialActive = !!globalData.trialEnabled;
+            }
+          } catch (e) {
+            console.error("Failed to fetch trial details:", e);
+          }
+
           const clinicRef = doc(collection(db, 'clinics'));
           const now = new Date().toISOString();
+          const endDate = new Date();
+          endDate.setDate(endDate.getDate() + trialDays);
+
           const newClinic = {
             id: clinicRef.id,
             name: `${user.fullName || 'My'} Clinic`,
             ownerId: userId,
             joinCode: Math.random().toString(36).substring(2, 8).toUpperCase(),
-            subscriptionStatus: 'pending',
+            subscriptionStatus: isTrialActive ? 'trial' : 'pending',
+            subscriptionPlan: isTrialActive ? 'Free Trial' : 'Pending Approval',
             subscriptionStartDate: now,
-            subscriptionPlan: 'Pending Approval',
+            ...(isTrialActive ? {
+              trialStartDate: now,
+              subscriptionEndDate: endDate.toISOString()
+            } : {})
           };
           await setDoc(clinicRef, newClinic);
 

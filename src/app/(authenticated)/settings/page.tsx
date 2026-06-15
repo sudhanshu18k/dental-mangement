@@ -86,6 +86,9 @@ export default function SettingsPage() {
 
   // Online Booking state
   const [obEnabled, setObEnabled] = useState(false);
+  const [obStart, setObStart] = useState('9');
+  const [obEnd, setObEnd] = useState('18');
+  const [obSlot, setObSlot] = useState('30');
   const [obMsg, setObMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [obSaving, setObSaving] = useState(false);
 
@@ -115,6 +118,9 @@ export default function SettingsPage() {
 
     if (activeClinic?.onlineBooking) {
       setObEnabled(activeClinic.onlineBooking.enabled);
+      if (activeClinic.onlineBooking.startHour) setObStart(String(activeClinic.onlineBooking.startHour));
+      if (activeClinic.onlineBooking.endHour) setObEnd(String(activeClinic.onlineBooking.endHour));
+      if (activeClinic.onlineBooking.slotDuration) setObSlot(String(activeClinic.onlineBooking.slotDuration));
     }
 
     if (activeClinic?.messagingTemplates) {
@@ -247,9 +253,9 @@ export default function SettingsPage() {
         onlineBooking: {
           ...(activeClinic?.onlineBooking || {}),
           enabled: obEnabled,
-          startHour: activeClinic?.onlineBooking?.startHour || 9,
-          endHour: activeClinic?.onlineBooking?.endHour || 18,
-          slotDuration: activeClinic?.onlineBooking?.slotDuration || 30
+          startHour: parseInt(obStart) || 9,
+          endHour: parseInt(obEnd) || 18,
+          slotDuration: parseInt(obSlot) || 30
         }
       });
       setObMsg({ type: 'success', text: 'Online booking settings saved!' });
@@ -1197,6 +1203,29 @@ export default function SettingsPage() {
                       <a href={activeClinicId ? `/book/${activeClinicId}` : '#'} target="_blank" rel="noopener noreferrer" className="btn btn-primary" style={{ textDecoration: 'none' }}>Open</a>
                     </div>
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-light)', marginTop: '0.25rem' }}>Share this link on WhatsApp, Instagram, or Google Business.</span>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '1rem', marginTop: '1.5rem', flexWrap: 'wrap' }}>
+                    <div className="form-group" style={{ flex: 1, minWidth: '120px' }}>
+                      <label className="form-label">Start Hour (24h)</label>
+                      <input type="number" min="0" max="23" className="form-input" value={obStart} onChange={e => setObStart(e.target.value)} />
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>e.g. 9 for 9 AM</span>
+                    </div>
+                    <div className="form-group" style={{ flex: 1, minWidth: '120px' }}>
+                      <label className="form-label">End Hour (24h)</label>
+                      <input type="number" min="1" max="24" className="form-input" value={obEnd} onChange={e => setObEnd(e.target.value)} />
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>e.g. 18 for 6 PM</span>
+                    </div>
+                    <div className="form-group" style={{ flex: 1, minWidth: '120px' }}>
+                      <label className="form-label">Slot Duration</label>
+                      <select className="form-input" value={obSlot} onChange={e => setObSlot(e.target.value)}>
+                        <option value="15">15 mins</option>
+                        <option value="20">20 mins</option>
+                        <option value="30">30 mins</option>
+                        <option value="45">45 mins</option>
+                        <option value="60">1 hour</option>
+                      </select>
+                    </div>
                   </div>
 
                   <div className="form-group" style={{ marginTop: '1.5rem' }}>

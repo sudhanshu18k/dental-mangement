@@ -29,6 +29,19 @@ export default function SubscriptionTab() {
   const [checkoutPromoError, setCheckoutPromoError] = useState('');
   const [isSubmittingCheckout, setIsSubmittingCheckout] = useState(false);
   const [copySuccess, setCopySuccess] = useState(false);
+  const [adminUpi, setAdminUpi] = useState('smilesync@upi');
+
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, 'platformSettings', 'global'), (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        if (data.adminUpi) {
+          setAdminUpi(data.adminUpi);
+        }
+      }
+    });
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     const unsub = onSnapshot(collection(db, 'subscriptionPlans'), (snap) => {
@@ -277,11 +290,11 @@ export default function SubscriptionTab() {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#ffffff', border: '1px solid #e2e8f0', padding: '0.75rem 1rem', borderRadius: '0.75rem', flexWrap: 'wrap', gap: '1rem' }}>
                 <div>
                   <span style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 600 }}>UPI ID</span>
-                  <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#0f172a', marginTop: '0.1rem', fontFamily: 'monospace' }}>smilesync@upi</div>
+                  <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#0f172a', marginTop: '0.1rem', fontFamily: 'monospace' }}>{adminUpi}</div>
                 </div>
                 <button 
                   onClick={() => {
-                    navigator.clipboard.writeText('smilesync@upi');
+                    navigator.clipboard.writeText(adminUpi);
                     setCopySuccess(true);
                     setTimeout(() => setCopySuccess(false), 2000);
                   }}

@@ -97,6 +97,7 @@ export default function AdminPage() {
   // Platform Settings state
   const [trialEnabled, setTrialEnabled] = useState(true);
   const [trialDays, setTrialDays] = useState(7);
+  const [adminUpi, setAdminUpi] = useState('smilesync@upi');
   const [waPhone, setWaPhone] = useState('');
   const [waMessage, setWaMessage] = useState('Hi, I would like to renew my SmileSync subscription.');
   const [maintenanceMode, setMaintenanceMode] = useState(false);
@@ -155,11 +156,12 @@ export default function AdminPage() {
       if (snap.exists()) {
         const data = snap.data();
         if (data.trialEnabled !== undefined) setTrialEnabled(data.trialEnabled);
-        if (data.trialDays) setTrialDays(data.trialDays);
+        if (data.trialDays) setTrialDays(Number(data.trialDays));
         if (data.waPhone) setWaPhone(data.waPhone);
         if (data.waMessage) setWaMessage(data.waMessage);
         if (data.maintenanceMode !== undefined) setMaintenanceMode(data.maintenanceMode);
         if (data.maintenanceMessage) setMaintenanceMessage(data.maintenanceMessage);
+        if (data.adminUpi) setAdminUpi(data.adminUpi);
       }
     });
     return () => unsub();
@@ -277,6 +279,7 @@ export default function AdminPage() {
       await setDoc(doc(db, 'platformSettings', 'global'), {
         trialEnabled,
         trialDays,
+        adminUpi: adminUpi.trim(),
         waPhone: waPhone.trim(),
         waMessage: waMessage.trim(),
         maintenanceMode,
@@ -588,9 +591,9 @@ export default function AdminPage() {
     fetchAdminData();
   };
 
-  const handleApproveTrial = async (clinicId: string) => {
+  const handleApproveTrial = async (clinicId: string, days: number = 7) => {
     const endDate = new Date();
-    endDate.setDate(endDate.getDate() + 7);
+    endDate.setDate(endDate.getDate() + days);
     await updateDoc(doc(db, 'clinics', clinicId), {
       subscriptionStatus: 'trial',
       subscriptionPlan: 'Free Trial',
@@ -599,7 +602,7 @@ export default function AdminPage() {
       subscriptionEndDate: endDate.toISOString(),
     });
     const stat = stats.find(s => s.clinicId === clinicId);
-    await logHistory({ clinicId, email: stat?.email || '', action: 'trial_started', planName: 'Free Trial', note: 'Admin approved 7-day trial' });
+    await logHistory({ clinicId, email: stat?.email || '', action: 'trial_started', planName: 'Free Trial', note: `Admin approved ${days}-day trial` });
     fetchAdminData();
   };
 
@@ -1042,15 +1045,24 @@ export default function AdminPage() {
                                 <Zap size={13} /> Activate
                               </button>
                             )}
-                            {stat.subStatus === 'pending' && !stat.subscriptionPlanName && (
-                              <button
-                                onClick={() => handleApproveTrial(stat.clinicId)}
-                                style={{ background: '#f59e0b', color: '#fff', border: 'none', padding: '0.35rem 0.65rem', borderRadius: '0.5rem', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', transition: 'all 0.2s' }}
-                                title="Approve 7-day free trial"
-                              >
-                                <CheckCircle size={13} /> Approve Trial
-                              </button>
-                            )}
+                             {stat.subStatus === 'pending' && !stat.subscriptionPlanName && (
+                               <>
+                                 <button
+                                   onClick={() => handleApproveTrial(stat.clinicId, 7)}
+                                   style={{ background: '#f59e0b', color: '#fff', border: 'none', padding: '0.35rem 0.65rem', borderRadius: '0.5rem', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', transition: 'all 0.2s' }}
+                                   title="Approve 7-day free trial"
+                                 >
+                                   <CheckCircle size={13} /> Approve 7d Trial
+                                 </button>
+                                 <button
+                                   onClick={() => handleApproveTrial(stat.clinicId, 30)}
+                                   style={{ background: '#d97706', color: '#fff', border: 'none', padding: '0.35rem 0.65rem', borderRadius: '0.5rem', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', transition: 'all 0.2s' }}
+                                   title="Approve 1-month (30-day) free trial"
+                                 >
+                                   <CheckCircle size={13} /> Approve 1m Trial
+                                 </button>
+                               </>
+                             )}
                             <button 
                               style={{ background: 'none', border: 'none', color: stat.isLocked ? '#10b981' : '#f59e0b', cursor: 'pointer', display: 'flex', padding: '0.3rem' }} 
                               title={stat.isLocked ? "Unlock User" : "Lock User"} 
@@ -1617,14 +1629,32 @@ export default function AdminPage() {
                   <Zap size={24} />
                 </div>
                 <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--on-surface)', marginBottom: '0.5rem', margin: 0 }}>Growth Engine</h3>
-                <p style={{ fontSize: '0.9rem', color: '#64748b', lineHeight: 1.6, marginBottom: '2rem' }}>
+                <p style={{ fontSize: '0.9rem', color: '#64748b', lineHeight: 1.6, marginBottom: '1.5rem' }}>
                   Enable automatic free trials for all new users. This helps increase signup conversion rates and allows clinics to test features.
                 </p>
+
+                {trialEnabled && (
+                  <div style={{ marginBottom: '1.5rem' }}>
+                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>Trial Duration</label>
+                    <select
+                      value={String(trialDays)}
+                      onChange={e => setTrialDays(Number(e.target.value))}
+                      style={{
+                        width: '100%', padding: '0.85rem 1rem', borderRadius: '0.75rem', border: '1px solid #e2e8f0',
+                        background: '#f8fafc', fontSize: '0.9rem', fontWeight: 600, color: 'var(--on-surface)',
+                        outline: 'none', cursor: 'pointer'
+                      }}
+                    >
+                      <option value="7">7 Days Free Trial</option>
+                      <option value="30">1 Month (30 Days) Trial</option>
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '1.5rem', borderTop: '1px solid rgba(0,0,0,0.05)' }}>
                 <span style={{ fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: trialEnabled ? '#059669' : '#94a3b8' }}>
-                  {trialEnabled ? 'Active (7 Days)' : 'Disabled'}
+                  {trialEnabled ? `Active (${trialDays} Days)` : 'Disabled'}
                 </span>
                 <button
                   onClick={() => setTrialEnabled(!trialEnabled)}
@@ -1719,7 +1749,7 @@ export default function AdminPage() {
 
           {/* Form Configuration Area */}
           <div style={{ background: '#ffffff', borderRadius: '1.5rem', padding: '2.5rem', boxShadow: '0 10px 40px rgba(0,0,0,0.03)' }}>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--on-surface)', marginBottom: '1.5rem' }}>Communication Settings</h3>
+            <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--on-surface)', marginBottom: '1.5rem' }}>Communication & Billing Settings</h3>
             
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '2rem' }}>
               <div>
@@ -1738,8 +1768,25 @@ export default function AdminPage() {
                   />
                 </div>
               </div>
-              
+
               <div>
+                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem' }}>Admin UPI ID (for Subscription Payments)</label>
+                <div style={{ position: 'relative' }}>
+                  <CreditCard size={18} style={{ position: 'absolute', left: '1.25rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                  <input
+                    value={adminUpi}
+                    onChange={e => setAdminUpi(e.target.value)}
+                    placeholder="smilesync@upi"
+                    style={{
+                      width: '100%', padding: '1rem 1.25rem 1rem 3rem', borderRadius: '1rem', border: 'none',
+                      background: 'var(--surface-container-lowest)', fontSize: '1rem', fontWeight: 600,
+                      color: 'var(--on-surface)', outline: 'none', transition: 'all 0.2s', boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.02)'
+                    }}
+                  />
+                </div>
+              </div>
+              
+              <div style={{ gridColumn: '1 / -1' }}>
                 <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem' }}>Renewal Template Message</label>
                 <textarea
                   value={waMessage}
