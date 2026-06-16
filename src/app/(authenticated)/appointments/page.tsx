@@ -13,6 +13,8 @@ interface ModalState extends Partial<Appointment> {
   tempTeeth?: string[];
   tempCost?: number;
   tempFollowUpDate?: string;
+  tempQrCode?: string;
+  tempQrCodes?: string[];
 }
 
 /* ─── helpers ─── */
@@ -407,7 +409,9 @@ export default function AppointmentsPage() {
           toothNumber: tooth,
           notes: current.treatmentType!,
           cost: costPerTooth + (idx === teethCount - 1 ? remainder : 0),
-          followUpDate: current.tempFollowUpDate || ''
+          followUpDate: current.tempFollowUpDate || '',
+          qrCode: current.tempQrCode || undefined,
+          qrCodes: current.tempQrCodes ? current.tempQrCodes.filter((c: string) => c.trim() !== '') : undefined
         });
       });
     }
@@ -1643,6 +1647,46 @@ export default function AppointmentsPage() {
                     <label className="appt-label">Total Cost (₹)</label>
                     <input type="number" min="0" className="form-input" placeholder="0" value={current.tempCost || ''} onChange={e => setCurrent({ ...current, tempCost: Number(e.target.value) })} />
                   </div>
+                  
+                  {current.treatmentType === 'Implant' && (
+                    <div className="form-group">
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                        <label className="appt-label" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', margin: 0 }}>
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><rect x="7" y="7" width="3" height="3"></rect><rect x="14" y="7" width="3" height="3"></rect><rect x="7" y="14" width="3" height="3"></rect><rect x="14" y="14" width="3" height="3"></rect></svg>
+                          Implant QR Code Number(s)
+                        </label>
+                        <button type="button" onClick={() => {
+                          const currentCodes = (current as any).tempQrCodes || [''];
+                          setCurrent({ ...current, tempQrCodes: [...currentCodes, ''] } as any);
+                        }} style={{ background: 'none', border: 'none', color: 'var(--primary)', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
+                          <Plus size={12} strokeWidth={3} /> Add QR Code
+                        </button>
+                      </div>
+                      
+                      {((current as any).tempQrCodes || ['']).map((code: string, idx: number) => (
+                        <div key={idx} style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.4rem' }}>
+                          <input className="form-input" placeholder="Scan or enter QR code number..." value={code} onChange={e => {
+                            const newCodes = [...((current as any).tempQrCodes || [''])];
+                            newCodes[idx] = e.target.value;
+                            setCurrent({ ...current, tempQrCodes: newCodes } as any);
+                          }} style={{ flex: 1 }} />
+                          {(((current as any).tempQrCodes || ['']).length > 1 || code) && (
+                            <button type="button" onClick={() => {
+                              const newCodes = [...((current as any).tempQrCodes || [''])];
+                              if (newCodes.length === 1) {
+                                newCodes[0] = '';
+                              } else {
+                                newCodes.splice(idx, 1);
+                              }
+                              setCurrent({ ...current, tempQrCodes: newCodes } as any);
+                            }} style={{ width: '2.85rem', height: '2.85rem', borderRadius: '0.875rem', background: 'var(--danger-bg, rgba(239,68,68,0.1))', color: 'var(--danger, #ef4444)', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }} title="Cancel/Remove QR Code">
+                              <X size={16} strokeWidth={2.5} />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
 
@@ -1682,6 +1726,15 @@ export default function AppointmentsPage() {
                   <input type="date" className="form-input" value={newTreatment.followUpDate || ''} onChange={e => setNewTreatment({ ...newTreatment, followUpDate: e.target.value })} />
                 </div>
               </div>
+              {appointments.find(a => a.id === treatmentModal)?.treatmentType === 'Implant' && (
+                <div className="form-group">
+                  <label className="appt-label" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><rect x="7" y="7" width="3" height="3"></rect><rect x="14" y="7" width="3" height="3"></rect><rect x="7" y="14" width="3" height="3"></rect><rect x="14" y="14" width="3" height="3"></rect></svg>
+                    Implant QR Code Number
+                  </label>
+                  <input className="form-input" placeholder="Scan or enter QR code number..." value={newTreatment.qrCode || ''} onChange={e => setNewTreatment({ ...newTreatment, qrCode: e.target.value })} />
+                </div>
+              )}
               <div className="appt-modal-footer">
                 <button type="button" className="btn" onClick={() => { setTreatmentModal(null); setNewTreatment({}); }}>Cancel</button>
                 <button type="submit" className="btn btn-primary">Add Treatment</button>

@@ -577,20 +577,6 @@ export default function AdminPage() {
     }
   };
 
-  const handleQuickActivate = async (clinicId: string) => {
-    const endDate = new Date();
-    endDate.setDate(endDate.getDate() + 30);
-    await updateDoc(doc(db, 'clinics', clinicId), {
-      subscriptionStatus: 'active',
-      subscriptionPlan: 'Pro Plan',
-      subscriptionStartDate: new Date().toISOString(),
-      subscriptionEndDate: endDate.toISOString(),
-    });
-    const stat = stats.find(s => s.clinicId === clinicId);
-    await logHistory({ clinicId, email: stat?.email || '', action: 'activated', planName: 'Pro Plan', note: 'Quick 30-day activation' });
-    fetchAdminData();
-  };
-
   const handleApproveTrial = async (clinicId: string, days: number = 7) => {
     const endDate = new Date();
     endDate.setDate(endDate.getDate() + days);
@@ -1022,10 +1008,10 @@ export default function AdminPage() {
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
                             <button
                               onClick={() => openAssignModal(stat)}
-                              style={{ background: '#059669', color: '#fff', border: 'none', padding: '0.35rem 0.75rem', borderRadius: '0.5rem', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', transition: 'all 0.2s' }}
-                              title="Assign Plan Template"
+                              style={{ background: '#3b82f6', color: '#fff', border: 'none', padding: '0.35rem 0.75rem', borderRadius: '0.5rem', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', transition: 'all 0.2s' }}
+                              title="Manually Assign or Activate a Plan"
                             >
-                              <CreditCard size={13} /> Assign Plan
+                              <Zap size={13} /> Activate / Assign Plan
                             </button>
                             {stat.subStatus === 'pending' && stat.paymentDetailsSubmitted && (
                               <button
@@ -1036,30 +1022,21 @@ export default function AdminPage() {
                                 <CheckCircle size={13} /> Approve Payment
                               </button>
                             )}
-                            {(stat.subStatus === 'expired' || stat.subStatus === 'locked' || stat.subStatus === 'trial' || stat.subStatus === 'pending') && (
-                              <button
-                                onClick={() => handleQuickActivate(stat.clinicId)}
-                                style={{ background: '#3b82f6', color: '#fff', border: 'none', padding: '0.35rem 0.65rem', borderRadius: '0.5rem', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', transition: 'all 0.2s' }}
-                                title="Quick activate for 30 days"
-                              >
-                                <Zap size={13} /> Activate
-                              </button>
-                            )}
-                             {stat.subStatus === 'pending' && !stat.subscriptionPlanName && (
+                             {(stat.subStatus === 'pending' || stat.subStatus === 'trial') && !stat.subscriptionPlanName && (
                                <>
                                  <button
                                    onClick={() => handleApproveTrial(stat.clinicId, 7)}
                                    style={{ background: '#f59e0b', color: '#fff', border: 'none', padding: '0.35rem 0.65rem', borderRadius: '0.5rem', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', transition: 'all 0.2s' }}
-                                   title="Approve 7-day free trial"
+                                   title="Set to 7-day free trial"
                                  >
-                                   <CheckCircle size={13} /> Approve 7d Trial
+                                   <CheckCircle size={13} /> Set 7d Trial
                                  </button>
                                  <button
                                    onClick={() => handleApproveTrial(stat.clinicId, 30)}
                                    style={{ background: '#d97706', color: '#fff', border: 'none', padding: '0.35rem 0.65rem', borderRadius: '0.5rem', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', transition: 'all 0.2s' }}
-                                   title="Approve 1-month (30-day) free trial"
+                                   title="Set to 1-month (30-day) free trial"
                                  >
-                                   <CheckCircle size={13} /> Approve 1m Trial
+                                   <CheckCircle size={13} /> Set 1m Trial
                                  </button>
                                </>
                              )}

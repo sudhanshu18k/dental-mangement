@@ -28,6 +28,8 @@ export type Treatment = {
   notes: string;
   cost: number;
   followUpDate: string;
+  qrCode?: string;
+  qrCodes?: string[];
 };
 
 export type Appointment = {

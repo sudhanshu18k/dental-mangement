@@ -10,6 +10,8 @@ interface ToothTreatment {
   cost: number;
   date?: string;
   status?: ToothStatus;
+  qrCode?: string;
+  qrCodes?: string[];
 }
 
 interface ToothChartProps {
@@ -277,6 +279,12 @@ export default function ToothChart({ treatments, onToothClick, compact = false, 
                       <span className="treatment-cost-tag">₹{t.cost.toLocaleString()}</span>
                     </div>
                   </div>
+                  {(t.qrCodes && t.qrCodes.length > 0 ? t.qrCodes : (t.qrCode ? [t.qrCode] : [])).map((code: string, i: number) => (
+                    <div key={`qr-${i}`} style={{ marginTop: '0.3rem', fontSize: '0.75rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.35rem', background: '#f8fafc', padding: '0.25rem 0.5rem', borderRadius: '0.4rem', border: '1px solid #e2e8f0' }}>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><rect x="7" y="7" width="3" height="3"></rect><rect x="14" y="7" width="3" height="3"></rect><rect x="7" y="14" width="3" height="3"></rect><rect x="14" y="14" width="3" height="3"></rect></svg>
+                      <strong>QR Code {i > 0 ? `#${i + 1}` : ''}:</strong> {code}
+                    </div>
+                  ))}
                   {t.date && <span className="tooth-detail-date">{t.date}</span>}
                 </div>
               ))}

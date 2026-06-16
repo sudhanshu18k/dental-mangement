@@ -527,6 +527,8 @@ export default function PatientsPage() {
                     cost: t.cost,
                     date: app.date,
                     status: app.status as 'Completed' | 'Scheduled' | 'Cancelled',
+                    qrCode: t.qrCode,
+                    qrCodes: t.qrCodes,
                   }))
                 )
               }
@@ -589,6 +591,12 @@ export default function PatientsPage() {
                                   <span className="treatment-cost-tag">₹{t.cost.toLocaleString()}</span>
                                 </div>
                                 <p className="treatment-notes">{t.notes}</p>
+                                {(t.qrCodes && t.qrCodes.length > 0 ? t.qrCodes : (t.qrCode ? [t.qrCode] : [])).map((code: string, i: number) => (
+                                  <div key={`qr-${i}`} style={{ marginTop: '0.4rem', marginBottom: '0.5rem', fontSize: '0.78rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.4rem', background: '#f8fafc', padding: '0.4rem 0.6rem', borderRadius: '0.5rem', border: '1px solid #e2e8f0' }}>
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><rect x="7" y="7" width="3" height="3"></rect><rect x="14" y="7" width="3" height="3"></rect><rect x="7" y="14" width="3" height="3"></rect><rect x="14" y="14" width="3" height="3"></rect></svg>
+                                    <strong>Implant QR Code {i > 0 ? `#${i + 1}` : ''}:</strong> {code}
+                                  </div>
+                                ))}
                                 {t.followUpDate && (
                                   <div className="treatment-followup">
                                     <ArrowRight size={12} />
