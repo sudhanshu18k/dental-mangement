@@ -64,6 +64,11 @@ export default function BillingPage() {
   const [manualTax, setManualTax] = useState(18);
   const [manualNotes, setManualNotes] = useState('');
 
+  /* ── PDF Download Modal state ── */
+  const [downloadInv, setDownloadInv] = useState<Invoice | null>(null);
+  const [pdfTheme, setPdfTheme] = useState<'blue' | 'green' | 'monochrome' | 'purple' | 'rose' | 'teal'>('blue');
+  const [pdfWatermark, setPdfWatermark] = useState(true);
+
   /* ── Manual Billing Patient Search ── */
   const [manualPatientSearch, setManualPatientSearch] = useState('');
   const [manualPatientDropdownOpen, setManualPatientDropdownOpen] = useState(false);
@@ -195,16 +200,46 @@ export default function BillingPage() {
   };
 
   /* ── PDF Download (shared) ── */
-  const handleDownloadPDF = async (inv: Invoice) => {
+  const generateInvoicePDF = async (inv: Invoice, theme: string, watermark: boolean) => {
     const patient = patients.find(p => p.id === inv.patientId);
     const appt = inv.appointmentId ? appointments.find(a => a.id === inv.appointmentId) : null;
     
     const doc = new jsPDF();
     const docWidth = doc.internal.pageSize.getWidth();
+    const docHeight = doc.internal.pageSize.getHeight();
+
+    let headerBg, accentColor;
+    if (theme === 'green') {
+      headerBg = [6, 78, 59];
+      accentColor = [16, 185, 129];
+    } else if (theme === 'monochrome') {
+      headerBg = [15, 15, 15];
+      accentColor = [64, 64, 64];
+    } else if (theme === 'purple') {
+      headerBg = [88, 28, 135];
+      accentColor = [147, 51, 234];
+    } else if (theme === 'rose') {
+      headerBg = [159, 18, 57];
+      accentColor = [225, 29, 72];
+    } else if (theme === 'teal') {
+      headerBg = [19, 78, 74];
+      accentColor = [13, 148, 136];
+    } else {
+      headerBg = [15, 23, 42]; // blue
+      accentColor = [14, 165, 233];
+    }
     
     // ======== HEADER BACKGROUND ========
-    doc.setFillColor(15, 23, 42); // Dark Slate
+    doc.setFillColor(headerBg[0], headerBg[1], headerBg[2]);
     doc.rect(0, 0, docWidth, 45, 'F');
+
+    // ======== WATERMARK ========
+    if (watermark) {
+      doc.setTextColor(240, 240, 240);
+      doc.setFontSize(50);
+      doc.setFont("helvetica", "bold");
+      doc.text((clinicName || 'CLINIC').toUpperCase(), docWidth / 2, docHeight / 2, { angle: 45, align: 'center' });
+    }
     
     // Clinic Name
     doc.setFont("helvetica", "bold");
@@ -366,7 +401,7 @@ export default function BillingPage() {
     }
     
     currentY += 4;
-    doc.setFillColor(14, 165, 233);
+    doc.setFillColor(accentColor[0], accentColor[1], accentColor[2]);
     doc.roundedRect(docWidth - 85, currentY, 70, 14, 2, 2, 'F');
     doc.setFont("helvetica", "bold");
     doc.setFontSize(12);
@@ -865,7 +900,7 @@ Thank you for choosing ${clinicName}!`;
                         <div style={{ display: 'flex', gap: '0.4rem' }}>
                           <button 
                             className="btn btn-sm btn-icon" 
-                            onClick={() => handleDownloadPDF(inv)}
+                            onClick={() => setDownloadInv(inv)}
                             style={{ padding: '0.5rem', borderRadius: '0.75rem', background: 'var(--surface-container-high)', color: 'var(--on-surface)' }}
                             title="Download PDF"
                           >
@@ -1481,7 +1516,44 @@ Thank you for choosing ${clinicName}!`;
           </div>
         </div>
       )}
+      {/* ═══ PDF Settings Modal ═══ */}
+      {downloadInv && (
+        <div className="modal-overlay" onClick={() => setDownloadInv(null)} style={{ background: 'var(--scrim-color, rgba(15, 23, 42, 0.4))', backdropFilter: 'blur(8px)' }}>
+          <div className="modal-content" style={{ maxWidth: '400px', margin: '1rem', borderRadius: '1.5rem' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 className="modal-title" style={{ fontSize: '1.25rem', fontWeight: 800 }}>Print / Download Options</h2>
+              <button className="btn btn-icon" onClick={() => setDownloadInv(null)}><X size={20} /></button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1rem' }}>
+              <div className="form-group">
+                <label className="form-label">Theme Color</label>
+                <select className="form-select" value={pdfTheme} onChange={e => setPdfTheme(e.target.value as any)}>
+                  <option value="blue">Medical Blue (Default)</option>
+                  <option value="green">Mint Green</option>
+                  <option value="purple">Royal Purple</option>
+                  <option value="rose">Rose Gold</option>
+                  <option value="teal">Ocean Teal</option>
+                  <option value="monochrome">Minimal Monochrome</option>
+                </select>
+              </div>
+              <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <input type="checkbox" id="watermarkCheck" checked={pdfWatermark} onChange={e => setPdfWatermark(e.target.checked)} style={{ cursor: 'pointer', width: '1.1rem', height: '1.1rem' }} />
+                <label htmlFor="watermarkCheck" style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--on-surface)' }}>Add Clinic Watermark</label>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem' }}>
+              <button className="btn" style={{ flex: 1, background: 'var(--surface-container-low)' }} onClick={() => setDownloadInv(null)}>Cancel</button>
+              <button className="btn btn-primary" style={{ flex: 1 }} onClick={() => { generateInvoicePDF(downloadInv, pdfTheme, pdfWatermark); setDownloadInv(null); }}>
+                <FileDown size={18} /> Download
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
+
+
 

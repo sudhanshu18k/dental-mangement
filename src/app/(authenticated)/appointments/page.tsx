@@ -112,6 +112,11 @@ export default function AppointmentsPage() {
   const [rxNotes, setRxNotes] = useState('');
   const [rxDiagnosis, setRxDiagnosis] = useState('');
 
+  /* ── PDF Download Modal state ── */
+  const [downloadPrescriptionAppt, setDownloadPrescriptionAppt] = useState<Appointment | null>(null);
+  const [pdfTheme, setPdfTheme] = useState<'blue' | 'green' | 'monochrome' | 'purple' | 'rose' | 'teal'>('blue');
+  const [pdfWatermark, setPdfWatermark] = useState(true);
+
   const filteredPatients = useMemo(() => {
     if (!patientSearch.trim()) return patients;
     const q = patientSearch.toLowerCase();
@@ -251,12 +256,34 @@ export default function AppointmentsPage() {
     setPrescriptionModal(null);
   };
 
-  const generatePrescriptionPDF = (appt: Appointment) => {
+  const generatePrescriptionPDF = (appt: Appointment, theme: string, watermark: boolean) => {
     const patient = patients.find(p => p.id === appt.patientId);
     if (!patient) return;
 
     const doc = new jsPDF();
     const docWidth = doc.internal.pageSize.getWidth();
+    const docHeight = doc.internal.pageSize.getHeight();
+
+    let headerBg, accentColor;
+    if (theme === 'green') {
+      headerBg = [6, 78, 59];
+      accentColor = [16, 185, 129];
+    } else if (theme === 'monochrome') {
+      headerBg = [15, 15, 15];
+      accentColor = [64, 64, 64];
+    } else if (theme === 'purple') {
+      headerBg = [88, 28, 135];
+      accentColor = [147, 51, 234];
+    } else if (theme === 'rose') {
+      headerBg = [159, 18, 57];
+      accentColor = [225, 29, 72];
+    } else if (theme === 'teal') {
+      headerBg = [19, 78, 74];
+      accentColor = [13, 148, 136];
+    } else {
+      headerBg = [15, 23, 42]; // blue
+      accentColor = [14, 165, 233];
+    }
 
     // ── Clinic Branding ──
     let clinicName = 'SmileSync Dental';
@@ -272,20 +299,28 @@ export default function AppointmentsPage() {
       }
     } catch { /* fallback */ }
 
+    // ======== HEADER BACKGROUND ========
+    doc.setFillColor(headerBg[0], headerBg[1], headerBg[2]);
+    doc.rect(0, 0, docWidth, 45, 'F');
+
+    // ======== WATERMARK ========
+    if (watermark) {
+      doc.setTextColor(240, 240, 240);
+      doc.setFontSize(50);
+      doc.setFont("helvetica", "bold");
+      doc.text((clinicName || 'CLINIC').toUpperCase(), docWidth / 2, docHeight / 2, { angle: 45, align: 'center' });
+    }
+
     doc.setFontSize(24);
-    doc.setTextColor(14, 165, 233); // var(--primary)
+    doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.text(clinicName.toUpperCase(), 15, 25);
     
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
-    doc.setTextColor(80, 80, 80);
+    doc.setTextColor(200, 200, 200);
     doc.text(clinicAddress || 'Address not set', 15, 31);
     doc.text(`Contact: ${clinicPhone || 'Not set'}`, 15, 36);
-    
-    doc.setDrawColor(14, 165, 233);
-    doc.setLineWidth(0.8);
-    doc.line(15, 42, docWidth - 15, 42);
 
     // ── Patient Info ──
     doc.setFontSize(10);
@@ -318,7 +353,7 @@ export default function AppointmentsPage() {
 
     if (appt.diagnosis) {
       doc.setFontSize(11);
-      doc.setTextColor(14, 165, 233);
+      doc.setTextColor(accentColor[0], accentColor[1], accentColor[2]);
       doc.setFont('helvetica', 'bold');
       doc.text('DIAGNOSIS', 15, currentY);
       doc.setFont('helvetica', 'normal');
@@ -331,7 +366,7 @@ export default function AppointmentsPage() {
 
     // ── Prescription (Rx) Symbol ──
     doc.setFontSize(32);
-    doc.setTextColor(14, 165, 233);
+    doc.setTextColor(accentColor[0], accentColor[1], accentColor[2]);
     doc.setFont('helvetica', 'bold');
     doc.text('Rx', 15, currentY + 5);
 
@@ -347,7 +382,7 @@ export default function AppointmentsPage() {
         item.instructions
       ]),
       theme: 'grid',
-      headStyles: { fillColor: [14, 165, 233], textColor: [255, 255, 255], fontStyle: 'bold' },
+      headStyles: { fillColor: [accentColor[0], accentColor[1], accentColor[2]], textColor: [255, 255, 255], fontStyle: 'bold' },
       styles: { fontSize: 9, cellPadding: 4, textColor: [50, 50, 50] },
       columnStyles: {
         0: { fontStyle: 'bold', cellWidth: 50 },
@@ -361,7 +396,7 @@ export default function AppointmentsPage() {
     if (appt.notes) {
       const notesY = finalTableY + 15;
       doc.setFontSize(11);
-      doc.setTextColor(14, 165, 233);
+      doc.setTextColor(accentColor[0], accentColor[1], accentColor[2]);
       doc.setFont('helvetica', 'bold');
       doc.text('CLINICAL NOTES', 15, notesY);
       doc.setFont('helvetica', 'normal');
@@ -1871,7 +1906,7 @@ export default function AppointmentsPage() {
                   className="btn btn-outline" 
                   onClick={() => {
                     const appt = appointments.find(a => a.id === prescriptionModal);
-                    if (appt) generatePrescriptionPDF({ ...appt, prescription: rxItems, notes: rxNotes, diagnosis: rxDiagnosis });
+                    if (appt) setDownloadPrescriptionAppt({ ...appt, prescription: rxItems, notes: rxNotes, diagnosis: rxDiagnosis });
                   }}
                   disabled={rxItems.length === 0 && !rxNotes && !rxDiagnosis}
                 >
@@ -1886,6 +1921,41 @@ export default function AppointmentsPage() {
           </div>
         </div>
       )}
+      {/* ═══ PDF Settings Modal ═══ */}
+      {downloadPrescriptionAppt && (
+        <div className="modal-overlay" onClick={() => setDownloadPrescriptionAppt(null)} style={{ background: 'var(--scrim-color, rgba(15, 23, 42, 0.4))', backdropFilter: 'blur(8px)', zIndex: 1000 }}>
+          <div className="modal-content" style={{ maxWidth: '400px', margin: '1rem', borderRadius: '1.5rem' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 className="modal-title" style={{ fontSize: '1.25rem', fontWeight: 800 }}>Print Options</h2>
+              <button className="btn btn-icon" onClick={() => setDownloadPrescriptionAppt(null)}><X size={20} /></button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1rem' }}>
+              <div className="form-group">
+                <label className="form-label">Theme Color</label>
+                <select className="form-select" value={pdfTheme} onChange={e => setPdfTheme(e.target.value as any)}>
+                  <option value="blue">Medical Blue (Default)</option>
+                  <option value="green">Mint Green</option>
+                  <option value="purple">Royal Purple</option>
+                  <option value="rose">Rose Gold</option>
+                  <option value="teal">Ocean Teal</option>
+                  <option value="monochrome">Minimal Monochrome</option>
+                </select>
+              </div>
+              <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <input type="checkbox" id="watermarkCheck" checked={pdfWatermark} onChange={e => setPdfWatermark(e.target.checked)} style={{ cursor: 'pointer', width: '1.1rem', height: '1.1rem' }} />
+                <label htmlFor="watermarkCheck" style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--on-surface)' }}>Add Clinic Watermark</label>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem' }}>
+              <button className="btn" style={{ flex: 1, background: 'var(--surface-container-low)' }} onClick={() => setDownloadPrescriptionAppt(null)}>Cancel</button>
+              <button className="btn btn-primary" style={{ flex: 1 }} onClick={() => { generatePrescriptionPDF(downloadPrescriptionAppt, pdfTheme, pdfWatermark); setDownloadPrescriptionAppt(null); }}>
+                <Printer size={18} /> Generate PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
