@@ -51,6 +51,7 @@ export default function BillingPage() {
   /* ── Modal state ── */
   const [invoiceModal, setInvoiceModal] = useState(false);
   const [modalMode, setModalMode] = useState<'appointment' | 'manual'>('appointment');
+  const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
 
   /* ── Appointment-based billing state ── */
   const [selectedApptId, setSelectedApptId] = useState('');
@@ -114,8 +115,8 @@ export default function BillingPage() {
 
   /* ── Derived: appointment-based ── */
   const billableAppointments = useMemo(() => 
-    appointments.filter(a => a.status === 'Completed' && !invoices.some(i => i.appointmentId === a.id)),
-    [appointments, invoices]
+    appointments.filter(a => a.status === 'Completed' && (!invoices.some(i => i.appointmentId === a.id) || a.id === selectedApptId)),
+    [appointments, invoices, selectedApptId]
   );
 
   const selectedAppt = appointments.find(a => a.id === selectedApptId);
@@ -142,6 +143,7 @@ export default function BillingPage() {
     setManualDiscount(0);
     setManualTax(18);
     setManualNotes('');
+    setEditingInvoiceId(null);
   };
 
   /* ── Manual: add/remove/update items ── */
@@ -164,18 +166,27 @@ export default function BillingPage() {
   const handleGenerateFromAppt = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedAppt) return;
-    addInvoice({
-      // eslint-disable-next-line react-hooks/purity
-      id: 'inv' + Date.now(),
+    
+    const invoiceData = {
       appointmentId: selectedAppt.id,
       patientId: selectedAppt.patientId,
       treatmentCost,
       discount,
       tax,
       finalAmount,
-      status: 'Pending',
+      status: 'Pending' as const,
       date: new Date().toISOString().split('T')[0],
-    });
+    };
+
+    if (editingInvoiceId) {
+      updateInvoice(editingInvoiceId, invoiceData);
+    } else {
+      addInvoice({
+        ...invoiceData,
+        // eslint-disable-next-line react-hooks/purity
+        id: 'inv' + Date.now(),
+      });
+    }
     resetModal();
   };
 
@@ -183,20 +194,55 @@ export default function BillingPage() {
   const handleGenerateManual = (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualPatientId || manualItems.every(i => !i.description && !i.amount)) return;
-    addInvoice({
-      // eslint-disable-next-line react-hooks/purity
-      id: 'inv' + Date.now(),
+    
+    const invoiceData = {
       patientId: manualPatientId,
       treatmentCost: manualSubtotal,
       discount: manualDiscount,
       tax: manualTax,
       finalAmount: manualFinal,
-      status: 'Pending',
+      status: 'Pending' as const,
       date: new Date().toISOString().split('T')[0],
       items: manualItems.filter(i => i.description || i.amount > 0),
       notes: manualNotes || undefined,
-    });
+    };
+
+    if (editingInvoiceId) {
+      updateInvoice(editingInvoiceId, invoiceData);
+    } else {
+      addInvoice({
+        ...invoiceData,
+        // eslint-disable-next-line react-hooks/purity
+        id: 'inv' + Date.now(),
+      });
+    }
     resetModal();
+  };
+
+  const openEditInvoice = (inv: Invoice) => {
+    setEditingInvoiceId(inv.id);
+    if (inv.appointmentId) {
+      setModalMode('appointment');
+      setSelectedApptId(inv.appointmentId);
+      setDiscount(inv.discount);
+      setTax(inv.tax);
+    } else {
+      setModalMode('manual');
+      setManualPatientId(inv.patientId);
+      
+      const patient = patients.find(p => p.id === inv.patientId);
+      if (patient) {
+        setManualPatientSearch(`${patient.name} (${patient.phone})`);
+      } else {
+        setManualPatientSearch('');
+      }
+      
+      setManualItems(inv.items && inv.items.length > 0 ? inv.items : [{ description: '', amount: 0 }]);
+      setManualDiscount(inv.discount);
+      setManualTax(inv.tax);
+      setManualNotes(inv.notes || '');
+    }
+    setInvoiceModal(true);
   };
 
   /* ── PDF Download (shared) ── */
@@ -365,7 +411,12 @@ export default function BillingPage() {
     });
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const finalY = (doc as any).lastAutoTable.finalY + 15;
+    let finalY = (doc as any).lastAutoTable.finalY + 15;
+
+    if (finalY + 60 > doc.internal.pageSize.getHeight()) {
+      doc.addPage();
+      finalY = 20;
+    }
     
     // ======== TOTALS SECTION ========
     doc.setFontSize(10);
@@ -897,6 +948,14 @@ Thank you for choosing ${clinicName}!`;
                         <div style={{ display: 'flex', gap: '0.4rem' }}>
                           <button 
                             className="btn btn-sm btn-icon" 
+                            onClick={() => openEditInvoice(inv)}
+                            style={{ padding: '0.5rem', borderRadius: '0.75rem', background: 'var(--surface-container-high)', color: 'var(--on-surface)' }}
+                            title="Edit Invoice"
+                          >
+                            <Edit3 size={18} />
+                          </button>
+                          <button 
+                            className="btn btn-sm btn-icon" 
                             onClick={() => setDownloadInv(inv)}
                             style={{ padding: '0.5rem', borderRadius: '0.75rem', background: 'var(--surface-container-high)', color: 'var(--on-surface)' }}
                             title="Download PDF"
@@ -971,7 +1030,7 @@ Thank you for choosing ${clinicName}!`;
                 </div>
                 <div>
                   <h2 className="modal-title" style={{ fontSize: '1.35rem', fontWeight: 800, margin: 0, color: 'var(--on-surface)' }}>
-                    {modalMode === 'manual' ? 'Manual Billing' : 'Create Invoice'}
+                    {editingInvoiceId ? 'Edit Invoice' : modalMode === 'manual' ? 'Manual Billing' : 'Create Invoice'}
                   </h2>
                   <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--on-surface-variant)', opacity: 0.8 }}>
                     {modalMode === 'manual' ? 'Generate a custom bill' : 'Bill from a completed visit'}
@@ -1139,7 +1198,9 @@ Thank you for choosing ${clinicName}!`;
 
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.85rem' }}>
                       <button type="button" className="btn" onClick={resetModal} style={{ borderRadius: '1rem', fontWeight: 700, padding: '0.8rem 1.75rem', background: 'var(--surface-container)' }}>Cancel</button>
-                      <button type="submit" className="btn btn-primary" style={{ borderRadius: '1rem', fontWeight: 800, padding: '0.8rem 2.25rem' }}>Confirm & Create</button>
+                      <button type="submit" className="btn btn-primary" style={{ flex: 1, borderRadius: '1rem', fontWeight: 800, padding: '0.8rem 1.5rem', fontSize: '1.05rem', boxShadow: '0 8px 16px rgba(14, 165, 233, 0.25)' }}>
+                        {editingInvoiceId ? 'Save Changes' : 'Confirm & Create'}
+                      </button>
                     </div>
                   </>
                 )}

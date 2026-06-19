@@ -446,7 +446,12 @@ export default function PatientProfilePage() {
     });
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const finalY = (doc as any).lastAutoTable.finalY + 15;
+    let finalY = (doc as any).lastAutoTable.finalY + 15;
+
+    if (finalY + 60 > doc.internal.pageSize.getHeight()) {
+      doc.addPage();
+      finalY = 20;
+    }
     
     // ======== TOTALS SECTION ========
     doc.setFontSize(10);
