@@ -328,10 +328,7 @@ export default function PatientProfilePage() {
     doc.setTextColor(255, 255, 255);
     doc.text(clinicName.toUpperCase(), 15, 22);
     
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    doc.setTextColor(148, 163, 184); // slate-400
-    doc.text('DENTAL CARE & AESTHETICS', 15, 30);
+
     
     // Clinic Details (Right)
     doc.setFontSize(9);
