@@ -64,6 +64,10 @@ export type Invoice = {
   date: string;
   items?: InvoiceItem[];
   notes?: string;
+  patientGender?: string;
+  patientAge?: string;
+  amountInWords?: string;
+  thankYouMessage?: string;
 };
 
 export type ClinicRole = 'owner' | 'admin' | 'staff';

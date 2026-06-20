@@ -4,13 +4,11 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useStore } from '@/store';
 import { IndianRupee, FileDown, Plus, X, Receipt, Trash2, Edit3, Search, SlidersHorizontal, ArrowDown, ArrowUp, ChevronDown, UserPlus, MessageCircle } from 'lucide-react';
 import { Invoice, InvoiceItem, Patient } from '@/types';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
-import QRCode from 'qrcode';
 import SubscriptionTab from '@/components/SubscriptionTab';
+import { generateInvoicePDF, convertNumberToWords } from '@/lib/invoicePdf';
 
 export default function BillingPage() {
-  const { patients, appointments, invoices, addPatient, addInvoice, updateInvoice, deleteInvoice } = useStore();
+  const { patients, appointments, invoices, addPatient, updatePatient, addInvoice, updateInvoice, deleteInvoice } = useStore();
 
   /* ── Clinic settings (from Settings → Clinic tab) ── */
   const [clinicName, setClinicName] = useState('SmileSync');
@@ -23,7 +21,10 @@ export default function BillingPage() {
     if (saved) {
       try {
         const data = JSON.parse(saved);
-        if (data.clinicName) setClinicName(data.clinicName);
+        if (data.clinicName) {
+          setClinicName(data.clinicName);
+          setThankYouMessage(`Thank you for choosing ${data.clinicName}.`);
+        }
         if (data.clinicPhone) setClinicPhone(data.clinicPhone);
         if (data.clinicAddress) setClinicAddress(data.clinicAddress);
         if (data.clinicUPI) setClinicUPI(data.clinicUPI);
@@ -65,10 +66,19 @@ export default function BillingPage() {
   const [manualTax, setManualTax] = useState(18);
   const [manualNotes, setManualNotes] = useState('');
 
+  /* ── Extra fields (gender, age, words, thank you) ── */
+  const [patientGender, setPatientGender] = useState('');
+  const [patientAge, setPatientAge] = useState('');
+  const [amountInWords, setAmountInWords] = useState('');
+  const [thankYouMessage, setThankYouMessage] = useState('Thank you for choosing us.');
+
+
+
   /* ── PDF Download Modal state ── */
   const [downloadInv, setDownloadInv] = useState<Invoice | null>(null);
   const [pdfTheme, setPdfTheme] = useState<'blue' | 'green' | 'monochrome' | 'purple' | 'rose' | 'teal'>('blue');
   const [pdfWatermark, setPdfWatermark] = useState(true);
+  const [pdfTemplate, setPdfTemplate] = useState<'nexora' | 'novatech'>('nexora');
 
   /* ── Manual Billing Patient Search ── */
   const [manualPatientSearch, setManualPatientSearch] = useState('');
@@ -131,6 +141,37 @@ export default function BillingPage() {
   const manualTaxAmt = (manualSubtotal - manualDiscountAmt) * manualTax / 100;
   const manualFinal = manualSubtotal - manualDiscountAmt + manualTaxAmt;
 
+  // Pre-fill gender/age for appointment
+  useEffect(() => {
+    if (selectedAppt && !editingInvoiceId) {
+      const pat = patients.find(p => p.id === selectedAppt.patientId);
+      if (pat) {
+        setPatientGender(pat.gender || 'Other');
+        setPatientAge(pat.age || '');
+      }
+    }
+  }, [selectedAppt, patients, editingInvoiceId]);
+
+  // Pre-fill gender/age for manual patient selection
+  useEffect(() => {
+    if (manualPatientId && !editingInvoiceId) {
+      const pat = patients.find(p => p.id === manualPatientId);
+      if (pat) {
+        setPatientGender(pat.gender || 'Other');
+        setPatientAge(pat.age || '');
+      }
+    }
+  }, [manualPatientId, patients, editingInvoiceId]);
+
+  // Sync amount in words
+  useEffect(() => {
+    if (modalMode === 'appointment') {
+      setAmountInWords(convertNumberToWords(finalAmount));
+    } else {
+      setAmountInWords(convertNumberToWords(manualFinal));
+    }
+  }, [finalAmount, manualFinal, modalMode]);
+
   /* ── Reset modal state ── */
   const resetModal = () => {
     setInvoiceModal(false);
@@ -143,6 +184,10 @@ export default function BillingPage() {
     setManualDiscount(0);
     setManualTax(18);
     setManualNotes('');
+    setPatientGender('');
+    setPatientAge('');
+    setAmountInWords('');
+    setThankYouMessage(clinicName ? `Thank you for choosing ${clinicName}.` : 'Thank you for choosing us.');
     setEditingInvoiceId(null);
   };
 
@@ -176,7 +221,23 @@ export default function BillingPage() {
       finalAmount,
       status: 'Pending' as const,
       date: new Date().toISOString().split('T')[0],
+      patientGender,
+      patientAge,
+      amountInWords,
+      thankYouMessage,
     };
+
+    // Update patient record with new age/gender if edited
+    const patId = selectedAppt.patientId;
+    const pat = patients.find(p => p.id === patId);
+    if (pat) {
+      const updates: Partial<Patient> = {};
+      if (patientGender && patientGender !== pat.gender) updates.gender = patientGender as any;
+      if (patientAge && patientAge !== pat.age) updates.age = patientAge;
+      if (Object.keys(updates).length > 0) {
+        updatePatient(patId, updates);
+      }
+    }
 
     if (editingInvoiceId) {
       updateInvoice(editingInvoiceId, invoiceData);
@@ -204,8 +265,23 @@ export default function BillingPage() {
       status: 'Pending' as const,
       date: new Date().toISOString().split('T')[0],
       items: manualItems.filter(i => i.description || i.amount > 0),
-      notes: manualNotes || undefined,
+      notes: manualNotes,
+      patientGender,
+      patientAge,
+      amountInWords,
+      thankYouMessage,
     };
+
+    // Update patient record with new age/gender if edited
+    const pat = patients.find(p => p.id === manualPatientId);
+    if (pat) {
+      const updates: Partial<Patient> = {};
+      if (patientGender && patientGender !== pat.gender) updates.gender = patientGender as any;
+      if (patientAge && patientAge !== pat.age) updates.age = patientAge;
+      if (Object.keys(updates).length > 0) {
+        updatePatient(manualPatientId, updates);
+      }
+    }
 
     if (editingInvoiceId) {
       updateInvoice(editingInvoiceId, invoiceData);
@@ -221,6 +297,11 @@ export default function BillingPage() {
 
   const openEditInvoice = (inv: Invoice) => {
     setEditingInvoiceId(inv.id);
+    setPatientGender(inv.patientGender || '');
+    setPatientAge(inv.patientAge || '');
+    setAmountInWords(inv.amountInWords || '');
+    setThankYouMessage(inv.thankYouMessage || (clinicName ? `Thank you for choosing ${clinicName}.` : 'Thank you for choosing us.'));
+    
     if (inv.appointmentId) {
       setModalMode('appointment');
       setSelectedApptId(inv.appointmentId);
@@ -246,15 +327,30 @@ export default function BillingPage() {
   };
 
   /* ── PDF Download (shared) ── */
-  const generateInvoicePDF = async (inv: Invoice, theme: string, watermark: boolean) => {
+  const handleDownloadPDF = async (inv: Invoice, template: 'nexora' | 'novatech', watermark: boolean) => {
+    const patient = patients.find(p => p.id === inv.patientId);
+    const appt = inv.appointmentId ? appointments.find(a => a.id === inv.appointmentId) : null;
+    await generateInvoicePDF(
+      inv,
+      patient,
+      appt,
+      { clinicName, clinicAddress, clinicPhone, clinicUPI },
+      template,
+      watermark
+    );
+  };
+
+  const generateInvoicePDF_old = async (inv: any, theme: any, watermark: any) => {
     const patient = patients.find(p => p.id === inv.patientId);
     const appt = inv.appointmentId ? appointments.find(a => a.id === inv.appointmentId) : null;
     
-    const doc = new jsPDF();
-    const docWidth = doc.internal.pageSize.getWidth();
-    const docHeight = doc.internal.pageSize.getHeight();
+    const doc = null as any;
+    const autoTable = null as any;
+    const QRCode = null as any;
+    const docWidth = 210;
+    const docHeight = 297;
 
-    let headerBg, accentColor;
+    let headerBg: any[] = [], accentColor: any[] = [];
     if (theme === 'green') {
       headerBg = [6, 78, 59];
       accentColor = [16, 185, 129];
@@ -365,13 +461,13 @@ export default function BillingPage() {
     let tableData: any[] = [];
 
     if (appt) {
-      tableData = appt.treatments.map((t, index) => [
+      tableData = appt.treatments.map((t: any, index: number) => [
         index + 1,
         `Tooth #${t.toothNumber} - ${t.notes}`, 
         `Rs. ${t.cost.toLocaleString('en-IN')}`
       ]);
     } else if (inv.items && inv.items.length > 0) {
-      tableData = inv.items.map((item, index) => [
+      tableData = inv.items.map((item: any, index: number) => [
         index + 1,
         item.description || 'Service',
         `Rs. ${item.amount.toLocaleString('en-IN')}`
@@ -1168,6 +1264,31 @@ Thank you for choosing ${clinicName}!`;
                         </div>
                       </div>
 
+                      <div className="grid grid-2 gap-5" style={{ margin: '1.25rem 0' }}>
+                        <div className="form-group" style={{ margin: 0 }}>
+                          <label className="form-label" style={{ fontSize: '0.68rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--on-surface-variant)' }}>Patient Gender</label>
+                          <select className="form-select" value={patientGender} onChange={e => setPatientGender(e.target.value)} style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)', height: '2.8rem', padding: '0 0.75rem' }}>
+                            <option value="Male">Male</option>
+                            <option value="Female">Female</option>
+                            <option value="Other">Other</option>
+                          </select>
+                        </div>
+                        <div className="form-group" style={{ margin: 0 }}>
+                          <label className="form-label" style={{ fontSize: '0.68rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--on-surface-variant)' }}>Patient Age</label>
+                          <input type="text" className="form-input" value={patientAge} onChange={e => setPatientAge(e.target.value)} placeholder="Age (e.g. 28)" style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }} />
+                        </div>
+                      </div>
+
+                      <div className="form-group" style={{ margin: '1.25rem 0 0' }}>
+                        <label className="form-label" style={{ fontSize: '0.68rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--on-surface-variant)' }}>Amount in Words</label>
+                        <input type="text" className="form-input" value={amountInWords} onChange={e => setAmountInWords(e.target.value)} placeholder="Rupees... Only" style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }} />
+                      </div>
+
+                      <div className="form-group" style={{ margin: '1.25rem 0 0' }}>
+                        <label className="form-label" style={{ fontSize: '0.68rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--on-surface-variant)' }}>Thank You Message</label>
+                        <input type="text" className="form-input" value={thankYouMessage} onChange={e => setThankYouMessage(e.target.value)} placeholder="Thank you message" style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }} />
+                      </div>
+
                       <div style={{ height: '1.5px', background: 'var(--outline-variant)', margin: '1.25rem 0', opacity: 0.5 }} />
 
                       {discount > 0 && (
@@ -1531,6 +1652,31 @@ Thank you for choosing ${clinicName}!`;
                     </div>
                   </div>
 
+                  <div className="grid grid-2 gap-6" style={{ marginBottom: '1.25rem' }}>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label" style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 700 }}>Patient Gender</label>
+                      <select className="form-select" value={patientGender} onChange={e => setPatientGender(e.target.value)} style={{ borderRadius: '0.6rem', border: '1px solid var(--outline-variant)', height: '2.5rem', padding: '0 0.5rem' }}>
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </div>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label className="form-label" style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 700 }}>Patient Age</label>
+                      <input type="text" className="form-input" value={patientAge} onChange={e => setPatientAge(e.target.value)} placeholder="Age (e.g. 28)" style={{ borderRadius: '0.6rem' }} />
+                    </div>
+                  </div>
+
+                  <div className="form-group" style={{ marginBottom: '1.25rem' }}>
+                    <label className="form-label" style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 700 }}>Amount in Words</label>
+                    <input type="text" className="form-input" value={amountInWords} onChange={e => setAmountInWords(e.target.value)} placeholder="Rupees... Only" style={{ borderRadius: '0.6rem' }} />
+                  </div>
+
+                  <div className="form-group" style={{ marginBottom: '1.25rem' }}>
+                    <label className="form-label" style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 700 }}>Thank You Message</label>
+                    <input type="text" className="form-input" value={thankYouMessage} onChange={e => setThankYouMessage(e.target.value)} placeholder="Thank you message" style={{ borderRadius: '0.6rem' }} />
+                  </div>
+
                   <div style={{ height: '1px', background: 'var(--outline-variant)', margin: '1rem 0' }} />
 
                   <div className="invoice-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
@@ -1584,14 +1730,10 @@ Thank you for choosing ${clinicName}!`;
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1rem' }}>
               <div className="form-group">
-                <label className="form-label">Theme Color</label>
-                <select className="form-select" value={pdfTheme} onChange={e => setPdfTheme(e.target.value as any)}>
-                  <option value="blue">Medical Blue (Default)</option>
-                  <option value="green">Mint Green</option>
-                  <option value="purple">Royal Purple</option>
-                  <option value="rose">Rose Gold</option>
-                  <option value="teal">Ocean Teal</option>
-                  <option value="monochrome">Minimal Monochrome</option>
+                <label className="form-label">Invoice Template</label>
+                <select className="form-select" value={pdfTemplate} onChange={e => setPdfTemplate(e.target.value as any)}>
+                  <option value="nexora">Nexora (Modern Gradient - Purple/Indigo)</option>
+                  <option value="novatech">NovaTech (Sleek Clean - Navy/Green)</option>
                 </select>
               </div>
               <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -1601,7 +1743,7 @@ Thank you for choosing ${clinicName}!`;
             </div>
             <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem' }}>
               <button className="btn" style={{ flex: 1, background: 'var(--surface-container-low)' }} onClick={() => setDownloadInv(null)}>Cancel</button>
-              <button className="btn btn-primary" style={{ flex: 1 }} onClick={() => { generateInvoicePDF(downloadInv, pdfTheme, pdfWatermark); setDownloadInv(null); }}>
+              <button className="btn btn-primary" style={{ flex: 1 }} onClick={() => { handleDownloadPDF(downloadInv, pdfTemplate, pdfWatermark); setDownloadInv(null); }}>
                 <FileDown size={18} /> Download
               </button>
             </div>

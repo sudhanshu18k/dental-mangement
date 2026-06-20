@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useStore } from '@/store';
 import {
@@ -8,13 +8,14 @@ import {
   FileText, IndianRupee, CalendarDays, Clock, Stethoscope,
   ArrowRight, CheckCircle2, Timer, FileDown,
   Receipt, Activity, CreditCard, Shield, StickyNote, Save,
-  X, Plus, Printer, Link as LinkIcon
+  X, Plus, Printer, Link as LinkIcon, Edit3
 } from 'lucide-react';
-import { Invoice, Appointment, RxItem } from '@/types';
+import { Invoice, Appointment, RxItem, InvoiceItem, Patient } from '@/types';
 import ToothChart from '@/components/ToothChart';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import QRCode from 'qrcode';
+import { generateInvoicePDF, convertNumberToWords } from '@/lib/invoicePdf';
 
 export default function PatientProfilePage() {
   const params = useParams();
@@ -42,6 +43,95 @@ export default function PatientProfilePage() {
   const [rxItems, setRxItems] = useState<RxItem[]>([]);
   const [rxNotes, setRxNotes] = useState('');
   const [rxDiagnosis, setRxDiagnosis] = useState('');
+
+  // Invoice Editing Modal State
+  const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
+  const [editDiscount, setEditDiscount] = useState(0);
+  const [editTax, setEditTax] = useState(18);
+  const [editStatus, setEditStatus] = useState<'Paid' | 'Pending'>('Pending');
+  const [editGender, setEditGender] = useState('');
+  const [editAge, setEditAge] = useState('');
+  const [editWords, setEditWords] = useState('');
+  const [editThankYou, setEditThankYou] = useState('Thank you for choosing us.');
+  const [editNotes, setEditNotes] = useState('');
+  const [editItems, setEditItems] = useState<InvoiceItem[]>([]);
+
+  // Function to open editing invoice
+  const openEditInvoice = (inv: Invoice) => {
+    let defaultThankYou = 'Thank you for choosing us.';
+    try {
+      const saved = localStorage.getItem('clinicSettings');
+      if (saved) {
+        const data = JSON.parse(saved);
+        if (data.clinicName) defaultThankYou = `Thank you for choosing ${data.clinicName}.`;
+      }
+    } catch {}
+
+    setEditingInvoice(inv);
+    setEditDiscount(inv.discount);
+    setEditTax(inv.tax);
+    setEditStatus(inv.status);
+    setEditGender(inv.patientGender || patient?.gender || '');
+    setEditAge(inv.patientAge || patient?.age || '');
+    setEditWords(inv.amountInWords || '');
+    setEditThankYou(inv.thankYouMessage || defaultThankYou);
+    setEditNotes(inv.notes || '');
+    setEditItems(inv.items && inv.items.length > 0 ? inv.items : [{ description: '', amount: 0 }]);
+  };
+
+  // Derived amounts for editing
+  const editSubtotal = useMemo(() => {
+    if (!editingInvoice) return 0;
+    if (editingInvoice.appointmentId) {
+      const appt = appointments.find(a => a.id === editingInvoice.appointmentId);
+      return appt?.treatments.reduce((acc, t) => acc + t.cost, 0) || 0;
+    } else {
+      return editItems.reduce((acc, item) => acc + (item.amount || 0), 0);
+    }
+  }, [editingInvoice, editItems, appointments]);
+
+  const editDiscountAmt = editSubtotal * editDiscount / 100;
+  const editTaxAmt = (editSubtotal - editDiscountAmt) * editTax / 100;
+  const editFinalAmount = editSubtotal - editDiscountAmt + editTaxAmt;
+
+  // Sync amount in words
+  useEffect(() => {
+    if (editingInvoice) {
+      setEditWords(convertNumberToWords(editFinalAmount));
+    }
+  }, [editFinalAmount, editingInvoice]);
+
+  const handleSaveInvoice = () => {
+    if (!editingInvoice) return;
+    const invoiceData: Partial<Invoice> = {
+      discount: editDiscount,
+      tax: editTax,
+      status: editStatus,
+      patientGender: editGender,
+      patientAge: editAge,
+      amountInWords: editWords,
+      thankYouMessage: editThankYou,
+      notes: editNotes,
+      finalAmount: editFinalAmount,
+      treatmentCost: editSubtotal,
+    };
+    if (!editingInvoice.appointmentId) {
+      invoiceData.items = editItems.filter(i => i.description || i.amount > 0);
+    }
+    updateInvoice(editingInvoice.id, invoiceData);
+    
+    // Also sync patient record if age/gender edited
+    if (patient) {
+      const updates: Partial<Patient> = {};
+      if (editGender && editGender !== patient.gender) updates.gender = editGender as any;
+      if (editAge && editAge !== patient.age) updates.age = editAge;
+      if (Object.keys(updates).length > 0) {
+        updatePatient(patient.id, updates);
+      }
+    }
+    
+    setEditingInvoice(null);
+  };
 
   const patientAppointments = useMemo(() =>
     [...appointments.filter(a => a.patientId === patientId)]
@@ -315,244 +405,14 @@ export default function PatientProfilePage() {
 
     const appt = appointments.find(a => a.id === inv.appointmentId);
     
-    const doc = new jsPDF();
-    const docWidth = doc.internal.pageSize.getWidth();
-    
-    // ======== HEADER BACKGROUND ========
-    doc.setFillColor(15, 23, 42); // Dark Slate
-    doc.rect(0, 0, docWidth, 45, 'F');
-    
-    // Clinic Name
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(26);
-    doc.setTextColor(255, 255, 255);
-    doc.text(clinicName.toUpperCase(), 15, 22);
-    
-
-    
-    // Clinic Details (Right)
-    doc.setFontSize(9);
-    doc.setTextColor(203, 213, 225); // slate-300
-    const addressStr = clinicAddress || 'Address not set';
-    const addressLines = addressStr.split(',').map(s => s.trim());
-    doc.text(addressLines[0] || '', docWidth - 15, 18, { align: 'right' });
-    if (addressLines.length > 1) {
-      doc.text(addressLines.slice(1).join(', '), docWidth - 15, 23, { align: 'right' });
-    }
-    doc.text(`Phone: ${clinicPhone || 'Not set'}`, docWidth - 15, 29, { align: 'right' });
-    doc.text(`UPI: ${clinicUPI}`, docWidth - 15, 35, { align: 'right' });
-
-    // ======== INVOICE TITLE & DETAILS ========
-    doc.setTextColor(15, 23, 42);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(24);
-    doc.text('INVOICE', 15, 65);
-    
-    doc.setFontSize(10);
-    // Invoice details box
-    doc.setFillColor(248, 250, 252);
-    doc.setDrawColor(226, 232, 240);
-    doc.roundedRect(docWidth - 85, 55, 70, 30, 2, 2, 'FD');
-    
-    doc.setFont("helvetica", "bold");
-    doc.setTextColor(100, 116, 139);
-    doc.text('Invoice No:', docWidth - 80, 63);
-    doc.text('Date:', docWidth - 80, 71);
-    doc.text('Status:', docWidth - 80, 79);
-    
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(15, 23, 42);
-    doc.text(`#INV-${inv.id.slice(-6).toUpperCase()}`, docWidth - 45, 63);
-    doc.text(new Date(inv.date).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' }), docWidth - 45, 71);
-    
-    doc.setFont("helvetica", "bold");
-    const statusColor = inv.status === 'Paid' ? [16, 185, 129] : [245, 158, 11];
-    doc.setTextColor(statusColor[0], statusColor[1], statusColor[2]);
-    doc.text(inv.status.toUpperCase(), docWidth - 45, 79);
-
-    // ======== BILL TO SECTION ========
-    doc.setTextColor(100, 116, 139);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(10);
-    doc.text('BILLED TO:', 15, 80);
-    
-    doc.setTextColor(15, 23, 42);
-    doc.setFontSize(12);
-    doc.text(patient?.name || 'Unknown Patient', 15, 86);
-    
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    doc.setTextColor(71, 85, 105);
-    let billY = 92;
-    if (patient?.phone) { doc.text(`Phone: ${patient.phone}`, 15, billY); billY += 5; }
-    if (patient?.email) { doc.text(`Email: ${patient.email}`, 15, billY); billY += 5; }
-    if (appt?.date) {
-        let displayDate = appt.date;
-        try {
-            displayDate = new Date(appt.date).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        } catch(e) { /* keep original */ }
-        doc.text(`Treatment Date: ${displayDate}`, 15, billY);
-    }
-
-    // ======== ITEMS TABLE ========
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let tableData: any[] = [];
-
-    if (appt) {
-      tableData = appt.treatments.map((t, index) => [
-        index + 1,
-        `Tooth #${t.toothNumber} - ${t.notes}`, 
-        `Rs. ${t.cost.toLocaleString('en-IN')}`
-      ]);
-    } else if (inv.items && inv.items.length > 0) {
-      tableData = inv.items.map((item, index) => [
-        index + 1,
-        item.description || 'Service',
-        `Rs. ${item.amount.toLocaleString('en-IN')}`
-      ]);
-    } else {
-      tableData = [[1, 'General Dental Treatment', `Rs. ${inv.treatmentCost.toLocaleString('en-IN')}`]];
-    }
-
-    autoTable(doc, {
-      startY: 110,
-      head: [['#', 'Description of Services', 'Amount']],
-      body: tableData,
-      theme: 'plain',
-      headStyles: { 
-        fillColor: [248, 250, 252], 
-        textColor: [100, 116, 139],
-        fontStyle: 'bold',
-        halign: 'left',
-        lineWidth: { bottom: 0.5 },
-        lineColor: [226, 232, 240]
-      },
-      columnStyles: { 
-        0: { cellWidth: 15, halign: 'center' },
-        1: { halign: 'left' },
-        2: { cellWidth: 45, halign: 'right', fontStyle: 'bold' } 
-      },
-      styles: { 
-        font: 'helvetica',
-        fontSize: 10, 
-        cellPadding: 8,
-        textColor: [15, 23, 42]
-      },
-      bodyStyles: {
-        lineWidth: { bottom: 0.5 },
-        lineColor: [241, 245, 249]
-      }
-    });
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let finalY = (doc as any).lastAutoTable.finalY + 15;
-
-    if (finalY + 60 > doc.internal.pageSize.getHeight()) {
-      doc.addPage();
-      finalY = 20;
-    }
-    
-    // ======== TOTALS SECTION ========
-    doc.setFontSize(10);
-    
-    let currentY = finalY;
-    
-    doc.setTextColor(100, 116, 139);
-    doc.text('Subtotal:', docWidth - 75, currentY);
-    doc.setTextColor(15, 23, 42);
-    doc.text(`Rs. ${inv.treatmentCost.toLocaleString('en-IN')}`, docWidth - 15, currentY, { align: 'right' });
-    currentY += 8;
-    
-    if (inv.discount > 0) {
-      const discAmt = (inv.treatmentCost * inv.discount) / 100;
-      doc.setTextColor(100, 116, 139);
-      doc.text(`Discount (${inv.discount}%):`, docWidth - 75, currentY);
-      doc.setTextColor(16, 185, 129);
-      doc.text(`- Rs. ${discAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
-      currentY += 8;
-    }
-    
-    if (inv.tax > 0) {
-      const taxableAmount = inv.treatmentCost - ((inv.treatmentCost * inv.discount) / 100);
-      const taxAmt = (taxableAmount * inv.tax) / 100;
-      doc.setTextColor(100, 116, 139);
-      doc.text(`Taxes (${inv.tax}%):`, docWidth - 75, currentY);
-      doc.setTextColor(15, 23, 42);
-      doc.text(`+ Rs. ${taxAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
-      currentY += 8;
-    }
-    
-    currentY += 4;
-    doc.setFillColor(14, 165, 233);
-    doc.roundedRect(docWidth - 85, currentY, 70, 14, 2, 2, 'F');
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(12);
-    doc.setTextColor(255, 255, 255);
-    doc.text('Total Amount:', docWidth - 80, currentY + 9);
-    doc.text(`Rs. ${inv.finalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, docWidth - 20, currentY + 9, { align: 'right' });
-    
-    // ======== LEFT SIDE NOTES & QR ========
-    let leftY = finalY;
-    
-    doc.setFontSize(9);
-    doc.setTextColor(100, 116, 139);
-    doc.setFont("helvetica", "normal");
-    doc.text(`Thank you for choosing ${clinicName}.`, 15, leftY);
-    leftY += 6;
-    if (inv.notes) {
-      doc.setTextColor(15, 23, 42);
-      doc.text(`Note: ${inv.notes}`, 15, leftY);
-      leftY += 10;
-    }
-
-    const upiId = clinicUPI;
-    const upiName = clinicName;
-    const upiAmount = inv.finalAmount.toFixed(2);
-    const upiTxnNote = `INV-${inv.id.slice(-6).toUpperCase()}`;
-    const upiUrl = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&am=${upiAmount}&cu=INR&tn=${encodeURIComponent(upiTxnNote)}`;
-
-    try {
-      const qrDataUrl = await QRCode.toDataURL(upiUrl, {
-        width: 150,
-        margin: 0,
-        color: { dark: '#0f172a', light: '#ffffff' },
-        errorCorrectionLevel: 'M',
-      });
-
-      doc.setFillColor(248, 250, 252);
-      doc.setDrawColor(226, 232, 240);
-      doc.roundedRect(15, leftY, 90, 35, 2, 2, 'FD');
-      
-      doc.addImage(qrDataUrl, 'PNG', 20, leftY + 5, 25, 25);
-      
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(9);
-      doc.setTextColor(15, 23, 42);
-      doc.text('Scan to Pay via UPI', 50, leftY + 12);
-      
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8);
-      doc.setTextColor(100, 116, 139);
-      doc.text(`UPI ID: ${upiId}`, 50, leftY + 18);
-      doc.text('GPay, PhonePe, Paytm accepted.', 50, leftY + 24);
-      
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    } catch (err) {
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(10);
-      doc.setTextColor(15, 23, 42);
-      doc.text(`Pay via UPI: ${upiId}`, 15, leftY + 10);
-    }
-    
-    // ======== FOOTER ========
-    const pageHeight = doc.internal.pageSize.getHeight();
-    doc.setFontSize(8);
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(148, 163, 184);
-    doc.text(`${clinicName} • Generated by SmileSync Management System`, docWidth / 2, pageHeight - 15, { align: 'center' });
-
-    doc.save(`${clinicName.replace(/\s+/g, '_')}_Invoice_${inv.id.slice(-6).toUpperCase()}.pdf`);
+    await generateInvoicePDF(
+      inv,
+      patient,
+      appt,
+      { clinicName, clinicAddress, clinicPhone, clinicUPI },
+      'nexora',
+      true
+    );
   };
 
   // Format date
@@ -981,13 +841,14 @@ export default function PatientProfilePage() {
                         )}
 
                         {linkedInv && (
-                          <div className="timeline-invoice-tag">
+                          <div className="timeline-invoice-tag" style={{ cursor: 'pointer' }} onClick={() => openEditInvoice(linkedInv)} title="Click to Edit Invoice">
                             <IndianRupee size={12} />
                             Invoice #{linkedInv.id.slice(-6)} —{' '}
                             <span style={{ color: linkedInv.status === 'Paid' ? 'var(--success)' : 'var(--warning)', fontWeight: 600 }}>
                               {linkedInv.status}
                             </span>
                             <span style={{ marginLeft: 'auto', fontWeight: 600 }}>₹{linkedInv.finalAmount.toLocaleString()}</span>
+                            <Edit3 size={12} style={{ marginLeft: '8px', opacity: 0.7 }} />
                           </div>
                         )}
                       </div>
@@ -1039,6 +900,9 @@ export default function PatientProfilePage() {
                           <option value="Pending">⏳ Pending</option>
                           <option value="Paid">✅ Paid</option>
                         </select>
+                        <button className="btn btn-icon" title="Edit Invoice" onClick={() => openEditInvoice(inv)}>
+                          <Edit3 size={15} />
+                        </button>
                         <button className="btn btn-icon" title="Download PDF" onClick={() => handleDownloadPDF(inv)}>
                           <FileDown size={15} />
                         </button>
@@ -1189,6 +1053,215 @@ export default function PatientProfilePage() {
               <div style={{ display: 'flex', gap: '0.75rem' }}>
                 <button className="btn btn-ghost" onClick={() => setPrescriptionModal(null)}>Cancel</button>
                 <button className="btn btn-primary" onClick={handleSavePrescription}>Save Rx & Notes</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ═══ Invoice Edit Modal ═══ */}
+      {editingInvoice && (
+        <div className="modal-overlay" onClick={() => setEditingInvoice(null)} style={{ background: 'var(--scrim-color, rgba(15, 23, 42, 0.4))', backdropFilter: 'blur(8px)' }}>
+          <div className="modal-content" style={{ 
+            width: '100%',
+            maxWidth: '640px',
+            margin: '1rem',
+            maxHeight: '92vh', 
+            overflow: 'auto', 
+            borderRadius: '2rem',
+            background: 'var(--surface-container-lowest)',
+            boxShadow: '0 40px 120px -20px var(--shadow-color, rgba(0,0,0,0.15))',
+            border: '1px solid var(--outline-variant)'
+          }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header" style={{ padding: '1.5rem 1.75rem 1.25rem', borderBottom: 'none' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                <div style={{ 
+                  width: '42px', 
+                  height: '42px', 
+                  borderRadius: '12px', 
+                  background: 'var(--info-bg)', 
+                  color: 'var(--primary)', 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  justifyContent: 'center',
+                  boxShadow: '0 4px 12px rgba(14, 165, 233, 0.15)'
+                }}>
+                  <IndianRupee size={22} />
+                </div>
+                <div>
+                  <h2 className="modal-title" style={{ fontSize: '1.35rem', fontWeight: 800, margin: 0, color: 'var(--on-surface)' }}>
+                    Edit Invoice
+                  </h2>
+                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--on-surface-variant)', opacity: 0.8 }}>
+                    Invoice #INV-{editingInvoice.id.slice(-6).toUpperCase()}
+                  </p>
+                </div>
+              </div>
+              <button 
+                className="btn btn-icon" 
+                onClick={() => setEditingInvoice(null)} 
+                style={{ 
+                  background: 'var(--surface-container-high, #e2e8f0)', 
+                  borderRadius: '12px', 
+                  padding: '8px' 
+                }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div style={{ padding: '0 1.75rem 1.75rem' }}>
+              {/* If manual invoice, allow editing items */}
+              {!editingInvoice.appointmentId && (
+                <div style={{ marginBottom: '1.5rem' }}>
+                  <label className="form-label" style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 800, color: 'var(--on-surface-variant)', marginBottom: '0.6rem', display: 'block' }}>Items</label>
+                  {editItems.map((item, idx) => (
+                    <div key={idx} style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
+                      <input 
+                        type="text" 
+                        className="form-input" 
+                        placeholder="Description" 
+                        value={item.description} 
+                        onChange={e => {
+                          const updated = [...editItems];
+                          updated[idx].description = e.target.value;
+                          setEditItems(updated);
+                        }}
+                        style={{ flex: 2, borderRadius: '0.75rem' }} 
+                      />
+                      <input 
+                        type="number" 
+                        className="form-input" 
+                        placeholder="Amount" 
+                        value={item.amount || ''} 
+                        onChange={e => {
+                          const updated = [...editItems];
+                          updated[idx].amount = Number(e.target.value);
+                          setEditItems(updated);
+                        }}
+                        style={{ flex: 1, borderRadius: '0.75rem' }} 
+                      />
+                      <button 
+                        type="button" 
+                        className="btn btn-icon" 
+                        onClick={() => {
+                          if (editItems.length === 1) {
+                            setEditItems([{ description: '', amount: 0 }]);
+                          } else {
+                            setEditItems(editItems.filter((_, i) => i !== idx));
+                          }
+                        }}
+                        style={{ background: 'rgba(239, 68, 68, 0.1)', color: 'var(--danger)', borderRadius: '0.75rem' }}
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                  ))}
+                  <button 
+                    type="button" 
+                    className="btn btn-sm btn-outline" 
+                    onClick={() => setEditItems([...editItems, { description: '', amount: 0 }])}
+                    style={{ marginTop: '0.5rem', borderRadius: '0.75rem' }}
+                  >
+                    + Add Item
+                  </button>
+                </div>
+              )}
+
+              {/* Discount / Tax Grid */}
+              <div className="grid grid-2 gap-5" style={{ margin: '1.25rem 0' }}>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label" style={{ fontSize: '0.68rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--on-surface-variant)' }}>Discount (%)</label>
+                  <input type="number" min="0" max="100" className="form-input" value={editDiscount} onChange={e => setEditDiscount(Number(e.target.value))} style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }} />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label" style={{ fontSize: '0.68rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--on-surface-variant)' }}>Tax (%)</label>
+                  <input type="number" min="0" className="form-input" value={editTax} onChange={e => setEditTax(Number(e.target.value))} style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }} />
+                </div>
+              </div>
+
+              {/* Patient Gender / Age Grid */}
+              <div className="grid grid-2 gap-5" style={{ margin: '1.25rem 0' }}>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label" style={{ fontSize: '0.68rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--on-surface-variant)' }}>Patient Gender</label>
+                  <select className="form-select" value={editGender} onChange={e => setEditGender(e.target.value)} style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)', height: '2.8rem', padding: '0 0.75rem' }}>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label className="form-label" style={{ fontSize: '0.68rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--on-surface-variant)' }}>Patient Age</label>
+                  <input type="text" className="form-input" value={editAge} onChange={e => setEditAge(e.target.value)} placeholder="Age (e.g. 28)" style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }} />
+                </div>
+              </div>
+
+              {/* Cash/Amount in Words */}
+              <div className="form-group" style={{ margin: '1.25rem 0' }}>
+                <label className="form-label" style={{ fontSize: '0.68rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--on-surface-variant)' }}>Amount in Words</label>
+                <input type="text" className="form-input" value={editWords} onChange={e => setEditWords(e.target.value)} placeholder="Rupees... Only" style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }} />
+              </div>
+
+              {/* Thank You Message */}
+              <div className="form-group" style={{ margin: '1.25rem 0' }}>
+                <label className="form-label" style={{ fontSize: '0.68rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--on-surface-variant)' }}>Thank You Message</label>
+                <input type="text" className="form-input" value={editThankYou} onChange={e => setEditThankYou(e.target.value)} placeholder="Thank you message" style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }} />
+              </div>
+
+              {/* Status Select */}
+              <div className="form-group" style={{ margin: '1.25rem 0' }}>
+                <label className="form-label" style={{ fontSize: '0.68rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--on-surface-variant)' }}>Status</label>
+                <select className="form-select" value={editStatus} onChange={e => setEditStatus(e.target.value as any)} style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)', height: '2.8rem', padding: '0 0.75rem' }}>
+                  <option value="Pending">⏳ Pending</option>
+                  <option value="Paid">✅ Paid</option>
+                </select>
+              </div>
+
+              {/* Summary of invoice calculation */}
+              <div style={{ 
+                margin: '1.5rem 0', 
+                padding: '1.5rem', 
+                background: 'var(--surface-container-lowest)', 
+                borderRadius: '1.25rem', 
+                border: '1px solid var(--outline-variant)',
+                boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.02)'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
+                  <span style={{ color: 'var(--on-surface-variant)', fontSize: '0.92rem', fontWeight: 500 }}>Subtotal</span>
+                  <span style={{ fontWeight: 700 }}>₹{editSubtotal.toFixed(2)}</span>
+                </div>
+                {editDiscount > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
+                    <span style={{ color: 'var(--on-surface-variant)', fontSize: '0.92rem', fontWeight: 500 }}>Discount ({editDiscount}%)</span>
+                    <span style={{ color: 'var(--success)', fontWeight: 700 }}>-₹{editDiscountAmt.toFixed(2)}</span>
+                  </div>
+                )}
+                {editTax > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
+                    <span style={{ color: 'var(--on-surface-variant)', fontSize: '0.92rem', fontWeight: 500 }}>Tax ({editTax}%)</span>
+                    <span style={{ fontWeight: 700 }}>+₹{editTaxAmt.toFixed(2)}</span>
+                  </div>
+                )}
+                <div style={{ 
+                  display: 'flex', 
+                  justifyContent: 'space-between', 
+                  alignItems: 'center', 
+                  background: 'linear-gradient(135deg, var(--primary) 0%, #0284c7 100%)', 
+                  color: 'white', 
+                  padding: '1.25rem', 
+                  borderRadius: '1.125rem',
+                  boxShadow: '0 8px 30px rgba(14, 165, 233, 0.25)'
+                }}>
+                  <span style={{ fontWeight: 600, fontSize: '1.05rem' }}>Payable Amount</span>
+                  <span style={{ fontWeight: 900, fontSize: '1.5rem' }}>₹{editFinalAmount.toFixed(2)}</span>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.85rem' }}>
+                <button type="button" className="btn" onClick={() => setEditingInvoice(null)} style={{ borderRadius: '1rem', fontWeight: 700, padding: '0.8rem 1.75rem', background: 'var(--surface-container)' }}>Cancel</button>
+                <button type="button" className="btn btn-primary" onClick={handleSaveInvoice} style={{ flex: 1, borderRadius: '1rem', fontWeight: 800, padding: '0.8rem 1.5rem', fontSize: '1.05rem', boxShadow: '0 8px 16px rgba(14, 165, 233, 0.25)' }}>
+                  Save Changes
+                </button>
               </div>
             </div>
           </div>
