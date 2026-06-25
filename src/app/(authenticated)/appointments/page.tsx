@@ -457,8 +457,8 @@ export default function AppointmentsPage() {
           notes: current.treatmentType!,
           cost: costPerTooth + (idx === teethCount - 1 ? remainder : 0),
           followUpDate: current.tempFollowUpDate || '',
-          qrCode: current.tempQrCode || undefined,
-          qrCodes: current.tempQrCodes ? current.tempQrCodes.filter((c: string) => c.trim() !== '') : undefined
+          ...(current.tempQrCode ? { qrCode: current.tempQrCode } : {}),
+          ...(current.tempQrCodes && current.tempQrCodes.some((c: string) => c.trim() !== '') ? { qrCodes: current.tempQrCodes.filter((c: string) => c.trim() !== '') } : {})
         });
       });
     }
