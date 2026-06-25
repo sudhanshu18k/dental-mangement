@@ -434,6 +434,14 @@ export default function AppointmentsPage() {
       alert('Please select a patient from the dropdown or add a new one.');
       return;
     }
+    if (!current.date) {
+      alert('Please select a valid date.');
+      return;
+    }
+    if (!current.time) {
+      alert('Please select a valid time.');
+      return;
+    }
     const treatmentsToSave = current.treatments || [];
 
     if (apptModal === 'add' && current.tempTeeth && current.tempTeeth.length > 0 && current.treatmentType) {
@@ -1434,11 +1442,11 @@ export default function AppointmentsPage() {
               <div className="grid grid-2 gap-4">
                 <div className="form-group">
                   <label className="appt-label">Date</label>
-                  <input type="date" required className="form-input" value={current.date || ''} onChange={e => setCurrent({ ...current, date: e.target.value })} />
+                  <input type="date" className="form-input" value={current.date || ''} onChange={e => setCurrent({ ...current, date: e.target.value })} />
                 </div>
                 <div className="form-group">
                   <label className="appt-label">Time</label>
-                  <input type="time" required className="form-input" value={current.time || ''} onChange={e => setCurrent({ ...current, time: e.target.value })} />
+                  <input type="time" className="form-input" value={current.time || ''} onChange={e => setCurrent({ ...current, time: e.target.value })} />
                 </div>
               </div>
 
