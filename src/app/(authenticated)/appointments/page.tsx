@@ -430,6 +430,10 @@ export default function AppointmentsPage() {
 
   const handleSaveAppt = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!current.patientId) {
+      alert('Please select a patient from the dropdown or add a new one.');
+      return;
+    }
     const treatmentsToSave = current.treatments || [];
 
     if (apptModal === 'add' && current.tempTeeth && current.tempTeeth.length > 0 && current.treatmentType) {
@@ -1285,8 +1289,8 @@ export default function AppointmentsPage() {
                     position: 'absolute', right: '0.85rem', top: '50%', transform: `translateY(-50%) rotate(${patientDropdownOpen ? 180 : 0}deg)`,
                     color: 'var(--on-surface-variant)', opacity: 0.4, pointerEvents: 'none', transition: 'transform 0.2s',
                   }} />
-                  {/* Hidden required input for form validation */}
-                  <input type="text" required value={current.patientId || ''} onChange={() => {}} style={{ position: 'absolute', opacity: 0, width: 0, height: 0, pointerEvents: 'none' }} tabIndex={-1} />
+                  {/* Hidden input for form state */}
+                  <input type="text" value={current.patientId || ''} onChange={() => {}} style={{ position: 'absolute', opacity: 0, width: 0, height: 0, pointerEvents: 'none' }} tabIndex={-1} />
                 </div>
 
                 {/* Dropdown */}
