@@ -52,6 +52,17 @@ export type InvoiceItem = {
   amount: number;
 };
 
+export type PaymentTransaction = {
+  id: string;
+  date: string;
+  amount: number;
+  method: 'UPI' | 'Cash' | 'Card' | 'Bank Transfer' | 'Other' | string;
+  refNo?: string;
+  collectedBy?: string;
+  receiptNo?: string;
+  notes?: string;
+};
+
 export type Invoice = {
   id: string;
   appointmentId?: string;
@@ -60,7 +71,7 @@ export type Invoice = {
   discount: number;
   tax: number;
   finalAmount: number;
-  status: 'Paid' | 'Pending';
+  status: 'Paid' | 'Pending' | 'Partially Paid';
   date: string;
   items?: InvoiceItem[];
   notes?: string;
@@ -68,6 +79,8 @@ export type Invoice = {
   patientAge?: string;
   amountInWords?: string;
   thankYouMessage?: string;
+  amountPaid?: number;
+  payments?: PaymentTransaction[];
 };
 
 export type ClinicRole = 'owner' | 'admin' | 'staff';

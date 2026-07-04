@@ -293,7 +293,7 @@ const drawNexoraTemplate = async (
   let finalY = tableFinalY + 16;
 
   // 5. Page Break Check
-  if (finalY + 60 > docHeight) {
+  if (finalY + 75 > docHeight) {
     doc.addPage();
     finalY = 20;
   }
@@ -337,11 +337,28 @@ const drawNexoraTemplate = async (
   doc.text('Total Amount:', docWidth - 80, currentY + 9);
   doc.text(`Rs. ${inv.finalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, docWidth - 20, currentY + 9, { align: 'right' });
 
+  // Add Amount Paid & Balance Due
+  const pdfPaid = inv.status === 'Paid' ? inv.finalAmount : inv.status === 'Pending' ? 0 : (inv.amountPaid || 0);
+  const pdfDue = inv.status === 'Paid' ? 0 : inv.status === 'Pending' ? inv.finalAmount : Math.max(0, inv.finalAmount - (inv.amountPaid || 0));
+
+  currentY += 19;
+  doc.setFontSize(9.5);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(successGreen[0], successGreen[1], successGreen[2]);
+  doc.text('Amount Paid:', docWidth - 75, currentY);
+  doc.text(`Rs. ${pdfPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
+
+  currentY += 6.5;
+  doc.setTextColor(pdfDue > 0 ? warningOrange[0] : textSecondary[0], pdfDue > 0 ? warningOrange[1] : textSecondary[1], pdfDue > 0 ? warningOrange[2] : textSecondary[2]);
+  doc.text('Balance Due:', docWidth - 75, currentY);
+  doc.text(`Rs. ${pdfDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
+
   // QR Code (Left)
   let leftY = finalY;
   const upiId = clinicUPI || 'smilesync@upi';
   const upiName = clinicName;
-  const upiAmount = inv.finalAmount.toFixed(2);
+  const upiAmount = pdfDue > 0 ? pdfDue.toFixed(2) : inv.finalAmount.toFixed(2);
+
   const upiTxnNote = `INV-${inv.id.slice(-6).toUpperCase()}`;
   const upiUrl = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&am=${upiAmount}&cu=INR&tn=${encodeURIComponent(upiTxnNote)}`;
 
@@ -590,7 +607,7 @@ const drawNovaTechTemplate = async (
   let finalY = tableFinalY + 16;
 
   // Page Break check
-  if (finalY + 60 > docHeight) {
+  if (finalY + 75 > docHeight) {
     doc.addPage();
     finalY = 20;
   }
@@ -634,11 +651,28 @@ const drawNovaTechTemplate = async (
   doc.text('Total:', docWidth - 80, currentY + 7);
   doc.text(`Rs. ${inv.finalAmount.toLocaleString('en-IN')}`, docWidth - 20, currentY + 7, { align: 'right' });
 
+  // Add Amount Paid & Balance Due
+  const pdfPaid = inv.status === 'Paid' ? inv.finalAmount : inv.status === 'Pending' ? 0 : (inv.amountPaid || 0);
+  const pdfDue = inv.status === 'Paid' ? 0 : inv.status === 'Pending' ? inv.finalAmount : Math.max(0, inv.finalAmount - (inv.amountPaid || 0));
+
+  currentY += 16;
+  doc.setFontSize(9.5);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(mintGreen[0], mintGreen[1], mintGreen[2]);
+  doc.text('Amount Paid:', docWidth - 75, currentY);
+  doc.text(`Rs. ${pdfPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
+
+  currentY += 6.5;
+  doc.setTextColor(pdfDue > 0 ? [220, 38, 38][0] : textSecondary[0], pdfDue > 0 ? [220, 38, 38][1] : textSecondary[1], pdfDue > 0 ? [220, 38, 38][2] : textSecondary[2]);
+  doc.text('Balance Due:', docWidth - 75, currentY);
+  doc.text(`Rs. ${pdfDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
+
   // QR Code (Left)
   let leftY = finalY;
   const upiId = clinicUPI || 'smilesync@upi';
   const upiName = clinicName;
-  const upiAmount = inv.finalAmount.toFixed(2);
+  const upiAmount = pdfDue > 0 ? pdfDue.toFixed(2) : inv.finalAmount.toFixed(2);
+
   const upiTxnNote = `INV-${inv.id.slice(-6).toUpperCase()}`;
   const upiUrl = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&am=${upiAmount}&cu=INR&tn=${encodeURIComponent(upiTxnNote)}`;
 

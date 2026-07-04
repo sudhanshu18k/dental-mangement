@@ -2,13 +2,16 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { useStore } from '@/store';
-import { IndianRupee, FileDown, Plus, X, Receipt, Trash2, Edit3, Search, SlidersHorizontal, ArrowDown, ArrowUp, ChevronDown, UserPlus, MessageCircle } from 'lucide-react';
-import { Invoice, InvoiceItem, Patient } from '@/types';
+import { useUser } from '@clerk/nextjs';
+import { IndianRupee, FileDown, Plus, X, Receipt, Trash2, Edit3, Search, SlidersHorizontal, ArrowDown, ArrowUp, ChevronDown, UserPlus, MessageCircle, AlertTriangle, Calendar, Info } from 'lucide-react';
+import { Invoice, InvoiceItem, Patient, PaymentTransaction } from '@/types';
 import SubscriptionTab from '@/components/SubscriptionTab';
 import { generateInvoicePDF, convertNumberToWords } from '@/lib/invoicePdf';
 
 export default function BillingPage() {
   const { patients, appointments, invoices, addPatient, updatePatient, addInvoice, updateInvoice, deleteInvoice } = useStore();
+  const { user } = useUser();
+  const currentUserName = user?.fullName || user?.firstName || 'Staff';
 
   /* ── Clinic settings (from Settings → Clinic tab) ── */
   const [clinicName, setClinicName] = useState('SmileSync');
@@ -47,12 +50,33 @@ export default function BillingPage() {
   const [sortBy, setSortBy] = useState<'date' | 'amount'>('date');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
 
-  const [activeTab, setActiveTab] = useState<'invoices' | 'subscription'>('invoices');
+  const [activeTab, setActiveTab] = useState<'invoices' | 'payments' | 'subscription'>('invoices');
+  const [paymentPeriodFilter, setPaymentPeriodFilter] = useState<'All Time' | 'This Week' | 'Today'>('All Time');
+  const [paymentSearchQuery, setPaymentSearchQuery] = useState('');
+
+  /* ── Tab state inside the invoice modal (Details vs Payment History) ── */
+  const [invoiceModalTab, setInvoiceModalTab] = useState<'details' | 'history'>('details');
+
+  /* ── Recording new payment state ── */
+  const [paymentAmount, setPaymentAmount] = useState<number | ''>('');
+  const [paymentMethod, setPaymentMethod] = useState<string>('UPI');
+  const [paymentRef, setPaymentRef] = useState<string>('');
+  const [paymentNotes, setPaymentNotes] = useState<string>('');
+  const [paymentReceipt, setPaymentReceipt] = useState<string>('');
+  const [paymentCollectedBy, setPaymentCollectedBy] = useState<string>('');
+
+  /* ── Initial payment states for new invoice creation ── */
+  const [initialPaymentAmount, setInitialPaymentAmount] = useState<number | ''>('');
+  const [initialPaymentMethod, setInitialPaymentMethod] = useState<string>('UPI');
+  const [initialPaymentRef, setInitialPaymentRef] = useState<string>('');
+  const [initialPaymentNotes, setInitialPaymentNotes] = useState<string>('');
 
   /* ── Modal state ── */
   const [invoiceModal, setInvoiceModal] = useState(false);
   const [modalMode, setModalMode] = useState<'appointment' | 'manual'>('appointment');
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
+  const [previewInvoice, setPreviewInvoice] = useState<Invoice | null>(null);
+
 
   /* ── Appointment-based billing state ── */
   const [selectedApptId, setSelectedApptId] = useState('');
@@ -83,9 +107,12 @@ export default function BillingPage() {
   /* ── Manual Billing Patient Search ── */
   const [manualPatientSearch, setManualPatientSearch] = useState('');
   const [manualPatientDropdownOpen, setManualPatientDropdownOpen] = useState(false);
-  const [billingShowInlineAdd, setBillingShowInlineAdd] = useState(false);
-  const [billingNewName, setBillingNewName] = useState('');
-  const [billingNewPhone, setBillingNewPhone] = useState('');
+
+  /* ── Full "Add New Patient" Modal state ── */
+  const [showBillingAddPatientModal, setShowBillingAddPatientModal] = useState(false);
+  const [billingNewPatientForm, setBillingNewPatientForm] = useState<Partial<Patient>>({
+    name: '', phone: '', email: '', dob: '', gender: '', address: '', medicalHistory: '', allergies: '', bloodGroup: ''
+  });
 
   const filteredPatients = useMemo(() => {
     if (!manualPatientSearch.trim()) return patients;
@@ -96,31 +123,39 @@ export default function BillingPage() {
     );
   }, [patients, manualPatientSearch]);
 
-  const handleAddNewPatient = () => {
-    const name = billingNewName.trim() || manualPatientSearch.trim();
+  const openBillingAddPatientModal = () => {
+    setBillingNewPatientForm({
+      name: manualPatientSearch.trim(), phone: '', email: '', dob: '', gender: '', address: '', medicalHistory: '', allergies: '', bloodGroup: ''
+    });
+    setManualPatientDropdownOpen(false);
+    setShowBillingAddPatientModal(true);
+  };
+
+  const handleAddNewPatient = (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = (billingNewPatientForm.name || '').trim();
     if (!name) return;
     const newId = 'p' + Date.now() + Math.random().toString(36).slice(2, 6);
     const newPatient: Patient = {
       id: newId,
       name,
-      phone: billingNewPhone.trim(),
-      email: '',
-      dob: '',
-      gender: 'Other',
-      address: '',
-      medicalHistory: '',
-      allergies: '',
+      phone: (billingNewPatientForm.phone || '').trim(),
+      email: (billingNewPatientForm.email || '').trim(),
+      dob: billingNewPatientForm.dob || '',
+      gender: billingNewPatientForm.gender || 'Other',
+      address: (billingNewPatientForm.address || '').trim(),
+      medicalHistory: (billingNewPatientForm.medicalHistory || '').trim(),
+      allergies: (billingNewPatientForm.allergies || '').trim(),
       age: '',
-      bloodGroup: '',
+      bloodGroup: billingNewPatientForm.bloodGroup || '',
       createdAt: new Date().toISOString()
     };
     addPatient(newPatient);
     setManualPatientId(newId);
     setManualPatientSearch(`${newPatient.name} (${newPatient.phone || 'New'})`);
     setManualPatientDropdownOpen(false);
-    setBillingShowInlineAdd(false);
-    setBillingNewName('');
-    setBillingNewPhone('');
+    setShowBillingAddPatientModal(false);
+    setBillingNewPatientForm({ name: '', phone: '', email: '', dob: '', gender: '', address: '', medicalHistory: '', allergies: '', bloodGroup: '' });
   };
 
   /* ── Derived: appointment-based ── */
@@ -140,6 +175,51 @@ export default function BillingPage() {
   const manualDiscountAmt = manualSubtotal * manualDiscount / 100;
   const manualTaxAmt = (manualSubtotal - manualDiscountAmt) * manualTax / 100;
   const manualFinal = manualSubtotal - manualDiscountAmt + manualTaxAmt;
+
+  const allPayments = useMemo(() => {
+    const list: Array<PaymentTransaction & { invoiceId: string; patientName: string }> = [];
+    invoices.forEach(inv => {
+      const patient = patients.find(p => p.id === inv.patientId);
+      const name = patient?.name || 'Unknown';
+      if (inv.payments && Array.isArray(inv.payments)) {
+        inv.payments.forEach(p => {
+          list.push({
+            ...p,
+            invoiceId: inv.id,
+            patientName: name
+          });
+        });
+      }
+    });
+    return list.sort((a, b) => b.date.localeCompare(a.date));
+  }, [invoices, patients]);
+
+  const filteredPaymentsList = useMemo(() => {
+    return allPayments.filter(p => {
+      if (paymentPeriodFilter === 'Today') {
+        const today = new Date().toISOString().split('T')[0];
+        if (p.date !== today) return false;
+      } else if (paymentPeriodFilter === 'This Week') {
+        const pDate = new Date(p.date);
+        const diffTime = Math.abs(new Date().getTime() - pDate.getTime());
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        if (diffDays > 7) return false;
+      }
+
+      if (paymentSearchQuery.trim()) {
+        const q = paymentSearchQuery.toLowerCase();
+        return (
+          p.patientName.toLowerCase().includes(q) ||
+          p.method.toLowerCase().includes(q) ||
+          (p.receiptNo && p.receiptNo.toLowerCase().includes(q)) ||
+          (p.refNo && p.refNo.toLowerCase().includes(q)) ||
+          (p.notes && p.notes.toLowerCase().includes(q))
+        );
+      }
+
+      return true;
+    });
+  }, [allPayments, paymentPeriodFilter, paymentSearchQuery]);
 
   // Pre-fill gender/age for appointment
   useEffect(() => {
@@ -188,6 +268,17 @@ export default function BillingPage() {
     setPatientAge('');
     setAmountInWords('');
     setThankYouMessage(clinicName ? `Thank you for choosing ${clinicName}.` : 'Thank you for choosing us.');
+    setInvoiceModalTab('details');
+    setPaymentAmount('');
+    setPaymentMethod('UPI');
+    setPaymentRef('');
+    setPaymentNotes('');
+    setPaymentReceipt('');
+    setPaymentCollectedBy('');
+    setInitialPaymentAmount('');
+    setInitialPaymentMethod('UPI');
+    setInitialPaymentRef('');
+    setInitialPaymentNotes('');
     setEditingInvoiceId(null);
   };
 
@@ -211,6 +302,26 @@ export default function BillingPage() {
   const handleGenerateFromAppt = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedAppt) return;
+
+    const existingInv = editingInvoiceId ? invoices.find(i => i.id === editingInvoiceId) : null;
+    const paidAmt = existingInv ? (existingInv.amountPaid || 0) : (Number(initialPaymentAmount) || 0);
+    const initialPayments: PaymentTransaction[] = !existingInv && (Number(initialPaymentAmount) || 0) > 0 ? [{
+      id: 'pay_' + Date.now(),
+      date: new Date().toISOString().split('T')[0],
+      amount: Number(initialPaymentAmount) || 0,
+      method: initialPaymentMethod,
+      refNo: initialPaymentRef,
+      collectedBy: currentUserName,
+      receiptNo: 'REC-' + Date.now().toString().slice(-6).toUpperCase(),
+      notes: initialPaymentNotes
+    }] : [];
+
+    const paymentsList = existingInv ? (existingInv.payments || []) : initialPayments;
+    const statusVal: Invoice['status'] = paidAmt >= finalAmount 
+      ? 'Paid' 
+      : paidAmt > 0 
+        ? 'Partially Paid' 
+        : 'Pending';
     
     const invoiceData = {
       appointmentId: selectedAppt.id,
@@ -219,12 +330,14 @@ export default function BillingPage() {
       discount,
       tax,
       finalAmount,
-      status: 'Pending' as const,
+      status: statusVal,
       date: new Date().toISOString().split('T')[0],
       patientGender,
       patientAge,
       amountInWords,
       thankYouMessage,
+      amountPaid: paidAmt,
+      payments: paymentsList,
     };
 
     // Update patient record with new age/gender if edited
@@ -256,13 +369,33 @@ export default function BillingPage() {
     e.preventDefault();
     if (!manualPatientId || manualItems.every(i => !i.description && !i.amount)) return;
     
+    const existingInv = editingInvoiceId ? invoices.find(i => i.id === editingInvoiceId) : null;
+    const paidAmt = existingInv ? (existingInv.amountPaid || 0) : (Number(initialPaymentAmount) || 0);
+    const initialPayments: PaymentTransaction[] = !existingInv && (Number(initialPaymentAmount) || 0) > 0 ? [{
+      id: 'pay_' + Date.now(),
+      date: new Date().toISOString().split('T')[0],
+      amount: Number(initialPaymentAmount) || 0,
+      method: initialPaymentMethod,
+      refNo: initialPaymentRef,
+      collectedBy: currentUserName,
+      receiptNo: 'REC-' + Date.now().toString().slice(-6).toUpperCase(),
+      notes: initialPaymentNotes
+    }] : [];
+
+    const paymentsList = existingInv ? (existingInv.payments || []) : initialPayments;
+    const statusVal: Invoice['status'] = paidAmt >= manualFinal 
+      ? 'Paid' 
+      : paidAmt > 0 
+        ? 'Partially Paid' 
+        : 'Pending';
+
     const invoiceData = {
       patientId: manualPatientId,
       treatmentCost: manualSubtotal,
       discount: manualDiscount,
       tax: manualTax,
       finalAmount: manualFinal,
-      status: 'Pending' as const,
+      status: statusVal,
       date: new Date().toISOString().split('T')[0],
       items: manualItems.filter(i => i.description || i.amount > 0),
       notes: manualNotes,
@@ -270,6 +403,8 @@ export default function BillingPage() {
       patientAge,
       amountInWords,
       thankYouMessage,
+      amountPaid: paidAmt,
+      payments: paymentsList,
     };
 
     // Update patient record with new age/gender if edited
@@ -325,6 +460,77 @@ export default function BillingPage() {
     }
     setInvoiceModal(true);
   };
+
+  const handleRecordPayment = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingInvoiceId || !paymentAmount) return;
+
+    const invoice = invoices.find(i => i.id === editingInvoiceId);
+    if (!invoice) return;
+
+    const amt = Number(paymentAmount);
+    if (amt <= 0) return;
+
+    const newPayment: PaymentTransaction = {
+      id: 'pay_' + Date.now(),
+      date: new Date().toISOString().split('T')[0],
+      amount: amt,
+      method: paymentMethod,
+      refNo: paymentRef || '',
+      collectedBy: paymentCollectedBy || currentUserName,
+      receiptNo: paymentReceipt || 'REC-' + Date.now().toString().slice(-6).toUpperCase(),
+      notes: paymentNotes || ''
+    };
+
+    const updatedPayments = [...(invoice.payments || []), newPayment];
+    updatedPayments.sort((a, b) => a.date.localeCompare(b.date));
+
+    const totalPaid = updatedPayments.reduce((sum, p) => sum + p.amount, 0);
+    const finalAmt = invoice.finalAmount;
+    const newStatus: Invoice['status'] = totalPaid >= finalAmt 
+      ? 'Paid' 
+      : totalPaid > 0 
+        ? 'Partially Paid' 
+        : 'Pending';
+
+    updateInvoice(invoice.id, {
+      payments: updatedPayments,
+      amountPaid: totalPaid,
+      status: newStatus
+    });
+
+    setPaymentAmount('');
+    setPaymentRef('');
+    setPaymentNotes('');
+    setPaymentReceipt('');
+    setPaymentCollectedBy(currentUserName);
+  };
+
+  const handleCancelPayment = (invoice: Invoice, paymentId: string, idx: number) => {
+    if (!window.confirm("Are you sure you want to cancel this payment transaction? This will restore the balance due.")) return;
+
+    const updatedPayments = (invoice.payments || []).filter((p, i) => {
+      if (paymentId && p.id) {
+        return p.id !== paymentId;
+      }
+      return i !== idx;
+    });
+
+    const newAmountPaid = updatedPayments.reduce((sum, p) => sum + p.amount, 0);
+    const finalAmt = invoice.finalAmount;
+    const newStatus: Invoice['status'] = newAmountPaid >= finalAmt 
+      ? 'Paid' 
+      : newAmountPaid > 0 
+        ? 'Partially Paid' 
+        : 'Pending';
+
+    updateInvoice(invoice.id, {
+      payments: updatedPayments,
+      amountPaid: newAmountPaid,
+      status: newStatus
+    });
+  };
+
 
   /* ── PDF Download (shared) ── */
   const handleDownloadPDF = async (inv: Invoice, template: 'nexora' | 'novatech', watermark: boolean) => {
@@ -643,8 +849,14 @@ Thank you for choosing ${clinicName}!`;
     const url = `https://wa.me/${phoneStr}?text=${encodedMessage}`;
     window.open(url, '_blank');
   };
-  const totalRevenue = invoices.filter(i => i.status === 'Paid').reduce((a, i) => a + i.finalAmount, 0);
-  const totalPending = invoices.filter(i => i.status === 'Pending').reduce((a, i) => a + i.finalAmount, 0);
+  const totalRevenue = invoices.reduce((a, i) => {
+    const paid = i.status === 'Paid' ? i.finalAmount : i.status === 'Pending' ? 0 : (i.amountPaid || 0);
+    return a + paid;
+  }, 0);
+  const totalPending = invoices.reduce((a, i) => {
+    const due = i.status === 'Paid' ? 0 : i.status === 'Pending' ? i.finalAmount : Math.max(0, i.finalAmount - (i.amountPaid || 0));
+    return a + due;
+  }, 0);
 
   /* ── Filtered & sorted invoices ── */
   const filteredInvoices = useMemo(() => {
@@ -755,6 +967,22 @@ Thank you for choosing ${clinicName}!`;
           Patient Invoices
         </button>
         <button
+          onClick={() => setActiveTab('payments')}
+          style={{
+            background: 'transparent',
+            border: 'none',
+            padding: '0.5rem 1rem',
+            fontSize: '1rem',
+            fontWeight: activeTab === 'payments' ? 800 : 600,
+            color: activeTab === 'payments' ? 'var(--primary)' : 'var(--on-surface-variant)',
+            borderBottom: activeTab === 'payments' ? '2px solid var(--primary)' : '2px solid transparent',
+            cursor: 'pointer',
+            transition: 'all 0.2s'
+          }}
+        >
+          Payments History Log
+        </button>
+        <button
           onClick={() => setActiveTab('subscription')}
           style={{
             background: 'transparent',
@@ -772,7 +1000,7 @@ Thank you for choosing ${clinicName}!`;
         </button>
       </div>
 
-      {activeTab === 'invoices' ? (
+      {activeTab === 'invoices' && (
         <>
           {/* ── Stats Section ── */}
       <div className="grid grid-3 gap-6" style={{ marginBottom: '2.5rem' }}>
@@ -949,7 +1177,7 @@ Thank you for choosing ${clinicName}!`;
           <table style={{ borderCollapse: 'separate', borderSpacing: 0, width: '100%' }}>
             <thead>
               <tr style={{ background: 'var(--surface-container)', borderBottom: '1px solid var(--outline-variant)' }}>
-                {['ID', 'Issue Date', 'Patient Name', 'Type', 'Subtotal', 'Discount', 'Payable', 'Status', 'Actions'].map((h, i) => (
+                {['ID', 'Issue Date', 'Patient Name', 'Type', 'Subtotal', 'Discount', 'Payable', 'Paid', 'Due', 'Status', 'Actions'].map((h, i) => (
                   <th key={i} style={{ 
                     padding: '1.25rem 1.5rem', 
                     fontSize: '0.75rem', 
@@ -967,7 +1195,7 @@ Thank you for choosing ${clinicName}!`;
             <tbody style={{ fontSize: '0.9rem' }}>
               {filteredInvoices.length === 0 ? (
                 <tr>
-                  <td colSpan={10} style={{ padding: '5rem 2rem', textAlign: 'center' }}>
+                  <td colSpan={11} style={{ padding: '5rem 2rem', textAlign: 'center' }}>
                     <div style={{ opacity: 0.4, marginBottom: '1rem', color: 'var(--on-surface-variant)' }}><Receipt size={48} /></div>
                     <p style={{ fontWeight: 600, color: 'var(--on-surface-variant)' }}>
                       {invoices.length === 0 ? 'No invoice history available.' : 'No invoices match your filters.'}
@@ -996,7 +1224,26 @@ Thank you for choosing ${clinicName}!`;
                   const isManual = !inv.appointmentId;
                   return (
                     <tr key={inv.id} style={{ borderBottom: '1px solid var(--outline-variant)', transition: 'background 0.2s', color: 'var(--on-surface)' }} className="hover-row">
-                      <td style={{ padding: '1.25rem 1.5rem', fontWeight: 700, color: 'var(--primary)', fontFamily: 'monospace' }}>#{inv.id.slice(-6).toUpperCase()}</td>
+                      <td style={{ padding: '1.25rem 1.5rem', fontFamily: 'monospace' }}>
+                        <button
+                          onClick={() => setPreviewInvoice(inv)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: 'var(--primary)',
+                            cursor: 'pointer',
+                            fontWeight: 700,
+                            padding: 0,
+                            fontFamily: 'inherit',
+                            fontSize: 'inherit',
+                            textDecoration: 'underline'
+                          }}
+                          title="View Invoice Preview"
+                        >
+                          #{inv.id.slice(-6).toUpperCase()}
+                        </button>
+                      </td>
+
                       <td style={{ padding: '1.25rem 1.5rem', color: 'var(--on-surface-variant)', fontWeight: 500 }}>{inv.date}</td>
                       <td style={{ padding: '1.25rem 1.5rem', fontWeight: 600 }}>{patient?.name || 'Unknown'}</td>
                       <td style={{ padding: '1.25rem 1.5rem' }}>
@@ -1019,12 +1266,26 @@ Thank you for choosing ${clinicName}!`;
                       <td style={{ padding: '1.25rem 1.5rem', fontWeight: 500 }}>₹{inv.treatmentCost.toLocaleString()}</td>
                       <td style={{ padding: '1.25rem 1.5rem', color: inv.discount > 0 ? 'var(--success)' : 'var(--on-surface-variant)', fontWeight: 600 }}>{inv.discount}%</td>
                       <td style={{ padding: '1.25rem 1.5rem', fontWeight: 800, fontSize: '1rem' }}>₹{inv.finalAmount.toLocaleString()}</td>
+                      <td style={{ padding: '1.25rem 1.5rem', fontWeight: 600, color: 'var(--success)' }}>
+                        ₹{(inv.status === 'Paid' ? inv.finalAmount : inv.status === 'Pending' ? 0 : (inv.amountPaid || 0)).toLocaleString()}
+                      </td>
+                      <td style={{ padding: '1.25rem 1.5rem', fontWeight: 700, color: (inv.status === 'Paid' ? 0 : inv.status === 'Pending' ? inv.finalAmount : Math.max(0, inv.finalAmount - (inv.amountPaid || 0))) > 0 ? 'var(--danger)' : 'var(--on-surface-variant)' }}>
+                        ₹{(inv.status === 'Paid' ? 0 : inv.status === 'Pending' ? inv.finalAmount : Math.max(0, inv.finalAmount - (inv.amountPaid || 0))).toLocaleString()}
+                      </td>
                       <td style={{ padding: '1.25rem 1.5rem' }}>
                         <select
                           className="status-select"
                           style={{
-                            background: inv.status === 'Paid' ? 'var(--success-bg)' : 'var(--warning-bg)',
-                            color: inv.status === 'Paid' ? 'var(--success)' : 'var(--warning)',
+                            background: inv.status === 'Paid' 
+                              ? 'var(--success-bg)' 
+                              : inv.status === 'Partially Paid' 
+                                ? '#f3e8ff' 
+                                : 'var(--warning-bg)',
+                            color: inv.status === 'Paid' 
+                              ? 'var(--success)' 
+                              : inv.status === 'Partially Paid' 
+                                ? '#7e22ce' 
+                                : 'var(--warning)',
                             borderRadius: '0.75rem',
                             padding: '0.4rem 0.75rem',
                             fontSize: '0.8rem',
@@ -1034,9 +1295,20 @@ Thank you for choosing ${clinicName}!`;
                             WebkitAppearance: 'none'
                           }}
                           value={inv.status}
-                          onChange={e => updateInvoice(inv.id, { status: e.target.value as Invoice['status'] })}
+                          onChange={e => {
+                            const newStatus = e.target.value as Invoice['status'];
+                            if (newStatus === 'Paid') {
+                              updateInvoice(inv.id, { status: 'Paid', amountPaid: inv.finalAmount });
+                            } else if (newStatus === 'Pending') {
+                              updateInvoice(inv.id, { status: 'Pending', amountPaid: 0 });
+                            } else if (newStatus === 'Partially Paid') {
+                              openEditInvoice(inv);
+                              setInvoiceModalTab('history');
+                            }
+                          }}
                         >
                           <option value="Paid">● Paid</option>
+                          <option value="Partially Paid">● Partial</option>
                           <option value="Pending">● Unpaid</option>
                         </select>
                       </td>
@@ -1085,7 +1357,122 @@ Thank you for choosing ${clinicName}!`;
         </div>
       </div>
         </>
-      ) : (
+      )}
+
+      {activeTab === 'payments' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+          {/* Toolbar and filter for Payments */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '1rem',
+            flexWrap: 'wrap'
+          }}>
+            <div style={{ display: 'flex', gap: '0.35rem', background: 'var(--surface-container-low)', padding: '0.3rem', borderRadius: '0.75rem', border: '1px solid var(--outline-variant)' }}>
+              {(['All Time', 'This Week', 'Today'] as const).map(period => (
+                <button
+                  key={period}
+                  onClick={() => setPaymentPeriodFilter(period)}
+                  style={{
+                    border: 'none',
+                    padding: '0.45rem 0.85rem',
+                    borderRadius: '0.5rem',
+                    fontWeight: 700,
+                    fontSize: '0.78rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s',
+                    background: paymentPeriodFilter === period ? 'white' : 'transparent',
+                    color: paymentPeriodFilter === period ? 'var(--primary)' : 'var(--on-surface-variant)',
+                    boxShadow: paymentPeriodFilter === period ? '0 2px 8px rgba(0,0,0,0.06)' : 'none',
+                  }}
+                >
+                  {period}
+                </button>
+              ))}
+            </div>
+            
+            <div style={{ flex: 1, minWidth: '280px', position: 'relative' }}>
+              <Search size={16} style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--on-surface-variant)', opacity: 0.5 }} />
+              <input
+                className="form-input"
+                placeholder="Search payments by Patient, Receipt, Method..."
+                value={paymentSearchQuery}
+                onChange={e => setPaymentSearchQuery(e.target.value)}
+                style={{ paddingLeft: '2.5rem', borderRadius: '0.75rem', height: '2.5rem', border: '1px solid var(--outline-variant)' }}
+              />
+            </div>
+          </div>
+
+          {/* Payments Table */}
+          <div className="card" style={{ 
+            padding: 0, 
+            overflow: 'hidden', 
+            borderRadius: '1.5rem', 
+            border: '1px solid var(--outline-variant)',
+            background: 'var(--surface-container-lowest)',
+            boxShadow: '0 4px 20px var(--shadow-color, rgba(0,0,0,0.03))'
+          }}>
+            <div className="table-wrapper" style={{ border: 'none', borderRadius: 0 }}>
+              <table style={{ borderCollapse: 'separate', borderSpacing: 0, width: '100%' }}>
+                <thead>
+                  <tr style={{ background: 'var(--surface-container)', borderBottom: '1px solid var(--outline-variant)' }}>
+                    {['Date', 'Invoice #', 'Patient Name', 'Amount', 'Method', 'Receipt #', 'Ref #', 'Collected By', 'Notes'].map((h, i) => (
+                      <th key={i} style={{ 
+                        padding: '1.25rem 1.5rem', 
+                        fontSize: '0.75rem', 
+                        fontWeight: 800, 
+                        color: 'var(--on-surface-variant)', 
+                        textTransform: 'uppercase', 
+                        letterSpacing: '0.05em',
+                        textAlign: 'left'
+                      }}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody style={{ fontSize: '0.9rem' }}>
+                  {filteredPaymentsList.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} style={{ padding: '5rem 2rem', textAlign: 'center', color: 'var(--on-surface-variant)' }}>
+                        <div style={{ opacity: 0.4, marginBottom: '1rem' }}><IndianRupee size={48} /></div>
+                        <p style={{ fontWeight: 600 }}>No payments found matching your criteria.</p>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredPaymentsList.map((p, idx) => (
+                      <tr key={p.id || idx} style={{ borderBottom: '1px solid var(--outline-variant)', transition: 'background 0.2s', color: 'var(--on-surface)' }} className="hover-row">
+                        <td style={{ padding: '1.25rem 1.5rem', fontWeight: 600 }}>{p.date}</td>
+                        <td style={{ padding: '1.25rem 1.5rem', fontFamily: 'monospace', fontWeight: 700, color: 'var(--primary)' }}>
+                          #{p.invoiceId.slice(-6).toUpperCase()}
+                        </td>
+                        <td style={{ padding: '1.25rem 1.5rem', fontWeight: 600 }}>{p.patientName}</td>
+                        <td style={{ padding: '1.25rem 1.5rem', fontWeight: 800, color: 'var(--success)' }}>₹{p.amount.toLocaleString()}</td>
+                        <td style={{ padding: '1.25rem 1.5rem' }}>
+                          <span style={{
+                            padding: '0.35rem 0.75rem',
+                            borderRadius: '0.75rem',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            background: 'var(--info-bg)',
+                            color: 'var(--primary)'
+                          }}>{p.method}</span>
+                        </td>
+                        <td style={{ padding: '1.25rem 1.5rem', fontFamily: 'monospace', fontWeight: 600 }}>{p.receiptNo}</td>
+                        <td style={{ padding: '1.25rem 1.5rem' }}>{p.refNo || '-'}</td>
+                        <td style={{ padding: '1.25rem 1.5rem', fontWeight: 500 }}>{p.collectedBy}</td>
+                        <td style={{ padding: '1.25rem 1.5rem', color: 'var(--on-surface-variant)' }}>{p.notes || '-'}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'subscription' && (
         <SubscriptionTab />
       )}
 
@@ -1147,66 +1534,326 @@ Thank you for choosing ${clinicName}!`;
             </div>
 
             {/* ── Tab Switcher ── */}
-            <div style={{
-              display: 'flex',
-              gap: '0.35rem',
-              borderRadius: '1rem',
-              background: 'var(--surface-container, #f1f5f9)',
-              padding: '0.4rem',
-              margin: '0 1.75rem 1.5rem',
-              border: '1px solid var(--outline-variant, #e2e8f0)'
-            }}>
-              <button
-                type="button"
-                onClick={() => setModalMode('appointment')}
-                style={{
-                  flex: 1,
-                  padding: '0.8rem 1rem',
-                  borderRadius: '0.75rem',
-                  border: 'none',
-                  fontWeight: 700,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer',
-                  transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                  background: modalMode === 'appointment' ? 'var(--surface-container-lowest, #fff)' : 'transparent',
-                  color: modalMode === 'appointment' ? 'var(--primary)' : 'var(--on-surface-variant, #64748b)',
-                  boxShadow: modalMode === 'appointment' ? '0 4px 15px rgba(0,0,0,0.06)' : 'none',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '0.5rem'
-                }}
-              >
-                <Receipt size={16} /> From Visit
-              </button>
-              <button
-                type="button"
-                onClick={() => setModalMode('manual')}
-                style={{
-                  flex: 1,
-                  padding: '0.8rem 1rem',
-                  borderRadius: '0.75rem',
-                  border: 'none',
-                  fontWeight: 700,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer',
-                  transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                  background: modalMode === 'manual' ? 'var(--surface-container-lowest, #fff)' : 'transparent',
-                  color: modalMode === 'manual' ? '#8b5cf6' : 'var(--on-surface-variant, #64748b)',
-                  boxShadow: modalMode === 'manual' ? '0 4px 15px rgba(139, 92, 246, 0.1)' : 'none',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '0.5rem'
-                }}
-              >
-                <Plus size={16} /> Manual
-              </button>
-            </div>
+            {editingInvoiceId ? (
+              <div style={{
+                display: 'flex',
+                gap: '0.35rem',
+                borderRadius: '1rem',
+                background: 'var(--surface-container, #f1f5f9)',
+                padding: '0.4rem',
+                margin: '0 1.75rem 1.5rem',
+                border: '1px solid var(--outline-variant, #e2e8f0)'
+              }}>
+                <button
+                  type="button"
+                  onClick={() => setInvoiceModalTab('details')}
+                  style={{
+                    flex: 1,
+                    padding: '0.8rem 1rem',
+                    borderRadius: '0.75rem',
+                    border: 'none',
+                    fontWeight: 700,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                    background: invoiceModalTab === 'details' ? 'var(--surface-container-lowest, #fff)' : 'transparent',
+                    color: invoiceModalTab === 'details' ? 'var(--primary)' : 'var(--on-surface-variant, #64748b)',
+                    boxShadow: invoiceModalTab === 'details' ? '0 4px 15px rgba(0,0,0,0.06)' : 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.5rem',
+                  }}
+                >
+                  <Receipt size={16} /> Bill Details
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInvoiceModalTab('history');
+                    setPaymentCollectedBy(currentUserName);
+                  }}
+                  style={{
+                    flex: 1,
+                    padding: '0.8rem 1rem',
+                    borderRadius: '0.75rem',
+                    border: 'none',
+                    fontWeight: 700,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                    background: invoiceModalTab === 'history' ? 'var(--surface-container-lowest, #fff)' : 'transparent',
+                    color: invoiceModalTab === 'history' ? 'var(--primary)' : 'var(--on-surface-variant, #64748b)',
+                    boxShadow: invoiceModalTab === 'history' ? '0 4px 15px rgba(0,0,0,0.06)' : 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.5rem',
+                  }}
+                >
+                  <IndianRupee size={16} /> Payment History
+                </button>
+              </div>
+            ) : (
+              <div style={{
+                display: 'flex',
+                gap: '0.35rem',
+                borderRadius: '1rem',
+                background: 'var(--surface-container, #f1f5f9)',
+                padding: '0.4rem',
+                margin: '0 1.75rem 1.5rem',
+                border: '1px solid var(--outline-variant, #e2e8f0)'
+              }}>
+                <button
+                  type="button"
+                  onClick={() => setModalMode('appointment')}
+                  style={{
+                    flex: 1,
+                    padding: '0.8rem 1rem',
+                    borderRadius: '0.75rem',
+                    border: 'none',
+                    fontWeight: 700,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                    background: modalMode === 'appointment' ? 'var(--surface-container-lowest, #fff)' : 'transparent',
+                    color: modalMode === 'appointment' ? 'var(--primary)' : 'var(--on-surface-variant, #64748b)',
+                    boxShadow: modalMode === 'appointment' ? '0 4px 15px rgba(0,0,0,0.06)' : 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.5rem'
+                  }}
+                >
+                  <Receipt size={16} /> From Visit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModalMode('manual')}
+                  style={{
+                    flex: 1,
+                    padding: '0.8rem 1rem',
+                    borderRadius: '0.75rem',
+                    border: 'none',
+                    fontWeight: 700,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                    background: modalMode === 'manual' ? 'var(--surface-container-lowest, #fff)' : 'transparent',
+                    color: modalMode === 'manual' ? '#8b5cf6' : 'var(--on-surface-variant, #64748b)',
+                    boxShadow: modalMode === 'manual' ? '0 4px 15px rgba(139, 92, 246, 0.1)' : 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.5rem'
+                  }}
+                >
+                  <Plus size={16} /> Manual
+                </button>
+              </div>
+            )}
 
-            {/* ═══ Appointment-based form ═══ */}
-            {modalMode === 'appointment' && (
-              <form onSubmit={handleGenerateFromAppt} style={{ padding: '0 1.75rem 1.75rem' }}>
+            {editingInvoiceId && invoiceModalTab === 'history' ? (
+              <div style={{ padding: '0 1.75rem 1.75rem' }}>
+                {(() => {
+                  const inv = invoices.find(i => i.id === editingInvoiceId);
+                  if (!inv) return <p>Invoice not found.</p>;
+                  const paid = inv.amountPaid || 0;
+                  const total = inv.finalAmount;
+                  const due = Math.max(0, total - paid);
+                  
+                  return (
+                    <div>
+                      {/* Summary Banner */}
+                      <div style={{
+                        background: 'var(--surface-container-low)',
+                        borderRadius: '1.25rem',
+                        padding: '1.25rem',
+                        border: '1px solid var(--outline-variant)',
+                        marginBottom: '1.5rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.5rem'
+                      }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <span style={{ color: 'var(--on-surface-variant)', fontWeight: 650, fontSize: '0.9rem' }}>Invoice Total</span>
+                          <span style={{ fontWeight: 800, fontSize: '0.95rem' }}>₹{total.toLocaleString()}</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                          <span style={{ color: 'var(--success)', fontWeight: 650, fontSize: '0.9rem' }}>Total Paid</span>
+                          <span style={{ fontWeight: 800, color: 'var(--success)', fontSize: '0.95rem' }}>₹{paid.toLocaleString()}</span>
+                        </div>
+                        <div style={{ height: '1px', background: 'var(--outline-variant)', margin: '0.25rem 0' }} />
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span style={{ color: due > 0 ? 'var(--danger)' : 'var(--on-surface-variant)', fontWeight: 800, fontSize: '1rem' }}>Balance Due</span>
+                          <span style={{ fontWeight: 900, color: due > 0 ? 'var(--danger)' : 'var(--on-surface)', fontSize: '1.25rem' }}>₹{due.toLocaleString()}</span>
+                        </div>
+                      </div>
+
+                      {/* Payment History List */}
+                      <h4 style={{ fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--on-surface-variant)', marginBottom: '0.75rem', letterSpacing: '0.05em' }}>
+                        Payment Transactions
+                      </h4>
+                      {(!inv.payments || inv.payments.length === 0) ? (
+                        <div style={{ padding: '1.5rem', textAlign: 'center', background: 'var(--surface-container-lowest)', borderRadius: '1rem', border: '1.5px dashed var(--outline-variant)', color: 'var(--on-surface-variant)', marginBottom: '1.5rem' }}>
+                          No payment transactions recorded yet.
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1.5rem', maxHeight: '200px', overflowY: 'auto', paddingRight: '0.25rem' }}>
+                          {inv.payments.map((p, idx) => (
+                            <div key={p.id || idx} style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              padding: '0.75rem 1rem',
+                              background: 'var(--surface-container-lowest)',
+                              border: '1px solid var(--outline-variant)',
+                              borderRadius: '0.875rem'
+                            }}>
+                              <div>
+                                <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>₹{p.amount.toLocaleString()}</div>
+                                <div style={{ fontSize: '0.75rem', color: 'var(--on-surface-variant)', marginTop: '0.15rem' }}>
+                                  {p.date} • <span style={{ textTransform: 'uppercase', fontWeight: 600 }}>{p.method}</span>
+                                </div>
+                                {p.notes && <div style={{ fontSize: '0.72rem', color: 'var(--on-surface-variant)', fontStyle: 'italic', marginTop: '0.15rem' }}>Note: {p.notes}</div>}
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                <div style={{ textAlign: 'right', fontSize: '0.75rem', color: 'var(--on-surface-variant)' }}>
+                                  <div style={{ fontWeight: 600 }}>{p.receiptNo}</div>
+                                  {p.refNo && <div style={{ opacity: 0.8 }}>Ref: {p.refNo}</div>}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCancelPayment(inv, p.id || '', idx)}
+                                  style={{
+                                    background: 'none',
+                                    border: 'none',
+                                    color: 'var(--danger, #ef4444)',
+                                    cursor: 'pointer',
+                                    padding: '0.35rem',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    borderRadius: '50%',
+                                    transition: 'background 0.2s'
+                                  }}
+                                  title="Cancel Payment Transaction"
+                                  onMouseEnter={e => e.currentTarget.style.background = 'rgba(239, 68, 68, 0.08)'}
+                                  onMouseLeave={e => e.currentTarget.style.background = 'none'}
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              </div>
+                            </div>
+
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Add New Payment Form */}
+                      {due > 0 ? (
+                        <form onSubmit={handleRecordPayment} style={{
+                          background: 'var(--surface-container-low)',
+                          border: '1px solid var(--outline-variant)',
+                          borderRadius: '1.25rem',
+                          padding: '1.25rem',
+                          marginTop: '1.5rem'
+                        }}>
+                          <h4 style={{ margin: '0 0 1rem', fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--on-surface)' }}>
+                            Record New Payment
+                          </h4>
+                          <div className="grid grid-2 gap-3">
+                            <div className="form-group" style={{ marginBottom: 0 }}>
+                              <label className="form-label" style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 850 }}>Amount Paid Today (₹) *</label>
+                              <input
+                                type="number"
+                                required
+                                min="0.01"
+                                step="any"
+                                max={due}
+                                className="form-input"
+                                placeholder="0.00"
+                                value={paymentAmount}
+                                onChange={e => setPaymentAmount(e.target.value ? Number(e.target.value) : '')}
+                                style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }}
+                              />
+                            </div>
+                            <div className="form-group" style={{ marginBottom: 0 }}>
+                              <label className="form-label" style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 850 }}>Payment Method</label>
+                              <select
+                                className="form-select"
+                                value={paymentMethod}
+                                onChange={e => setPaymentMethod(e.target.value)}
+                                style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }}
+                              >
+                                <option value="UPI">UPI</option>
+                                <option value="Cash">Cash</option>
+                                <option value="Card">Card</option>
+                                <option value="Bank Transfer">Bank Transfer</option>
+                                <option value="Other">Other</option>
+                              </select>
+                            </div>
+                          </div>
+                          <div className="grid grid-2 gap-3" style={{ marginTop: '0.75rem' }}>
+                            <div className="form-group" style={{ marginBottom: 0 }}>
+                              <label className="form-label" style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 850 }}>Ref / Txn Number</label>
+                              <input
+                                type="text"
+                                className="form-input"
+                                placeholder="e.g. UPI Ref Id"
+                                value={paymentRef}
+                                onChange={e => setPaymentRef(e.target.value)}
+                                style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }}
+                              />
+                            </div>
+                            <div className="form-group" style={{ marginBottom: 0 }}>
+                              <label className="form-label" style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 850 }}>Payment Notes</label>
+                              <input
+                                type="text"
+                                className="form-input"
+                                placeholder="e.g. Second installment"
+                                value={paymentNotes}
+                                onChange={e => setPaymentNotes(e.target.value)}
+                                style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }}
+                              />
+                            </div>
+                          </div>
+                          
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.25rem' }}>
+                            <button type="button" className="btn" onClick={resetModal} style={{ borderRadius: '0.75rem', fontWeight: 600 }}>Cancel</button>
+                            <button type="submit" className="btn btn-primary" style={{ background: 'var(--primary)', borderRadius: '0.75rem', fontWeight: 700 }}>
+                              Record Payment
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <div style={{
+                          background: 'rgba(34, 197, 94, 0.08)',
+                          border: '1.5px solid rgba(34, 197, 94, 0.2)',
+                          color: '#15803d',
+                          borderRadius: '1.25rem',
+                          padding: '1.25rem',
+                          textAlign: 'center',
+                          fontWeight: 700,
+                          fontSize: '0.9rem',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '0.5rem',
+                          marginTop: '1rem'
+                        }}>
+                          <span>🎉</span> This invoice is fully paid! No outstanding balance.
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+            ) : (
+              <>
+                {/* ═══ Appointment-based form ═══ */}
+                {modalMode === 'appointment' && (
+                  <form onSubmit={handleGenerateFromAppt} style={{ padding: '0 1.75rem 1.75rem' }}>
                 <div className="form-group" style={{ marginBottom: '1.5rem' }}>
                   <label className="form-label" style={{ 
                     fontSize: '0.72rem', 
@@ -1317,6 +1964,73 @@ Thank you for choosing ${clinicName}!`;
                       </div>
                     </div>
 
+                    {!editingInvoiceId && (
+                      <div style={{
+                        background: 'var(--surface-container-low)',
+                        border: '1px solid var(--outline-variant)',
+                        borderRadius: '1.25rem',
+                        padding: '1.25rem',
+                        marginTop: '1.5rem',
+                        marginBottom: '1.5rem'
+                      }}>
+                        <h4 style={{ margin: '0 0 1rem', fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--on-surface)' }}>
+                          Record Payment Received Today (Optional)
+                        </h4>
+                        <div className="grid grid-2 gap-3">
+                          <div className="form-group" style={{ marginBottom: 0 }}>
+                            <label className="form-label" style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 850 }}>Amount Paid Today (₹)</label>
+                            <input
+                              type="number"
+                              className="form-input"
+                              placeholder="0.00"
+                              value={initialPaymentAmount}
+                              onChange={e => setInitialPaymentAmount(e.target.value ? Number(e.target.value) : '')}
+                              style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }}
+                            />
+                          </div>
+                          <div className="form-group" style={{ marginBottom: 0 }}>
+                            <label className="form-label" style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 850 }}>Payment Method</label>
+                            <select
+                              className="form-select"
+                              value={initialPaymentMethod}
+                              onChange={e => setInitialPaymentMethod(e.target.value)}
+                              style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }}
+                            >
+                              <option value="UPI">UPI</option>
+                              <option value="Cash">Cash</option>
+                              <option value="Card">Card</option>
+                              <option value="Bank Transfer">Bank Transfer</option>
+                              <option value="Other">Other</option>
+                            </select>
+                          </div>
+                        </div>
+                        <div className="grid grid-2 gap-3" style={{ marginTop: '0.75rem' }}>
+                          <div className="form-group" style={{ marginBottom: 0 }}>
+                            <label className="form-label" style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 850 }}>Ref / Txn Number</label>
+                            <input
+                              type="text"
+                              className="form-input"
+                              placeholder="e.g. UPI Ref Id"
+                              value={initialPaymentRef}
+                              onChange={e => setInitialPaymentRef(e.target.value)}
+                              style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }}
+                            />
+                          </div>
+                          <div className="form-group" style={{ marginBottom: 0 }}>
+                            <label className="form-label" style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 850 }}>Payment Notes</label>
+                            <input
+                              type="text"
+                              className="form-input"
+                              placeholder="e.g. Paid half today"
+                              value={initialPaymentNotes}
+                              onChange={e => setInitialPaymentNotes(e.target.value)}
+                              style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.85rem' }}>
                       <button type="button" className="btn" onClick={resetModal} style={{ borderRadius: '1rem', fontWeight: 700, padding: '0.8rem 1.75rem', background: 'var(--surface-container)' }}>Cancel</button>
                       <button type="submit" className="btn btn-primary" style={{ flex: 1, borderRadius: '1rem', fontWeight: 800, padding: '0.8rem 1.5rem', fontSize: '1.05rem', boxShadow: '0 8px 16px rgba(14, 165, 233, 0.25)' }}>
@@ -1396,7 +2110,7 @@ Thank you for choosing ${clinicName}!`;
                   {/* Dropdown */}
                   {manualPatientDropdownOpen && (
                     <>
-                      <div style={{ position: 'fixed', inset: 0, zIndex: 99 }} onClick={() => { setManualPatientDropdownOpen(false); setBillingShowInlineAdd(false); }} />
+                      <div style={{ position: 'fixed', inset: 0, zIndex: 99 }} onClick={() => setManualPatientDropdownOpen(false)} />
                       <div style={{
                         position: 'absolute',
                         top: '100%',
@@ -1410,6 +2124,50 @@ Thank you for choosing ${clinicName}!`;
                         overflowY: 'auto',
                         zIndex: 100,
                       }}>
+                        {/* ── "Add new patient" at the top ── */}
+                        <div
+                          onClick={openBillingAddPatientModal}
+                          style={{
+                            padding: '0.7rem 0.85rem',
+                            margin: '0.5rem',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.7rem',
+                            borderRadius: '0.75rem',
+                            background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(168, 85, 247, 0.08))',
+                            border: '1px dashed rgba(14, 165, 233, 0.3)',
+                            color: 'var(--primary)',
+                            transition: 'all 0.2s ease',
+                            position: 'sticky',
+                            top: 0,
+                            zIndex: 1,
+                          }}
+                          onMouseEnter={e => {
+                            e.currentTarget.style.background = 'linear-gradient(135deg, rgba(14, 165, 233, 0.15), rgba(168, 85, 247, 0.15))';
+                            e.currentTarget.style.border = '1px dashed rgba(14, 165, 233, 0.5)';
+                            e.currentTarget.style.transform = 'scale(1.01)';
+                          }}
+                          onMouseLeave={e => {
+                            e.currentTarget.style.background = 'linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(168, 85, 247, 0.08))';
+                            e.currentTarget.style.border = '1px dashed rgba(14, 165, 233, 0.3)';
+                            e.currentTarget.style.transform = 'scale(1)';
+                          }}
+                        >
+                          <div style={{
+                            width: '32px', height: '32px', borderRadius: '8px',
+                            background: 'linear-gradient(135deg, var(--primary, #0ea5e9), #a855f7)',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            flexShrink: 0,
+                          }}>
+                            <UserPlus size={15} style={{ color: 'white' }} />
+                          </div>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--on-surface)', lineHeight: 1.2 }}>Add new patient</div>
+                            <div style={{ fontSize: '0.7rem', color: 'var(--on-surface-variant)', fontWeight: 500 }}>Register & select instantly</div>
+                          </div>
+                        </div>
+
                         {/* Patient list */}
                         {filteredPatients.length === 0 && manualPatientSearch && (
                           <div style={{ padding: '1rem', textAlign: 'center', color: 'var(--on-surface-variant)', fontSize: '0.85rem' }}>
@@ -1423,7 +2181,6 @@ Thank you for choosing ${clinicName}!`;
                               setManualPatientId(p.id);
                               setManualPatientSearch(`${p.name} (${p.phone})`);
                               setManualPatientDropdownOpen(false);
-                              setBillingShowInlineAdd(false);
                             }}
                             style={{
                               padding: '0.65rem 1rem',
@@ -1451,77 +2208,6 @@ Thank you for choosing ${clinicName}!`;
                             {manualPatientId === p.id && <div style={{ color: 'var(--success)', fontWeight: 700 }}>✓</div>}
                           </div>
                         ))}
-
-                        {/* ── Always-visible "Add new patient" ── */}
-                        {!billingShowInlineAdd ? (
-                          <div
-                            onClick={() => { setBillingShowInlineAdd(true); setBillingNewName(manualPatientSearch); setBillingNewPhone(''); }}
-                            style={{
-                              padding: '0.75rem 1rem',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '0.65rem',
-                              borderTop: '1px solid var(--outline-variant)',
-                              color: 'var(--on-surface-variant)',
-                              transition: 'background 0.15s',
-                            }}
-                            onMouseEnter={e => (e.currentTarget.style.background = 'rgba(14, 165, 233, 0.04)')}
-                            onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
-                          >
-                            <UserPlus size={16} style={{ color: 'var(--primary)' }} />
-                            <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--on-surface-variant)' }}>Add new patient</span>
-                          </div>
-                        ) : (
-                          <div style={{
-                            padding: '0.85rem 1rem',
-                            borderTop: '1px solid var(--outline-variant)',
-                            background: 'rgba(14, 165, 233, 0.03)',
-                          }}>
-                            <div style={{ fontWeight: 700, fontSize: '0.78rem', color: 'var(--primary)', marginBottom: '0.6rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                              <UserPlus size={14} /> Quick Add Patient
-                            </div>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                              <input
-                                className="form-input"
-                                placeholder="Patient name"
-                                value={billingNewName}
-                                onChange={e => setBillingNewName(e.target.value)}
-                                autoFocus
-                                style={{ height: '2.2rem', fontSize: '0.85rem', borderRadius: '0.5rem' }}
-                              />
-                              <input
-                                className="form-input"
-                                placeholder="Phone number (optional)"
-                                value={billingNewPhone}
-                                onChange={e => setBillingNewPhone(e.target.value)}
-                                style={{ height: '2.2rem', fontSize: '0.85rem', borderRadius: '0.5rem' }}
-                              />
-                              <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.2rem' }}>
-                                <button
-                                  type="button"
-                                  onClick={() => setBillingShowInlineAdd(false)}
-                                  style={{
-                                    flex: 1, padding: '0.45rem', border: '1px solid var(--outline-variant)',
-                                    borderRadius: '0.5rem', background: 'white', cursor: 'pointer',
-                                    fontWeight: 600, fontSize: '0.8rem', color: 'var(--on-surface-variant)',
-                                  }}
-                                >Cancel</button>
-                                <button
-                                  type="button"
-                                  onClick={handleAddNewPatient}
-                                  disabled={!billingNewName.trim()}
-                                  style={{
-                                    flex: 1, padding: '0.45rem', border: 'none',
-                                    borderRadius: '0.5rem', background: 'var(--primary)', cursor: 'pointer',
-                                    fontWeight: 700, fontSize: '0.8rem', color: 'white',
-                                    opacity: billingNewName.trim() ? 1 : 0.5,
-                                  }}
-                                >Add & Select</button>
-                              </div>
-                            </div>
-                          </div>
-                        )}
                       </div>
                     </>
                   )}
@@ -1709,6 +2395,73 @@ Thank you for choosing ${clinicName}!`;
                   </div>
                 </div>
 
+                {!editingInvoiceId && (
+                  <div style={{
+                    background: 'var(--surface-container-low)',
+                    border: '1px solid var(--outline-variant)',
+                    borderRadius: '1.25rem',
+                    padding: '1.25rem',
+                    marginTop: '1.5rem',
+                    marginBottom: '1.5rem'
+                  }}>
+                    <h4 style={{ margin: '0 0 1rem', fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--on-surface)' }}>
+                      Record Payment Received Today (Optional)
+                    </h4>
+                    <div className="grid grid-2 gap-3">
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label" style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 850 }}>Amount Paid Today (₹)</label>
+                        <input
+                          type="number"
+                          className="form-input"
+                          placeholder="0.00"
+                          value={initialPaymentAmount}
+                          onChange={e => setInitialPaymentAmount(e.target.value ? Number(e.target.value) : '')}
+                          style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }}
+                        />
+                      </div>
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label" style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 850 }}>Payment Method</label>
+                        <select
+                          className="form-select"
+                          value={initialPaymentMethod}
+                          onChange={e => setInitialPaymentMethod(e.target.value)}
+                          style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }}
+                        >
+                          <option value="UPI">UPI</option>
+                          <option value="Cash">Cash</option>
+                          <option value="Card">Card</option>
+                          <option value="Bank Transfer">Bank Transfer</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="grid grid-2 gap-3" style={{ marginTop: '0.75rem' }}>
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label" style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 850 }}>Ref / Txn Number</label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. UPI Ref Id"
+                          value={initialPaymentRef}
+                          onChange={e => setInitialPaymentRef(e.target.value)}
+                          style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }}
+                        />
+                      </div>
+                      <div className="form-group" style={{ marginBottom: 0 }}>
+                        <label className="form-label" style={{ fontSize: '0.65rem', textTransform: 'uppercase', fontWeight: 850 }}>Payment Notes</label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="e.g. Paid half today"
+                          value={initialPaymentNotes}
+                          onChange={e => setInitialPaymentNotes(e.target.value)}
+                          style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.5rem' }}>
                   <button type="button" className="btn" onClick={resetModal} style={{ borderRadius: '0.75rem', fontWeight: 600, padding: '0.75rem 1.5rem' }}>Cancel</button>
                   <button type="submit" className="btn btn-primary" style={{ background: '#8b5cf6', borderRadius: '0.75rem', fontWeight: 700, padding: '0.75rem 2rem' }}>
@@ -1716,6 +2469,8 @@ Thank you for choosing ${clinicName}!`;
                   </button>
                 </div>
               </form>
+            )}
+              </>
             )}
           </div>
         </div>
@@ -1751,9 +2506,521 @@ Thank you for choosing ${clinicName}!`;
         </div>
       )}
 
+      {/* ═══ Add New Patient Full Modal ═══ */}
+      {showBillingAddPatientModal && (
+        <div className="modal-overlay" onClick={() => setShowBillingAddPatientModal(false)} style={{ zIndex: 1100 }}>
+          <div className="modal-content" style={{ width: '600px', maxHeight: '90vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 className="modal-title">Add New Patient</h2>
+              <button className="btn btn-icon" onClick={() => setShowBillingAddPatientModal(false)}><X size={20} /></button>
+            </div>
+            <form onSubmit={handleAddNewPatient}>
+              <div className="grid grid-2 gap-4">
+                <div className="form-group" style={{ gridColumn: 'span 2' }}>
+                  <label className="form-label">Full Name *</label>
+                  <input
+                    required
+                    className="form-input"
+                    value={billingNewPatientForm.name || ''}
+                    onChange={e => setBillingNewPatientForm({ ...billingNewPatientForm, name: e.target.value })}
+                    placeholder="Patient name"
+                    autoFocus
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Phone</label>
+                  <input
+                    className="form-input"
+                    value={billingNewPatientForm.phone || ''}
+                    onChange={e => setBillingNewPatientForm({ ...billingNewPatientForm, phone: e.target.value })}
+                    placeholder="9876543210"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Email</label>
+                  <input
+                    type="email"
+                    className="form-input"
+                    value={billingNewPatientForm.email || ''}
+                    onChange={e => setBillingNewPatientForm({ ...billingNewPatientForm, email: e.target.value })}
+                    placeholder="patient@email.com"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Date of Birth</label>
+                  <input
+                    type="date"
+                    className="form-input"
+                    value={billingNewPatientForm.dob || ''}
+                    onChange={e => setBillingNewPatientForm({ ...billingNewPatientForm, dob: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Gender</label>
+                  <select
+                    className="form-select"
+                    value={billingNewPatientForm.gender || ''}
+                    onChange={e => setBillingNewPatientForm({ ...billingNewPatientForm, gender: e.target.value })}
+                  >
+                    <option value="">Select...</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div className="form-group" style={{ gridColumn: 'span 2' }}>
+                  <label className="form-label">Address</label>
+                  <input
+                    className="form-input"
+                    value={billingNewPatientForm.address || ''}
+                    onChange={e => setBillingNewPatientForm({ ...billingNewPatientForm, address: e.target.value })}
+                    placeholder="Full address"
+                  />
+                </div>
+                <div className="form-group" style={{ gridColumn: 'span 2' }}>
+                  <label className="form-label">Medical History</label>
+                  <textarea
+                    className="form-textarea"
+                    rows={2}
+                    value={billingNewPatientForm.medicalHistory || ''}
+                    onChange={e => setBillingNewPatientForm({ ...billingNewPatientForm, medicalHistory: e.target.value })}
+                    placeholder="Pre-existing conditions..."
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Allergies</label>
+                  <input
+                    className="form-input"
+                    value={billingNewPatientForm.allergies || ''}
+                    onChange={e => setBillingNewPatientForm({ ...billingNewPatientForm, allergies: e.target.value })}
+                    placeholder="Known allergies"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Blood Group</label>
+                  <select
+                    className="form-select"
+                    value={billingNewPatientForm.bloodGroup || ''}
+                    onChange={e => setBillingNewPatientForm({ ...billingNewPatientForm, bloodGroup: e.target.value })}
+                  >
+                    <option value="">Select...</option>
+                    <option value="A+">A+</option>
+                    <option value="A-">A-</option>
+                    <option value="B+">B+</option>
+                    <option value="B-">B-</option>
+                    <option value="AB+">AB+</option>
+                    <option value="AB-">AB-</option>
+                    <option value="O+">O+</option>
+                    <option value="O-">O-</option>
+                  </select>
+                </div>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.25rem' }}>
+                <button type="button" className="btn" onClick={() => setShowBillingAddPatientModal(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary"><UserPlus size={16} /> Add & Select Patient</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ═══ Invoice Preview Modal ═══ */}
+      {previewInvoice && (() => {
+        const inv = invoices.find(i => i.id === previewInvoice.id) || previewInvoice;
+        const patient = patients.find(p => p.id === inv.patientId);
+
+        const appt = inv.appointmentId ? appointments.find(a => a.id === inv.appointmentId) : null;
+        
+        const displayPaidVal = inv.status === 'Paid' ? inv.finalAmount : inv.status === 'Pending' ? 0 : (inv.amountPaid || 0);
+        const displayDueVal = inv.status === 'Paid' ? 0 : inv.status === 'Pending' ? inv.finalAmount : Math.max(0, inv.finalAmount - (inv.amountPaid || 0));
+
+        let itemsData: { id: number; description: string; amount: number }[] = [];
+        if (appt) {
+          itemsData = appt.treatments.map((t, idx) => ({
+            id: idx + 1,
+            description: `Tooth #${t.toothNumber} - ${t.notes}`,
+            amount: t.cost
+          }));
+        } else if (inv.items && inv.items.length > 0) {
+          itemsData = inv.items.map((item, idx) => ({
+            id: idx + 1,
+            description: item.description || 'Service',
+            amount: item.amount
+          }));
+        } else {
+          itemsData = [{ id: 1, description: 'General Dental Treatment', amount: inv.treatmentCost }];
+        }
+
+        const isFullyPaid = inv.status === 'Paid';
+        const isPartiallyPaid = inv.status === 'Partially Paid';
+
+        return (
+          <div className="modal-overlay" onClick={() => setPreviewInvoice(null)} style={{ background: 'var(--scrim-color, rgba(15, 23, 42, 0.4))', backdropFilter: 'blur(8px)', zIndex: 1050 }}>
+            <div className="modal-content" style={{ 
+              width: '100%',
+              maxWidth: '800px',
+              margin: '1rem',
+              maxHeight: '92vh',
+              overflow: 'hidden',
+              borderRadius: '2rem',
+              background: 'var(--surface-container-lowest)',
+              boxShadow: '0 40px 120px -20px var(--shadow-color, rgba(0,0,0,0.15))',
+              border: '1px solid var(--outline-variant)',
+              display: 'flex',
+              flexDirection: 'column'
+            }} onClick={e => e.stopPropagation()}>
+              
+              {/* Modal Header */}
+              <div className="modal-header" style={{ padding: '1.5rem 1.75rem 1.25rem', borderBottom: '1px solid var(--outline-variant)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                  <div style={{ 
+                    width: '42px', 
+                    height: '42px', 
+                    borderRadius: '12px', 
+                    background: 'var(--info-bg)', 
+                    color: 'var(--primary)', 
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    justifyContent: 'center',
+                    boxShadow: '0 4px 12px rgba(14, 165, 233, 0.15)'
+                  }}>
+                    <Receipt size={22} />
+                  </div>
+                  <div>
+                    <h2 className="modal-title" style={{ fontSize: '1.35rem', fontWeight: 800, margin: 0, color: 'var(--on-surface)' }}>
+                      Invoice Receipt
+                    </h2>
+                    <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--on-surface-variant)', opacity: 0.8 }}>
+                      #INV-{inv.id.slice(-6).toUpperCase()} • {inv.date}
+                    </p>
+                  </div>
+                </div>
+                <button 
+                  className="btn btn-icon" 
+                  onClick={() => setPreviewInvoice(null)} 
+                  style={{ 
+                    background: 'var(--surface-container-high, #e2e8f0)', 
+                    borderRadius: '12px', 
+                    padding: '8px' 
+                  }}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              {/* Modal Body - 2 Columns Scrollable */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', overflowY: 'auto', flex: 1 }}>
+                
+                {/* Left Column: Digital Receipt */}
+                <div style={{ padding: '1.75rem', borderRight: '1px solid var(--outline-variant)', background: 'var(--surface-container-low, #f8fafc)' }}>
+                  <div style={{
+                    background: 'white',
+                    borderRadius: '1.25rem',
+                    boxShadow: '0 4px 20px rgba(0,0,0,0.02)',
+                    border: '1px solid var(--outline-variant)',
+                    padding: '1.5rem',
+                    position: 'relative'
+                  }}>
+                    {/* Receipt Header */}
+                    <div style={{ textAlign: 'center', marginBottom: '1.25rem' }}>
+                      <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 900, color: 'var(--primary)', letterSpacing: '0.05em' }}>
+                        {(clinicName || 'SmileSync').toUpperCase()}
+                      </h3>
+                      <p style={{ margin: '0.25rem 0 0', fontSize: '0.75rem', color: 'var(--on-surface-variant)', opacity: 0.8 }}>
+                        {clinicAddress || 'Address not set'}
+                      </p>
+                      <p style={{ margin: '0.15rem 0 0', fontSize: '0.75rem', color: 'var(--on-surface-variant)', opacity: 0.8 }}>
+                        Phone: {clinicPhone || 'Not set'}
+                      </p>
+                    </div>
+
+                    {/* Dotted Divider */}
+                    <div style={{ borderTop: '2.5px dashed var(--outline-variant)', margin: '1.25rem 0' }} />
+
+                    {/* Billed To */}
+                    <div style={{ marginBottom: '1.25rem' }}>
+                      <span style={{ fontSize: '0.65rem', fontWeight: 850, textTransform: 'uppercase', color: 'var(--on-surface-variant)', letterSpacing: '0.05em', display: 'block', marginBottom: '0.35rem' }}>
+                        Billed To
+                      </span>
+                      <strong style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--on-surface)' }}>
+                        {patient?.name || 'Unknown Patient'}
+                      </strong>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem 1rem', marginTop: '0.25rem', fontSize: '0.78rem', color: 'var(--on-surface-variant)' }}>
+                        {patient?.phone && <span>Phone: {patient.phone}</span>}
+                        {(patient?.gender || inv.patientGender) && <span>Gender: {inv.patientGender || patient?.gender}</span>}
+                        {(patient?.age || inv.patientAge) && <span>Age: {inv.patientAge || patient?.age}</span>}
+                      </div>
+                    </div>
+
+                    {/* Dotted Divider */}
+                    <div style={{ borderTop: '2.5px dashed var(--outline-variant)', margin: '1.25rem 0' }} />
+
+                    {/* Items List */}
+                    <div style={{ marginBottom: '1.25rem' }}>
+                      <span style={{ fontSize: '0.65rem', fontWeight: 850, textTransform: 'uppercase', color: 'var(--on-surface-variant)', letterSpacing: '0.05em', display: 'block', marginBottom: '0.5rem' }}>
+                        Description of Services
+                      </span>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                        {itemsData.map(item => (
+                          <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', fontSize: '0.85rem' }}>
+                            <span style={{ color: 'var(--on-surface)', fontWeight: 550, flex: 1, paddingRight: '1rem' }}>
+                              {item.description}
+                            </span>
+                            <span style={{ fontWeight: 700, color: 'var(--on-surface)' }}>
+                              ₹{item.amount.toLocaleString()}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Dotted Divider */}
+                    <div style={{ borderTop: '2.5px dashed var(--outline-variant)', margin: '1.25rem 0' }} />
+
+                    {/* Totals Breakdown */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', fontSize: '0.85rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--on-surface-variant)' }}>
+                        <span>Subtotal</span>
+                        <span>₹{inv.treatmentCost.toLocaleString()}</span>
+                      </div>
+                      {inv.discount > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--success)' }}>
+                          <span>Discount ({inv.discount}%)</span>
+                          <span>-₹{((inv.treatmentCost * inv.discount) / 100).toLocaleString()}</span>
+                        </div>
+                      )}
+                      {inv.tax > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--on-surface-variant)' }}>
+                          <span>Tax ({inv.tax}%)</span>
+                          <span>+₹{(((inv.treatmentCost - (inv.treatmentCost * inv.discount / 100)) * inv.tax) / 100).toLocaleString()}</span>
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '0.95rem', color: 'var(--on-surface)', marginTop: '0.25rem' }}>
+                        <span>Total Payable</span>
+                        <span>₹{inv.finalAmount.toLocaleString()}</span>
+                      </div>
+                      
+                      <div style={{ height: '1px', background: 'var(--outline-variant)', margin: '0.25rem 0' }} />
+
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--success)', fontWeight: 750 }}>
+                        <span>Amount Paid</span>
+                        <span>₹{displayPaidVal.toLocaleString()}</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: displayDueVal > 0 ? 'var(--danger)' : 'var(--on-surface-variant)', fontWeight: 800 }}>
+                        <span>Balance Due</span>
+                        <span>₹{displayDueVal.toLocaleString()}</span>
+                      </div>
+                    </div>
+
+                    {/* Payment Status Stamp */}
+                    <div style={{
+                      position: 'absolute',
+                      bottom: '2.5rem',
+                      right: '1.5rem',
+                      transform: 'rotate(-8deg) scale(1.1)',
+                      opacity: 0.08,
+                      border: `4px double ${isFullyPaid ? 'var(--success)' : isPartiallyPaid ? 'var(--primary)' : 'var(--danger)'}`,
+                      color: isFullyPaid ? 'var(--success)' : isPartiallyPaid ? 'var(--primary)' : 'var(--danger)',
+                      padding: '0.35rem 0.85rem',
+                      borderRadius: '0.5rem',
+                      fontSize: '1.2rem',
+                      fontWeight: 900,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.1em',
+                      pointerEvents: 'none'
+                    }}>
+                      {inv.status}
+                    </div>
+
+                  </div>
+                </div>
+
+                {/* Right Column: Transactions History */}
+                <div style={{ padding: '1.75rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                  
+                  {/* Status Card */}
+                  <div style={{
+                    background: isFullyPaid ? 'rgba(34, 197, 94, 0.06)' : isPartiallyPaid ? 'rgba(79, 70, 229, 0.06)' : 'rgba(239, 68, 68, 0.06)',
+                    border: `1.5px solid ${isFullyPaid ? 'rgba(34, 197, 94, 0.15)' : isPartiallyPaid ? 'rgba(79, 70, 229, 0.15)' : 'rgba(239, 68, 68, 0.15)'}`,
+                    borderRadius: '1.25rem',
+                    padding: '1rem 1.25rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between'
+                  }}>
+                    <div>
+                      <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--on-surface-variant)', letterSpacing: '0.05em' }}>
+                        Payment Status
+                      </span>
+                      <div style={{ fontSize: '1.1rem', fontWeight: 800, color: isFullyPaid ? '#16a34a' : isPartiallyPaid ? '#4f46e5' : '#dc2626', marginTop: '0.15rem' }}>
+                        {inv.status}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '1.75rem' }}>
+                      {isFullyPaid ? '✅' : isPartiallyPaid ? '⏳' : '❌'}
+                    </span>
+                  </div>
+
+                  {/* Past Transactions Log */}
+                  <div>
+                    <h4 style={{ margin: '0 0 0.75rem', fontSize: '0.78rem', fontWeight: 850, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--on-surface)' }}>
+                      Transactions Log
+                    </h4>
+                    {(!inv.payments || inv.payments.length === 0) ? (
+                      <div style={{ 
+                        padding: '2rem 1.5rem', 
+                        textAlign: 'center', 
+                        background: 'var(--surface-container-low)', 
+                        borderRadius: '1.25rem', 
+                        border: '1.5px dashed var(--outline-variant)', 
+                        color: 'var(--on-surface-variant)' 
+                      }}>
+                        No payments recorded yet.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', maxHeight: '250px', overflowY: 'auto', paddingRight: '0.25rem' }}>
+                        {inv.payments.map((p, idx) => (
+                          <div key={p.id || idx} style={{
+                            padding: '0.75rem 1rem',
+                            background: 'var(--surface-container-low)',
+                            border: '1px solid var(--outline-variant)',
+                            borderRadius: '1rem',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center'
+                          }}>
+                            <div>
+                              <div style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--success)' }}>
+                                +₹{p.amount.toLocaleString()}
+                              </div>
+                              <div style={{ fontSize: '0.72rem', color: 'var(--on-surface-variant)', marginTop: '0.15rem' }}>
+                                {p.date} • <span style={{ textTransform: 'uppercase', fontWeight: 700 }}>{p.method}</span>
+                              </div>
+                              {p.notes && <div style={{ fontSize: '0.7rem', fontStyle: 'italic', color: 'var(--on-surface-variant)', marginTop: '0.15rem' }}>"{p.notes}"</div>}
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                              <div style={{ textAlign: 'right', fontSize: '0.72rem', color: 'var(--on-surface-variant)' }}>
+                                <div style={{ fontWeight: 700, fontFamily: 'monospace' }}>{p.receiptNo}</div>
+                                {p.refNo && <div style={{ opacity: 0.8 }}>Ref: {p.refNo}</div>}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleCancelPayment(inv, p.id || '', idx)}
+                                style={{
+                                  background: 'none',
+                                  border: 'none',
+                                  color: 'var(--danger, #ef4444)',
+                                  cursor: 'pointer',
+                                  padding: '0.35rem',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  borderRadius: '50%',
+                                  transition: 'background 0.2s'
+                                }}
+                                title="Cancel Payment Transaction"
+                                onMouseEnter={e => e.currentTarget.style.background = 'rgba(239, 68, 68, 0.08)'}
+                                onMouseLeave={e => e.currentTarget.style.background = 'none'}
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+
+                      </div>
+                    )}
+                  </div>
+
+                </div>
+
+              </div>
+
+              {/* Modal Footer - Actions */}
+              <div className="modal-footer" style={{ 
+                padding: '1.25rem 1.75rem', 
+                borderTop: '1px solid var(--outline-variant)',
+                background: 'var(--surface-container-low, #f8fafc)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '1rem'
+              }}>
+                <div style={{ display: 'flex', gap: '0.75rem' }}>
+                  <button 
+                    className="btn" 
+                    onClick={() => { setDownloadInv(inv); }}
+                    style={{ 
+                      borderRadius: '1rem',
+                      fontWeight: 700,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      background: 'white',
+                      border: '1px solid var(--outline-variant)'
+                    }}
+                  >
+                    <FileDown size={18} /> PDF Invoice
+                  </button>
+                  <button 
+                    className="btn" 
+                    onClick={() => handleSendWhatsApp(inv)}
+                    style={{ 
+                      borderRadius: '1rem',
+                      fontWeight: 700,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      background: '#dcfce7',
+                      color: '#15803d',
+                      border: '1px solid rgba(21, 128, 61, 0.15)'
+                    }}
+                  >
+                    <MessageCircle size={18} /> WhatsApp Reminder
+                  </button>
+                </div>
+                
+                <div style={{ display: 'flex', gap: '0.75rem' }}>
+                  {!isFullyPaid && (
+                    <button 
+                      className="btn btn-primary" 
+                      onClick={() => {
+                        setPreviewInvoice(null);
+                        openEditInvoice(inv);
+                        setInvoiceModalTab('history');
+                      }}
+                      style={{ 
+                        borderRadius: '1rem',
+                        fontWeight: 700,
+                        background: 'var(--primary)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.4rem'
+                      }}
+                    >
+                      Record Payment
+                    </button>
+                  )}
+                  <button 
+                    className="btn" 
+                    onClick={() => setPreviewInvoice(null)}
+                    style={{ 
+                      borderRadius: '1rem',
+                      fontWeight: 700,
+                      background: 'var(--surface-container-high)'
+                    }}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        );
+      })()}
+
     </div>
   );
+
 }
-
-
-

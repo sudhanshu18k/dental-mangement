@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Bell, X, Megaphone, Check, CheckCheck } from 'lucide-react';
-import { collection, onSnapshot, updateDoc, doc } from 'firebase/firestore';
+import { Bell, X, Megaphone, Check, CheckCheck, Trash2 } from 'lucide-react';
+import { collection, onSnapshot, updateDoc, doc, deleteDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useStore } from '@/store';
 import { InAppNotification } from '@/types';
@@ -62,6 +62,29 @@ export default function NotificationBell() {
         })
       )
     );
+  };
+
+  const deleteNotification = async (id: string) => {
+    if (!activeClinicId) return;
+    try {
+      await deleteDoc(doc(db, 'clinics', activeClinicId, 'notifications', id));
+    } catch (err) {
+      console.error('Failed to delete notification', err);
+    }
+  };
+
+  const clearAllNotifications = async () => {
+    if (!activeClinicId || notifications.length === 0) return;
+    if (!confirm('Are you sure you want to delete all notifications? This action cannot be undone.')) return;
+    try {
+      await Promise.all(
+        notifications.map(n =>
+          deleteDoc(doc(db, 'clinics', activeClinicId, 'notifications', n.id))
+        )
+      );
+    } catch (err) {
+      console.error('Failed to clear notifications', err);
+    }
   };
 
   const timeAgo = (dateStr: string) => {
@@ -176,6 +199,19 @@ export default function NotificationBell() {
                   <CheckCheck size={14} /> Read all
                 </button>
               )}
+              {notifications.length > 0 && (
+                <button
+                  onClick={clearAllNotifications}
+                  style={{
+                    background: 'none', border: 'none', cursor: 'pointer',
+                    fontSize: '0.75rem', fontWeight: 700, color: '#ef4444',
+                    display: 'flex', alignItems: 'center', gap: '0.25rem',
+                  }}
+                  title="Clear all notifications"
+                >
+                  <Trash2 size={12} /> Clear all
+                </button>
+              )}
               <button
                 onClick={() => setOpen(false)}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', display: 'flex', padding: '0.1rem' }}
@@ -235,9 +271,30 @@ export default function NotificationBell() {
                       }}>
                         {n.title}
                       </span>
-                      <span style={{ fontSize: '0.68rem', color: '#94a3b8', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                        {timeAgo(n.sentAt)}
-                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <span style={{ fontSize: '0.68rem', color: '#94a3b8', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                          {timeAgo(n.sentAt)}
+                        </span>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); deleteNotification(n.id); }}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            cursor: 'pointer',
+                            color: '#cbd5e1',
+                            padding: '0.1rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            transition: 'color 0.2s',
+                          }}
+                          onMouseEnter={(e) => e.currentTarget.style.color = '#ef4444'}
+                          onMouseLeave={(e) => e.currentTarget.style.color = '#cbd5e1'}
+                          title="Delete notification"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
                     </div>
                     <p style={{
                       fontSize: '0.8rem',

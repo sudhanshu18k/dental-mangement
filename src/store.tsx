@@ -445,8 +445,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const addPatient = useCallback((p: Patient) => {
     if (!activeClinicId) return;
     if (isReadOnly) { showReadOnlyToast(); return; }
-    const ref = doc(collection(db, 'clinics', activeClinicId, 'patients'));
-    setDoc(ref, { ...p, id: ref.id });
+    // Use the patient's own id as the Firestore doc ID so that
+    // references (e.g. appointment.patientId) stay in sync.
+    if (p.id) {
+      const ref = doc(db, 'clinics', activeClinicId, 'patients', p.id);
+      setDoc(ref, { ...p });
+    } else {
+      const ref = doc(collection(db, 'clinics', activeClinicId, 'patients'));
+      setDoc(ref, { ...p, id: ref.id });
+    }
   }, [activeClinicId, isReadOnly, showReadOnlyToast]);
 
   const updatePatient = useCallback((id: string, p: Partial<Patient>) => {

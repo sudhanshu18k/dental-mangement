@@ -34,7 +34,13 @@ import {
   MessageCircle,
   Phone,
   Send,
-  Tag
+  Tag,
+  BarChart3,
+  ArrowUpDown,
+  TrendingUp,
+  TrendingDown,
+  FileText,
+  Activity
 } from 'lucide-react';
 
 type AdminStats = {
@@ -45,6 +51,7 @@ type AdminStats = {
   clinicName: string;
   patientCount: number;
   appointmentCount: number;
+  invoiceCount: number;
   subStatus: string;
   subPlan: string;
   subPlanId: string;
@@ -214,6 +221,17 @@ export default function AdminPage() {
     }
   };
 
+  // Delete Broadcast
+  const handleDeleteBroadcast = async (broadcastId: string) => {
+    if (!confirm('Are you sure you want to delete this broadcast record? This will not delete the notification copy already sent to clinics.')) return;
+    try {
+      await deleteDoc(doc(db, 'broadcastNotifications', broadcastId));
+    } catch (error) {
+      console.error('Failed to delete broadcast', error);
+      alert('Failed to delete broadcast record.');
+    }
+  };
+
   // Send Broadcast Notification
   const handleSendBroadcast = async () => {
     if (!broadcastTitle.trim() || !broadcastMessage.trim()) return;
@@ -323,7 +341,7 @@ export default function AdminPage() {
 
           // Each clinic is fetched in parallel
           tasks.push((async () => {
-            let pCount = 0, aCount = 0;
+            let pCount = 0, aCount = 0, iCount = 0;
             let subStatus = 'active', subPlan = 'manual', subEndDate = '-', subPlanId = '', clinicPhone = '';
             let paymentDetailsSubmitted = false;
             let submittedUpiRef = '';
@@ -337,10 +355,11 @@ export default function AdminPage() {
 
             try {
               // Run clinic doc + counts in parallel
-              const [clinicSnap, pSnap, aSnap] = await Promise.all([
+              const [clinicSnap, pSnap, aSnap, iSnap] = await Promise.all([
                 getDoc(doc(db, 'clinics', clinicRef.clinicId)),
                 getCountFromServer(collection(db, 'clinics', clinicRef.clinicId, 'patients')).catch(() => null),
                 getCountFromServer(collection(db, 'clinics', clinicRef.clinicId, 'appointments')).catch(() => null),
+                getCountFromServer(collection(db, 'clinics', clinicRef.clinicId, 'invoices')).catch(() => null),
               ]);
 
               if (clinicSnap.exists()) {
@@ -362,6 +381,7 @@ export default function AdminPage() {
               }
               pCount = pSnap?.data().count ?? 0;
               aCount = aSnap?.data().count ?? 0;
+              iCount = iSnap?.data().count ?? 0;
             } catch (e) {
               console.error('Error fetching clinic data', clinicRef.clinicId, e);
             }
@@ -374,6 +394,7 @@ export default function AdminPage() {
               clinicName: clinicRef.name,
               patientCount: pCount,
               appointmentCount: aCount,
+              invoiceCount: iCount,
               subStatus,
               subPlan,
               subPlanId,
@@ -522,6 +543,29 @@ export default function AdminPage() {
       });
     } catch (err) {
       console.error("Error updating ticket status:", err);
+    }
+  };
+
+  const handleDeleteTicket = async (id: string) => {
+    if (!confirm('Are you sure you want to permanently delete this support ticket?')) return;
+    try {
+      await deleteDoc(doc(db, 'support_tickets', id));
+    } catch (err) {
+      console.error("Error deleting ticket:", err);
+      alert("Failed to delete support ticket.");
+    }
+  };
+
+  const handleClearAllTickets = async () => {
+    if (tickets.length === 0) return;
+    if (!confirm('Are you sure you want to permanently delete all support tickets? This action cannot be undone.')) return;
+    try {
+      const deletePromises = tickets.map(t => deleteDoc(doc(db, 'support_tickets', t.id)));
+      await Promise.all(deletePromises);
+      alert('All support tickets cleared successfully.');
+    } catch (err) {
+      console.error("Error clearing tickets:", err);
+      alert("Failed to clear support tickets.");
     }
   };
 
@@ -869,6 +913,7 @@ export default function AdminPage() {
         gap: '0.25rem'
       }}>
         <TabItem icon={<Users size={18} />} label={`Users (${stats.length})`} active={activeTab === 'users'} onClick={() => setActiveTab('users')} />
+        <TabItem icon={<BarChart3 size={18} />} label="Clinic Analytics" active={activeTab === 'analytics'} onClick={() => setActiveTab('analytics')} />
         <TabItem icon={<AlertTriangle size={18} />} label="Expiring Soon" active={activeTab === 'expiring'} onClick={() => setActiveTab('expiring')} />
         <TabItem icon={<CalendarDays size={18} />} label="Calendar" active={activeTab === 'calendar'} onClick={() => setActiveTab('calendar')} />
         <TabItem icon={<MessageCircle size={18} />} label="Broadcasts" active={activeTab === 'broadcasts'} onClick={() => setActiveTab('broadcasts')} />
@@ -1069,6 +1114,13 @@ export default function AdminPage() {
             </table>
           </div>
         </>
+      )}
+
+      {/* ═══════════════════════════════════
+          TAB: CLINIC ANALYTICS
+         ═══════════════════════════════════ */}
+      {activeTab === 'analytics' && (
+        <ClinicAnalyticsTab stats={stats} />
       )}
 
       {/* ═══════════════════════════════════
@@ -1404,13 +1456,44 @@ export default function AdminPage() {
                 <p style={{ color: 'var(--on-surface-variant)', fontSize: '0.9rem', margin: '0.2rem 0 0 0' }}>Manage and resolve issues reported by clinic owners.</p>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: '0.75rem' }}>
+            <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
               <div style={{ background: '#ffffff', border: '1px solid rgba(16,185,129,0.2)', color: '#059669', padding: '0.75rem 1.25rem', borderRadius: '1rem', fontSize: '0.9rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem', boxShadow: '0 4px 15px rgba(0,0,0,0.02)' }}>
                 <CheckCircle size={18} /> {tickets.filter(t => t.status === 'resolved').length} Resolved
               </div>
               <div style={{ background: '#ffffff', border: '1px solid rgba(239,68,68,0.2)', color: '#dc2626', padding: '0.75rem 1.25rem', borderRadius: '1rem', fontSize: '0.9rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem', boxShadow: '0 4px 15px rgba(0,0,0,0.02)' }}>
                 <AlertTriangle size={18} /> {tickets.filter(t => t.status === 'open' || t.status === 'in_progress').length} Active
               </div>
+              {tickets.length > 0 && (
+                <button
+                  onClick={handleClearAllTickets}
+                  style={{
+                    background: '#fee2e2',
+                    border: '1px solid rgba(239,68,68,0.2)',
+                    color: '#dc2626',
+                    padding: '0.75rem 1.25rem',
+                    borderRadius: '1rem',
+                    fontSize: '0.9rem',
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    boxShadow: '0 4px 15px rgba(220,38,38,0.05)',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s',
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#fca5a5';
+                    e.currentTarget.style.color = '#991b1b';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = '#fee2e2';
+                    e.currentTarget.style.color = '#dc2626';
+                  }}
+                  title="Clear all tickets"
+                >
+                  <Trash2 size={18} /> Clear All
+                </button>
+              )}
             </div>
           </div>
 
@@ -1443,23 +1526,53 @@ export default function AdminPage() {
 
                   {/* Column 3: Actions */}
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.75rem' }}>
-                    <div style={{ position: 'relative' }}>
-                      <select 
-                        value={ticket.status} 
-                        onChange={(e) => handleUpdateTicketStatus(ticket.id, e.target.value as 'open' | 'in_progress' | 'resolved')}
+                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                      <div style={{ position: 'relative' }}>
+                        <select 
+                          value={ticket.status} 
+                          onChange={(e) => handleUpdateTicketStatus(ticket.id, e.target.value as 'open' | 'in_progress' | 'resolved')}
+                          style={{
+                            padding: '0.6rem 2.5rem 0.6rem 1.25rem', borderRadius: '2rem', border: 'none',
+                            fontSize: '0.8rem', fontWeight: 800, cursor: 'pointer', appearance: 'none',
+                            background: ticket.status === 'resolved' ? '#d1fae5' : ticket.status === 'in_progress' ? '#fef3c7' : '#fee2e2',
+                            color: ticket.status === 'resolved' ? '#059669' : ticket.status === 'in_progress' ? '#d97706' : '#dc2626',
+                            textTransform: 'uppercase', letterSpacing: '0.05em', outline: 'none'
+                          }}
+                        >
+                          <option value="open">Open</option>
+                          <option value="in_progress">In Progress</option>
+                          <option value="resolved">Resolved</option>
+                        </select>
+                        <ChevronDown size={14} style={{ position: 'absolute', right: '1rem', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: ticket.status === 'resolved' ? '#059669' : ticket.status === 'in_progress' ? '#d97706' : '#dc2626' }} />
+                      </div>
+
+                      <button
+                        onClick={() => handleDeleteTicket(ticket.id)}
                         style={{
-                          padding: '0.6rem 2.5rem 0.6rem 1.25rem', borderRadius: '2rem', border: 'none',
-                          fontSize: '0.8rem', fontWeight: 800, cursor: 'pointer', appearance: 'none',
-                          background: ticket.status === 'resolved' ? '#d1fae5' : ticket.status === 'in_progress' ? '#fef3c7' : '#fee2e2',
-                          color: ticket.status === 'resolved' ? '#059669' : ticket.status === 'in_progress' ? '#d97706' : '#dc2626',
-                          textTransform: 'uppercase', letterSpacing: '0.05em', outline: 'none'
+                          background: '#fee2e2',
+                          color: '#ef4444',
+                          border: 'none',
+                          width: '32px',
+                          height: '32px',
+                          borderRadius: '50%',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          transition: 'all 0.2s'
                         }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.background = '#ef4444';
+                          e.currentTarget.style.color = '#ffffff';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.background = '#fee2e2';
+                          e.currentTarget.style.color = '#ef4444';
+                        }}
+                        title="Delete ticket"
                       >
-                        <option value="open">Open</option>
-                        <option value="in_progress">In Progress</option>
-                        <option value="resolved">Resolved</option>
-                      </select>
-                      <ChevronDown size={14} style={{ position: 'absolute', right: '1rem', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: ticket.status === 'resolved' ? '#059669' : ticket.status === 'in_progress' ? '#d97706' : '#dc2626' }} />
+                        <Trash2 size={16} />
+                      </button>
                     </div>
 
                     {ticket.status !== 'resolved' && (
@@ -1929,14 +2042,42 @@ export default function AdminPage() {
                     <div key={b.id} style={{ 
                       padding: '1.25rem', borderRadius: '1rem', background: '#f8fafc', 
                       border: '1px solid #f1f5f9', borderLeft: '4px solid #6366f1',
-                      transition: 'all 0.2s'
+                      transition: 'all 0.2s', position: 'relative'
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
                         <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#6366f1', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                           To: {b.targetGroup} ({b.recipientCount})
                         </div>
-                        <div style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 600 }}>
-                          {new Date(b.sentAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <span style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 600 }}>
+                            {new Date(b.sentAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                          </span>
+                          <button
+                            onClick={() => handleDeleteBroadcast(b.id)}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              color: '#94a3b8',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              padding: '0.2rem',
+                              borderRadius: '50%',
+                              transition: 'all 0.2s'
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.color = '#ef4444';
+                              e.currentTarget.style.background = '#fee2e2';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.color = '#94a3b8';
+                              e.currentTarget.style.background = 'transparent';
+                            }}
+                            title="Delete broadcast record"
+                          >
+                            <Trash2 size={14} />
+                          </button>
                         </div>
                       </div>
                       <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--on-surface)', marginBottom: '0.5rem', wordBreak: 'break-word' }}>
@@ -2401,6 +2542,297 @@ export default function AdminPage() {
         </div>
       )}
 
+    </div>
+  );
+}
+
+// ─── Clinic Analytics Tab ───
+type SortField = 'clinicName' | 'patientCount' | 'appointmentCount' | 'invoiceCount' | 'activityScore' | 'subStatus';
+type SortDir = 'asc' | 'desc';
+
+function getActivityScore(s: AdminStats): number {
+  return s.patientCount * 2 + s.appointmentCount * 3 + s.invoiceCount * 1;
+}
+
+function getActivityTier(score: number): { label: string; color: string; bg: string; icon: React.ReactNode } {
+  if (score >= 50) return { label: 'Power User', color: '#059669', bg: 'rgba(16,185,129,0.08)', icon: <TrendingUp size={14} /> };
+  if (score >= 20) return { label: 'Active', color: '#0ea5e9', bg: 'rgba(14,165,233,0.08)', icon: <Activity size={14} /> };
+  if (score >= 5)  return { label: 'Low Usage', color: '#f59e0b', bg: 'rgba(245,158,11,0.08)', icon: <TrendingDown size={14} /> };
+  return { label: 'Dormant', color: '#ef4444', bg: 'rgba(239,68,68,0.08)', icon: <TrendingDown size={14} /> };
+}
+
+function ClinicAnalyticsTab({ stats }: { stats: AdminStats[] }) {
+  const [sortField, setSortField] = React.useState<SortField>('activityScore');
+  const [sortDir, setSortDir] = React.useState<SortDir>('desc');
+  const [analyticSearch, setAnalyticSearch] = React.useState('');
+  const [tierFilter, setTierFilter] = React.useState('All');
+
+  const handleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDir(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDir('desc');
+    }
+  };
+
+  const totalPatients = stats.reduce((a, s) => a + s.patientCount, 0);
+  const totalAppointments = stats.reduce((a, s) => a + s.appointmentCount, 0);
+  const totalInvoices = stats.reduce((a, s) => a + s.invoiceCount, 0);
+  const maxPatients = Math.max(...stats.map(s => s.patientCount), 1);
+  const maxAppointments = Math.max(...stats.map(s => s.appointmentCount), 1);
+  const maxInvoices = Math.max(...stats.map(s => s.invoiceCount), 1);
+
+  const scoredStats = stats.map(s => ({ ...s, activityScore: getActivityScore(s) }));
+
+  const filtered = scoredStats.filter(s => {
+    const matchesSearch = (s.clinicName || '').toLowerCase().includes(analyticSearch.toLowerCase()) ||
+      (s.email || '').toLowerCase().includes(analyticSearch.toLowerCase());
+    if (!matchesSearch) return false;
+    if (tierFilter === 'All') return true;
+    const tier = getActivityTier(s.activityScore);
+    return tier.label === tierFilter;
+  });
+
+  const sorted = [...filtered].sort((a, b) => {
+    let aVal: number | string = 0, bVal: number | string = 0;
+    switch (sortField) {
+      case 'clinicName': aVal = (a.clinicName || '').toLowerCase(); bVal = (b.clinicName || '').toLowerCase(); break;
+      case 'patientCount': aVal = a.patientCount; bVal = b.patientCount; break;
+      case 'appointmentCount': aVal = a.appointmentCount; bVal = b.appointmentCount; break;
+      case 'invoiceCount': aVal = a.invoiceCount; bVal = b.invoiceCount; break;
+      case 'activityScore': aVal = a.activityScore; bVal = b.activityScore; break;
+      case 'subStatus': aVal = a.subStatus; bVal = b.subStatus; break;
+    }
+    if (typeof aVal === 'string') return sortDir === 'asc' ? aVal.localeCompare(bVal as string) : (bVal as string).localeCompare(aVal);
+    return sortDir === 'asc' ? (aVal as number) - (bVal as number) : (bVal as number) - (aVal as number);
+  });
+
+  const tierCounts = {
+    'Power User': scoredStats.filter(s => getActivityTier(s.activityScore).label === 'Power User').length,
+    'Active': scoredStats.filter(s => getActivityTier(s.activityScore).label === 'Active').length,
+    'Low Usage': scoredStats.filter(s => getActivityTier(s.activityScore).label === 'Low Usage').length,
+    'Dormant': scoredStats.filter(s => getActivityTier(s.activityScore).label === 'Dormant').length,
+  };
+
+  const SortableHeader = ({ field, label, icon }: { field: SortField; label: string; icon?: React.ReactNode }) => (
+    <th
+      onClick={() => handleSort(field)}
+      style={{
+        padding: '1.25rem 1.5rem', background: '#f8fafc', color: sortField === field ? '#0f172a' : '#64748b',
+        fontSize: '0.78rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em',
+        textAlign: 'left', borderBottom: '2px solid rgba(0,0,0,0.04)', cursor: 'pointer',
+        userSelect: 'none', transition: 'color 0.2s', whiteSpace: 'nowrap'
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+        {icon}
+        {label}
+        <ArrowUpDown size={13} style={{ opacity: sortField === field ? 1 : 0.3 }} />
+        {sortField === field && <span style={{ fontSize: '0.65rem', opacity: 0.6 }}>{sortDir === 'asc' ? '↑' : '↓'}</span>}
+      </div>
+    </th>
+  );
+
+  return (
+    <div className="animate-slide-up" style={{ animation: 'fadeIn 0.5s ease' }}>
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '2rem' }}>
+        <div style={{ width: '56px', height: '56px', borderRadius: '16px', background: 'linear-gradient(135deg, rgba(14,165,233,0.1), rgba(6,182,212,0.1))', color: '#0ea5e9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <BarChart3 size={28} />
+        </div>
+        <div>
+          <h2 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0, color: 'var(--on-surface)' }}>Clinic Usage Analytics</h2>
+          <p style={{ color: 'var(--on-surface-variant)', fontSize: '0.9rem', margin: '0.2rem 0 0 0' }}>Identify active vs. dormant clinics based on real usage data.</p>
+        </div>
+      </div>
+
+      {/* Summary Cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
+        <div style={{ background: '#ffffff', borderRadius: '1.25rem', padding: '1.25rem 1.5rem', boxShadow: '0 4px 20px rgba(0,0,0,0.02)', borderLeft: '4px solid #0ea5e9' }}>
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.5rem' }}>Total Patients</div>
+          <div style={{ fontSize: '2rem', fontWeight: 800, color: '#0ea5e9', lineHeight: 1 }}>{totalPatients.toLocaleString()}</div>
+          <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.3rem' }}>across {stats.length} clinics</div>
+        </div>
+        <div style={{ background: '#ffffff', borderRadius: '1.25rem', padding: '1.25rem 1.5rem', boxShadow: '0 4px 20px rgba(0,0,0,0.02)', borderLeft: '4px solid #10b981' }}>
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.5rem' }}>Total Appointments</div>
+          <div style={{ fontSize: '2rem', fontWeight: 800, color: '#10b981', lineHeight: 1 }}>{totalAppointments.toLocaleString()}</div>
+          <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.3rem' }}>scheduled + completed</div>
+        </div>
+        <div style={{ background: '#ffffff', borderRadius: '1.25rem', padding: '1.25rem 1.5rem', boxShadow: '0 4px 20px rgba(0,0,0,0.02)', borderLeft: '4px solid #8b5cf6' }}>
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.5rem' }}>Total Invoices</div>
+          <div style={{ fontSize: '2rem', fontWeight: 800, color: '#8b5cf6', lineHeight: 1 }}>{totalInvoices.toLocaleString()}</div>
+          <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.3rem' }}>generated across platform</div>
+        </div>
+        <div style={{ background: '#ffffff', borderRadius: '1.25rem', padding: '1.25rem 1.5rem', boxShadow: '0 4px 20px rgba(0,0,0,0.02)', borderLeft: '4px solid #f59e0b' }}>
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.5rem' }}>Avg Score</div>
+          <div style={{ fontSize: '2rem', fontWeight: 800, color: '#f59e0b', lineHeight: 1 }}>{stats.length > 0 ? Math.round(scoredStats.reduce((a, s) => a + s.activityScore, 0) / stats.length) : 0}</div>
+          <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.3rem' }}>activity score per clinic</div>
+        </div>
+      </div>
+
+      {/* Tier Distribution Bar */}
+      <div style={{ background: '#ffffff', borderRadius: '1.25rem', padding: '1.25rem 1.5rem', marginBottom: '2rem', boxShadow: '0 4px 20px rgba(0,0,0,0.02)' }}>
+        <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#64748b', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Usage Distribution</div>
+        <div style={{ display: 'flex', height: '12px', borderRadius: '6px', overflow: 'hidden', background: '#f1f5f9' }}>
+          {stats.length > 0 && (
+            <>
+              <div style={{ width: `${(tierCounts['Power User'] / stats.length) * 100}%`, background: '#059669', transition: 'width 0.5s ease' }} title={`Power Users: ${tierCounts['Power User']}`} />
+              <div style={{ width: `${(tierCounts['Active'] / stats.length) * 100}%`, background: '#0ea5e9', transition: 'width 0.5s ease' }} title={`Active: ${tierCounts['Active']}`} />
+              <div style={{ width: `${(tierCounts['Low Usage'] / stats.length) * 100}%`, background: '#f59e0b', transition: 'width 0.5s ease' }} title={`Low Usage: ${tierCounts['Low Usage']}`} />
+              <div style={{ width: `${(tierCounts['Dormant'] / stats.length) * 100}%`, background: '#ef4444', transition: 'width 0.5s ease' }} title={`Dormant: ${tierCounts['Dormant']}`} />
+            </>
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: '1.5rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
+          {[
+            { label: 'Power User', color: '#059669', count: tierCounts['Power User'] },
+            { label: 'Active', color: '#0ea5e9', count: tierCounts['Active'] },
+            { label: 'Low Usage', color: '#f59e0b', count: tierCounts['Low Usage'] },
+            { label: 'Dormant', color: '#ef4444', count: tierCounts['Dormant'] },
+          ].map(t => (
+            <div key={t.label} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', fontWeight: 600, color: '#64748b' }}>
+              <div style={{ width: '10px', height: '10px', borderRadius: '3px', background: t.color }} />
+              {t.label}: <span style={{ fontWeight: 800, color: 'var(--on-surface)' }}>{t.count}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Filters Row */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
+        <div style={{ position: 'relative' }}>
+          <Search size={18} style={{ position: 'absolute', left: '1.25rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+          <input
+            type="text"
+            placeholder="Search clinic or email..."
+            value={analyticSearch}
+            onChange={(e) => setAnalyticSearch(e.target.value)}
+            style={{ width: '360px', padding: '0.75rem 1.25rem 0.75rem 3rem', borderRadius: 'var(--radius-full)', border: 'none', background: 'var(--surface-container-lowest)', fontSize: '0.9rem', color: 'var(--on-surface)', outline: 'none', boxShadow: '0 2px 10px rgba(0,0,0,0.02)' }}
+          />
+        </div>
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', fontSize: '0.85rem', fontWeight: 600 }}>
+          {['All', 'Power User', 'Active', 'Low Usage', 'Dormant'].map(pill => {
+            const pillColors: Record<string, string> = { 'All': '#6366f1', 'Power User': '#059669', 'Active': '#0ea5e9', 'Low Usage': '#f59e0b', 'Dormant': '#ef4444' };
+            return (
+              <button
+                key={pill}
+                onClick={() => setTierFilter(pill)}
+                style={{
+                  background: tierFilter === pill ? pillColors[pill] : 'transparent',
+                  color: tierFilter === pill ? '#ffffff' : '#64748b',
+                  padding: '0.4rem 1rem',
+                  borderRadius: 'var(--radius-full)',
+                  border: tierFilter === pill ? 'none' : '1px solid rgba(0,0,0,0.06)',
+                  cursor: 'pointer',
+                  fontWeight: tierFilter === pill ? 700 : 600,
+                  transition: 'all 0.2s ease',
+                  fontSize: '0.8rem'
+                }}
+              >
+                {pill} {pill !== 'All' && `(${tierCounts[pill as keyof typeof tierCounts] ?? 0})`}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Analytics Table */}
+      <div style={{ background: '#ffffff', borderRadius: '1.5rem', overflow: 'hidden', boxShadow: '0 10px 40px rgba(0,0,0,0.03)' }}>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: '900px' }}>
+            <thead>
+              <tr>
+                <SortableHeader field="clinicName" label="Clinic" />
+                <SortableHeader field="patientCount" label="Patients" icon={<Users size={14} />} />
+                <SortableHeader field="appointmentCount" label="Appointments" icon={<CalendarDays size={14} />} />
+                <SortableHeader field="invoiceCount" label="Invoices" icon={<FileText size={14} />} />
+                <SortableHeader field="activityScore" label="Activity Score" icon={<Activity size={14} />} />
+                <SortableHeader field="subStatus" label="Status" />
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.length === 0 ? (
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'center', padding: '4rem', color: '#94a3b8' }}>
+                    <BarChart3 size={48} style={{ marginBottom: '1rem', opacity: 0.15 }} />
+                    <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0, color: 'var(--on-surface)' }}>No Clinics Found</h3>
+                    <p style={{ fontSize: '0.85rem', marginTop: '0.4rem' }}>Try adjusting your search or filter.</p>
+                  </td>
+                </tr>
+              ) : sorted.map((s, idx) => {
+                const tier = getActivityTier(s.activityScore);
+                const statusColors: Record<string, { bg: string; text: string }> = {
+                  active: { bg: '#d1fae5', text: '#059669' }, manual: { bg: '#d1fae5', text: '#059669' },
+                  trial: { bg: '#fef3c7', text: '#d97706' }, expired: { bg: '#fee2e2', text: '#b91c1c' },
+                  locked: { bg: '#fce7f3', text: '#be185d' }, pending: { bg: '#f1f5f9', text: '#64748b' },
+                };
+                const sc = statusColors[s.subStatus] || { bg: '#f1f5f9', text: '#64748b' };
+                return (
+                  <tr key={idx} style={{ borderBottom: '1px solid rgba(0,0,0,0.03)', transition: 'background 0.15s' }}>
+                    <td style={{ padding: '1.1rem 1.5rem' }}>
+                      <div style={{ fontWeight: 700, color: 'var(--on-surface)', fontSize: '0.9rem' }}>{s.clinicName || 'Unnamed Clinic'}</div>
+                      <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 500 }}>{s.email}</div>
+                    </td>
+                    <td style={{ padding: '1.1rem 1.5rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                        <span style={{ fontWeight: 800, fontSize: '1rem', color: '#0ea5e9', minWidth: '30px' }}>{s.patientCount}</span>
+                        <div style={{ flex: 1, height: '6px', borderRadius: '3px', background: '#f1f5f9', minWidth: '60px' }}>
+                          <div style={{ width: `${(s.patientCount / maxPatients) * 100}%`, height: '100%', borderRadius: '3px', background: 'linear-gradient(90deg, #0ea5e9, #06b6d4)', transition: 'width 0.5s ease' }} />
+                        </div>
+                      </div>
+                    </td>
+                    <td style={{ padding: '1.1rem 1.5rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                        <span style={{ fontWeight: 800, fontSize: '1rem', color: '#10b981', minWidth: '30px' }}>{s.appointmentCount}</span>
+                        <div style={{ flex: 1, height: '6px', borderRadius: '3px', background: '#f1f5f9', minWidth: '60px' }}>
+                          <div style={{ width: `${(s.appointmentCount / maxAppointments) * 100}%`, height: '100%', borderRadius: '3px', background: 'linear-gradient(90deg, #10b981, #34d399)', transition: 'width 0.5s ease' }} />
+                        </div>
+                      </div>
+                    </td>
+                    <td style={{ padding: '1.1rem 1.5rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                        <span style={{ fontWeight: 800, fontSize: '1rem', color: '#8b5cf6', minWidth: '30px' }}>{s.invoiceCount}</span>
+                        <div style={{ flex: 1, height: '6px', borderRadius: '3px', background: '#f1f5f9', minWidth: '60px' }}>
+                          <div style={{ width: `${(s.invoiceCount / maxInvoices) * 100}%`, height: '100%', borderRadius: '3px', background: 'linear-gradient(90deg, #8b5cf6, #a78bfa)', transition: 'width 0.5s ease' }} />
+                        </div>
+                      </div>
+                    </td>
+                    <td style={{ padding: '1.1rem 1.5rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                        <span style={{ fontWeight: 800, fontSize: '1.15rem', color: tier.color }}>{s.activityScore}</span>
+                        <span style={{
+                          display: 'inline-flex', alignItems: 'center', gap: '0.25rem',
+                          background: tier.bg, color: tier.color,
+                          padding: '0.2rem 0.6rem', borderRadius: '2rem',
+                          fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.03em'
+                        }}>
+                          {tier.icon} {tier.label}
+                        </span>
+                      </div>
+                    </td>
+                    <td style={{ padding: '1.1rem 1.5rem' }}>
+                      <span style={{
+                        background: sc.bg, color: sc.text,
+                        padding: '0.2rem 0.65rem', borderRadius: '2rem',
+                        fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase'
+                      }}>
+                        {s.subStatus}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {sorted.length > 0 && (
+          <div style={{ padding: '1rem 1.5rem', borderTop: '1px solid rgba(0,0,0,0.04)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem', color: '#94a3b8', fontWeight: 600 }}>
+            <span>Showing {sorted.length} of {stats.length} clinics</span>
+            <span>Score = (Patients×2) + (Appointments×3) + (Invoices×1)</span>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

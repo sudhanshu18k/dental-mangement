@@ -8,8 +8,9 @@ import {
   FileText, IndianRupee, CalendarDays, Clock, Stethoscope,
   ArrowRight, CheckCircle2, Timer, FileDown,
   Receipt, Activity, CreditCard, Shield, StickyNote, Save,
-  X, Plus, Printer, Link as LinkIcon, Edit3
+  X, Plus, Printer, Link as LinkIcon, Edit3, MessageCircle, Trash2
 } from 'lucide-react';
+
 import { Invoice, Appointment, RxItem, InvoiceItem, Patient } from '@/types';
 import ToothChart from '@/components/ToothChart';
 import jsPDF from 'jspdf';
@@ -48,13 +49,16 @@ export default function PatientProfilePage() {
   const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
   const [editDiscount, setEditDiscount] = useState(0);
   const [editTax, setEditTax] = useState(18);
-  const [editStatus, setEditStatus] = useState<'Paid' | 'Pending'>('Pending');
+  const [editStatus, setEditStatus] = useState<'Paid' | 'Pending' | 'Partially Paid'>('Pending');
+  const [editAmountPaid, setEditAmountPaid] = useState<number | ''>('');
   const [editGender, setEditGender] = useState('');
   const [editAge, setEditAge] = useState('');
   const [editWords, setEditWords] = useState('');
   const [editThankYou, setEditThankYou] = useState('Thank you for choosing us.');
   const [editNotes, setEditNotes] = useState('');
   const [editItems, setEditItems] = useState<InvoiceItem[]>([]);
+  const [previewInvoice, setPreviewInvoice] = useState<Invoice | null>(null);
+
 
   // Function to open editing invoice
   const openEditInvoice = (inv: Invoice) => {
@@ -71,6 +75,7 @@ export default function PatientProfilePage() {
     setEditDiscount(inv.discount);
     setEditTax(inv.tax);
     setEditStatus(inv.status);
+    setEditAmountPaid(inv.amountPaid || 0);
     setEditGender(inv.patientGender || patient?.gender || '');
     setEditAge(inv.patientAge || patient?.age || '');
     setEditWords(inv.amountInWords || '');
@@ -103,10 +108,30 @@ export default function PatientProfilePage() {
 
   const handleSaveInvoice = () => {
     if (!editingInvoice) return;
+
+    let paidAmt = editingInvoice.amountPaid || 0;
+    let finalStatus = editStatus;
+    
+    if (editStatus === 'Paid') {
+      paidAmt = editFinalAmount;
+    } else if (editStatus === 'Pending') {
+      paidAmt = 0;
+    } else if (editStatus === 'Partially Paid') {
+      paidAmt = Number(editAmountPaid) || 0;
+      if (paidAmt >= editFinalAmount) {
+        finalStatus = 'Paid';
+        paidAmt = editFinalAmount;
+      } else if (paidAmt <= 0) {
+        finalStatus = 'Pending';
+        paidAmt = 0;
+      }
+    }
+
     const invoiceData: Partial<Invoice> = {
       discount: editDiscount,
       tax: editTax,
-      status: editStatus,
+      status: finalStatus,
+      amountPaid: paidAmt,
       patientGender: editGender,
       patientAge: editAge,
       amountInWords: editWords,
@@ -115,6 +140,22 @@ export default function PatientProfilePage() {
       finalAmount: editFinalAmount,
       treatmentCost: editSubtotal,
     };
+
+    const diff = paidAmt - (editingInvoice.amountPaid || 0);
+    if (diff !== 0) {
+      const newPayment = {
+        id: 'pay_' + Date.now(),
+        date: new Date().toISOString().split('T')[0],
+        amount: diff,
+        method: 'Cash',
+        refNo: 'Status Change',
+        collectedBy: 'Staff',
+        receiptNo: 'REC-' + Date.now().toString().slice(-6).toUpperCase(),
+        notes: 'Adjusted in Edit Invoice'
+      };
+      invoiceData.payments = [...(editingInvoice.payments || []), newPayment];
+    }
+
     if (!editingInvoice.appointmentId) {
       invoiceData.items = editItems.filter(i => i.description || i.amount > 0);
     }
@@ -386,11 +427,10 @@ export default function PatientProfilePage() {
     [patientAppointments]
   );
 
-  // PDF download (same as billing page)
-  const handleDownloadPDF = async (inv: Invoice) => {
+  const getClinicSettings = () => {
     let clinicName = 'SmileSync Dental';
-    let clinicAddress = '';
-    let clinicPhone = '';
+    let clinicAddress = '123 Healthcare Avenue, Medical District';
+    let clinicPhone = '+91 98765 43210';
     let clinicUPI = 'smilesync@upi';
     try {
       const saved = localStorage.getItem('smilesync_clinic');
@@ -402,18 +442,67 @@ export default function PatientProfilePage() {
         if (data.clinicUPI) clinicUPI = data.clinicUPI;
       }
     } catch { /* fallback */ }
+    return { clinicName, clinicAddress, clinicPhone, clinicUPI };
+  };
 
+  const handleSendWhatsApp = (inv: Invoice) => {
+    if (!patient || !patient.phone) {
+      alert("No patient phone number found for sending WhatsApp reminder.");
+      return;
+    }
+    const { clinicName } = getClinicSettings();
+    const cleanPhone = patient.phone.replace(/\D/g, '');
+    const phoneStr = cleanPhone.startsWith('91') && cleanPhone.length > 10 ? cleanPhone : '91' + cleanPhone;
+    
+    const displayDueVal = inv.status === 'Paid' ? 0 : inv.status === 'Pending' ? inv.finalAmount : Math.max(0, inv.finalAmount - (inv.amountPaid || 0));
+    
+    const message = `Hello ${patient.name}, this is a payment reminder for your invoice #INV-${inv.id.slice(-6).toUpperCase()} from ${clinicName}. Total Amount: Rs. ${inv.finalAmount.toLocaleString('en-IN')}, Outstanding Balance: Rs. ${displayDueVal.toLocaleString('en-IN')}. Please click here to make payment. Thank you!`;
+    const encodedMessage = encodeURIComponent(message);
+    const url = `https://wa.me/${phoneStr}?text=${encodedMessage}`;
+    window.open(url, '_blank');
+  };
+
+  const handleCancelPayment = (invoice: Invoice, paymentId: string, idx: number) => {
+    if (!window.confirm("Are you sure you want to cancel this payment transaction? This will restore the balance due.")) return;
+
+    const updatedPayments = (invoice.payments || []).filter((p, i) => {
+      if (paymentId && p.id) {
+        return p.id !== paymentId;
+      }
+      return i !== idx;
+    });
+
+    const newAmountPaid = updatedPayments.reduce((sum, p) => sum + p.amount, 0);
+    const finalAmt = invoice.finalAmount;
+    const newStatus: Invoice['status'] = newAmountPaid >= finalAmt 
+      ? 'Paid' 
+      : newAmountPaid > 0 
+        ? 'Partially Paid' 
+        : 'Pending';
+
+    updateInvoice(invoice.id, {
+      payments: updatedPayments,
+      amountPaid: newAmountPaid,
+      status: newStatus
+    });
+  };
+
+  // PDF download (same as billing page)
+
+  const handleDownloadPDF = async (inv: Invoice) => {
+    const settings = getClinicSettings();
     const appt = appointments.find(a => a.id === inv.appointmentId);
     
     await generateInvoicePDF(
       inv,
       patient,
       appt,
-      { clinicName, clinicAddress, clinicPhone, clinicUPI },
+      settings,
       'nexora',
       true
     );
   };
+
 
   // Format date
   const fmt = (d: string) => {
@@ -881,10 +970,39 @@ export default function PatientProfilePage() {
                     <div key={inv.id} className="profile-invoice-item">
                       <div className="profile-invoice-top">
                         <div>
-                          <span className="profile-invoice-id">#INV-{inv.id.slice(-6).toUpperCase()}</span>
+                          <button
+                            onClick={() => setPreviewInvoice(inv)}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              color: 'var(--primary)',
+                              cursor: 'pointer',
+                              fontWeight: 700,
+                              padding: 0,
+                              fontFamily: 'inherit',
+                              fontSize: '0.85rem',
+                              textDecoration: 'underline',
+                              marginRight: '0.5rem'
+                            }}
+                            title="View Invoice Preview"
+                          >
+                            #INV-{inv.id.slice(-6).toUpperCase()}
+                          </button>
                           <span className="profile-invoice-date">{fmt(inv.date)}</span>
                         </div>
-                        <span className="profile-invoice-amount">₹{inv.finalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+
+                        <div style={{ textAlign: 'right' }}>
+                          <div className="profile-invoice-amount" style={{ fontWeight: 800 }}>₹{inv.finalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+                          <div style={{ fontSize: '0.75rem', marginTop: '0.2rem' }}>
+                            <span style={{ color: 'var(--success)', fontWeight: 600 }}>
+                              Paid: ₹{(inv.status === 'Paid' ? inv.finalAmount : inv.status === 'Pending' ? 0 : (inv.amountPaid || 0)).toLocaleString()}
+                            </span>
+                            <span style={{ margin: '0 0.4rem', color: '#cbd5e1' }}>|</span>
+                            <span style={{ color: (inv.status === 'Paid' ? 0 : inv.status === 'Pending' ? inv.finalAmount : Math.max(0, inv.finalAmount - (inv.amountPaid || 0))) > 0 ? 'var(--danger)' : '#64748b', fontWeight: 700 }}>
+                              Due: ₹{(inv.status === 'Paid' ? 0 : inv.status === 'Pending' ? inv.finalAmount : Math.max(0, inv.finalAmount - (inv.amountPaid || 0))).toLocaleString()}
+                            </span>
+                          </div>
+                        </div>
                       </div>
                       {appt && (
                         <div className="profile-invoice-desc">
@@ -895,9 +1013,20 @@ export default function PatientProfilePage() {
                         <select
                           className="form-select profile-invoice-status-select"
                           value={inv.status}
-                          onChange={e => updateInvoice(inv.id, { status: e.target.value as Invoice['status'] })}
+                          onChange={e => {
+                            const newStatus = e.target.value as Invoice['status'];
+                            if (newStatus === 'Paid') {
+                              updateInvoice(inv.id, { status: 'Paid', amountPaid: inv.finalAmount });
+                            } else if (newStatus === 'Pending') {
+                              updateInvoice(inv.id, { status: 'Pending', amountPaid: 0 });
+                            } else if (newStatus === 'Partially Paid') {
+                              openEditInvoice(inv);
+                              setEditStatus('Partially Paid');
+                            }
+                          }}
                         >
                           <option value="Pending">⏳ Pending</option>
+                          <option value="Partially Paid">💜 Partially Paid</option>
                           <option value="Paid">✅ Paid</option>
                         </select>
                         <button className="btn btn-icon" title="Edit Invoice" onClick={() => openEditInvoice(inv)}>
@@ -1213,9 +1342,27 @@ export default function PatientProfilePage() {
                 <label className="form-label" style={{ fontSize: '0.68rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--on-surface-variant)' }}>Status</label>
                 <select className="form-select" value={editStatus} onChange={e => setEditStatus(e.target.value as any)} style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)', height: '2.8rem', padding: '0 0.75rem' }}>
                   <option value="Pending">⏳ Pending</option>
+                  <option value="Partially Paid">💜 Partially Paid</option>
                   <option value="Paid">✅ Paid</option>
                 </select>
               </div>
+
+              {editStatus === 'Partially Paid' && (
+                <div className="form-group" style={{ margin: '1.25rem 0' }}>
+                  <label className="form-label" style={{ fontSize: '0.68rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--on-surface-variant)' }}>Amount Paid Today (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max={editFinalAmount}
+                    className="form-input"
+                    value={editAmountPaid}
+                    onChange={e => setEditAmountPaid(e.target.value ? Number(e.target.value) : '')}
+                    style={{ borderRadius: '0.75rem', border: '1.5px solid var(--outline-variant)' }}
+                    placeholder="Enter amount paid so far"
+                    required
+                  />
+                </div>
+              )}
 
               {/* Summary of invoice calculation */}
               <div style={{ 
@@ -1267,6 +1414,403 @@ export default function PatientProfilePage() {
           </div>
         </div>
       )}
+      {/* ═══ Invoice Preview Modal ═══ */}
+      {previewInvoice && (() => {
+        const inv = invoices.find(i => i.id === previewInvoice.id) || previewInvoice;
+        const appt = inv.appointmentId ? appointments.find(a => a.id === inv.appointmentId) : null;
+        const { clinicName, clinicAddress, clinicPhone } = getClinicSettings();
+        
+        const displayPaidVal = inv.status === 'Paid' ? inv.finalAmount : inv.status === 'Pending' ? 0 : (inv.amountPaid || 0);
+        const displayDueVal = inv.status === 'Paid' ? 0 : inv.status === 'Pending' ? inv.finalAmount : Math.max(0, inv.finalAmount - (inv.amountPaid || 0));
+
+        let itemsData: { id: number; description: string; amount: number }[] = [];
+        if (appt) {
+          itemsData = appt.treatments.map((t, idx) => ({
+            id: idx + 1,
+            description: `Tooth #${t.toothNumber} - ${t.notes}`,
+            amount: t.cost
+          }));
+        } else if (inv.items && inv.items.length > 0) {
+          itemsData = inv.items.map((item, idx) => ({
+            id: idx + 1,
+            description: item.description || 'Service',
+            amount: item.amount
+          }));
+        } else {
+          itemsData = [{ id: 1, description: 'General Dental Treatment', amount: inv.treatmentCost }];
+        }
+
+        const isFullyPaid = inv.status === 'Paid';
+        const isPartiallyPaid = inv.status === 'Partially Paid';
+
+        return (
+          <div className="modal-overlay" onClick={() => setPreviewInvoice(null)} style={{ background: 'var(--scrim-color, rgba(15, 23, 42, 0.4))', backdropFilter: 'blur(8px)', zIndex: 1050 }}>
+            <div className="modal-content" style={{ 
+              width: '100%',
+              maxWidth: '800px',
+              margin: '1rem',
+              maxHeight: '92vh',
+              overflow: 'hidden',
+              borderRadius: '2rem',
+              background: 'var(--surface-container-lowest)',
+              boxShadow: '0 40px 120px -20px var(--shadow-color, rgba(0,0,0,0.15))',
+              border: '1px solid var(--outline-variant)',
+              display: 'flex',
+              flexDirection: 'column'
+            }} onClick={e => e.stopPropagation()}>
+              
+              {/* Modal Header */}
+              <div className="modal-header" style={{ padding: '1.5rem 1.75rem 1.25rem', borderBottom: '1px solid var(--outline-variant)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                  <div style={{ 
+                    width: '42px', 
+                    height: '42px', 
+                    borderRadius: '12px', 
+                    background: '#e0f2fe', 
+                    color: 'var(--primary)', 
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    justifyContent: 'center',
+                    boxShadow: '0 4px 12px rgba(14, 165, 233, 0.15)'
+                  }}>
+                    <Receipt size={22} />
+                  </div>
+                  <div>
+                    <h2 className="modal-title" style={{ fontSize: '1.35rem', fontWeight: 800, margin: 0, color: 'var(--on-surface)' }}>
+                      Invoice Receipt
+                    </h2>
+                    <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--on-surface-variant)', opacity: 0.8 }}>
+                      #INV-{inv.id.slice(-6).toUpperCase()} • {inv.date}
+                    </p>
+                  </div>
+                </div>
+                <button 
+                  className="btn btn-icon" 
+                  onClick={() => setPreviewInvoice(null)} 
+                  style={{ 
+                    background: 'var(--surface-container-high, #e2e8f0)', 
+                    borderRadius: '12px', 
+                    padding: '8px' 
+                  }}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              {/* Modal Body - 2 Columns Scrollable */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', overflowY: 'auto', flex: 1 }}>
+                
+                {/* Left Column: Digital Receipt */}
+                <div style={{ padding: '1.75rem', borderRight: '1px solid var(--outline-variant)', background: 'var(--surface-container-low, #f8fafc)' }}>
+                  <div style={{
+                    background: 'white',
+                    borderRadius: '1.25rem',
+                    boxShadow: '0 4px 20px rgba(0,0,0,0.02)',
+                    border: '1px solid var(--outline-variant)',
+                    padding: '1.5rem',
+                    position: 'relative'
+                  }}>
+                    {/* Receipt Header */}
+                    <div style={{ textAlign: 'center', marginBottom: '1.25rem' }}>
+                      <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 900, color: 'var(--primary)', letterSpacing: '0.05em' }}>
+                        {(clinicName || 'SmileSync').toUpperCase()}
+                      </h3>
+                      <p style={{ margin: '0.25rem 0 0', fontSize: '0.75rem', color: 'var(--on-surface-variant)', opacity: 0.8 }}>
+                        {clinicAddress || 'Address not set'}
+                      </p>
+                      <p style={{ margin: '0.15rem 0 0', fontSize: '0.75rem', color: 'var(--on-surface-variant)', opacity: 0.8 }}>
+                        Phone: {clinicPhone || 'Not set'}
+                      </p>
+                    </div>
+
+                    {/* Dotted Divider */}
+                    <div style={{ borderTop: '2.5px dashed var(--outline-variant)', margin: '1.25rem 0' }} />
+
+                    {/* Billed To */}
+                    <div style={{ marginBottom: '1.25rem' }}>
+                      <span style={{ fontSize: '0.65rem', fontWeight: 850, textTransform: 'uppercase', color: 'var(--on-surface-variant)', letterSpacing: '0.05em', display: 'block', marginBottom: '0.35rem' }}>
+                        Billed To
+                      </span>
+                      <strong style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--on-surface)' }}>
+                        {patient?.name || 'Unknown Patient'}
+                      </strong>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem 1rem', marginTop: '0.25rem', fontSize: '0.78rem', color: 'var(--on-surface-variant)' }}>
+                        {patient?.phone && <span>Phone: {patient.phone}</span>}
+                        {(patient?.gender || inv.patientGender) && <span>Gender: {inv.patientGender || patient?.gender}</span>}
+                        {(patient?.age || inv.patientAge) && <span>Age: {inv.patientAge || patient?.age}</span>}
+                      </div>
+                    </div>
+
+                    {/* Dotted Divider */}
+                    <div style={{ borderTop: '2.5px dashed var(--outline-variant)', margin: '1.25rem 0' }} />
+
+                    {/* Items List */}
+                    <div style={{ marginBottom: '1.25rem' }}>
+                      <span style={{ fontSize: '0.65rem', fontWeight: 850, textTransform: 'uppercase', color: 'var(--on-surface-variant)', letterSpacing: '0.05em', display: 'block', marginBottom: '0.5rem' }}>
+                        Description of Services
+                      </span>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                        {itemsData.map(item => (
+                          <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', fontSize: '0.85rem' }}>
+                            <span style={{ color: 'var(--on-surface)', fontWeight: 550, flex: 1, paddingRight: '1rem' }}>
+                              {item.description}
+                            </span>
+                            <span style={{ fontWeight: 700, color: 'var(--on-surface)' }}>
+                              ₹{item.amount.toLocaleString()}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Dotted Divider */}
+                    <div style={{ borderTop: '2.5px dashed var(--outline-variant)', margin: '1.25rem 0' }} />
+
+                    {/* Totals Breakdown */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', fontSize: '0.85rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--on-surface-variant)' }}>
+                        <span>Subtotal</span>
+                        <span>₹{inv.treatmentCost.toLocaleString()}</span>
+                      </div>
+                      {inv.discount > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--success)' }}>
+                          <span>Discount ({inv.discount}%)</span>
+                          <span>-₹{((inv.treatmentCost * inv.discount) / 100).toLocaleString()}</span>
+                        </div>
+                      )}
+                      {inv.tax > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--on-surface-variant)' }}>
+                          <span>Tax ({inv.tax}%)</span>
+                          <span>+₹{(((inv.treatmentCost - (inv.treatmentCost * inv.discount / 100)) * inv.tax) / 100).toLocaleString()}</span>
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: '0.95rem', color: 'var(--on-surface)', marginTop: '0.25rem' }}>
+                        <span>Total Payable</span>
+                        <span>₹{inv.finalAmount.toLocaleString()}</span>
+                      </div>
+                      
+                      <div style={{ height: '1px', background: 'var(--outline-variant)', margin: '0.25rem 0' }} />
+
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--success)', fontWeight: 750 }}>
+                        <span>Amount Paid</span>
+                        <span>₹{displayPaidVal.toLocaleString()}</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: displayDueVal > 0 ? 'var(--danger)' : 'var(--on-surface-variant)', fontWeight: 800 }}>
+                        <span>Balance Due</span>
+                        <span>₹{displayDueVal.toLocaleString()}</span>
+                      </div>
+                    </div>
+
+                    {/* Payment Status Stamp */}
+                    <div style={{
+                      position: 'absolute',
+                      bottom: '2.5rem',
+                      right: '1.5rem',
+                      transform: 'rotate(-8deg) scale(1.1)',
+                      opacity: 0.08,
+                      border: `4px double ${isFullyPaid ? 'var(--success)' : isPartiallyPaid ? 'var(--primary)' : 'var(--danger)'}`,
+                      color: isFullyPaid ? 'var(--success)' : isPartiallyPaid ? 'var(--primary)' : 'var(--danger)',
+                      padding: '0.35rem 0.85rem',
+                      borderRadius: '0.5rem',
+                      fontSize: '1.2rem',
+                      fontWeight: 900,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.1em',
+                      pointerEvents: 'none'
+                    }}>
+                      {inv.status}
+                    </div>
+
+                  </div>
+                </div>
+
+                {/* Right Column: Transactions History */}
+                <div style={{ padding: '1.75rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                  
+                  {/* Status Card */}
+                  <div style={{
+                    background: isFullyPaid ? 'rgba(34, 197, 94, 0.06)' : isPartiallyPaid ? 'rgba(79, 70, 229, 0.06)' : 'rgba(239, 68, 68, 0.06)',
+                    border: `1.5px solid ${isFullyPaid ? 'rgba(34, 197, 94, 0.15)' : isPartiallyPaid ? 'rgba(79, 70, 229, 0.15)' : 'rgba(239, 68, 68, 0.15)'}`,
+                    borderRadius: '1.25rem',
+                    padding: '1rem 1.25rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between'
+                  }}>
+                    <div>
+                      <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--on-surface-variant)', letterSpacing: '0.05em' }}>
+                        Payment Status
+                      </span>
+                      <div style={{ fontSize: '1.1rem', fontWeight: 800, color: isFullyPaid ? '#16a34a' : isPartiallyPaid ? '#4f46e5' : '#dc2626', marginTop: '0.15rem' }}>
+                        {inv.status}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '1.75rem' }}>
+                      {isFullyPaid ? '✅' : isPartiallyPaid ? '⏳' : '❌'}
+                    </span>
+                  </div>
+
+                  {/* Past Transactions Log */}
+                  <div>
+                    <h4 style={{ margin: '0 0 0.75rem', fontSize: '0.78rem', fontWeight: 850, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--on-surface)' }}>
+                      Transactions Log
+                    </h4>
+                    {(!inv.payments || inv.payments.length === 0) ? (
+                      <div style={{ 
+                        padding: '2rem 1.5rem', 
+                        textAlign: 'center', 
+                        background: 'var(--surface-container-low)', 
+                        borderRadius: '1.25rem', 
+                        border: '1.5px dashed var(--outline-variant)', 
+                        color: 'var(--on-surface-variant)' 
+                      }}>
+                        No payments recorded yet.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', maxHeight: '250px', overflowY: 'auto', paddingRight: '0.25rem' }}>
+                        {inv.payments.map((p, idx) => (
+                          <div key={p.id || idx} style={{
+                            padding: '0.75rem 1rem',
+                            background: 'var(--surface-container-low)',
+                            border: '1px solid var(--outline-variant)',
+                            borderRadius: '1rem',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center'
+                          }}>
+                            <div>
+                              <div style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--success)' }}>
+                                +₹{p.amount.toLocaleString()}
+                              </div>
+                              <div style={{ fontSize: '0.72rem', color: 'var(--on-surface-variant)', marginTop: '0.15rem' }}>
+                                {p.date} • <span style={{ textTransform: 'uppercase', fontWeight: 700 }}>{p.method}</span>
+                              </div>
+                              {p.notes && <div style={{ fontSize: '0.7rem', fontStyle: 'italic', color: 'var(--on-surface-variant)', marginTop: '0.15rem' }}>"{p.notes}"</div>}
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                              <div style={{ textAlign: 'right', fontSize: '0.72rem', color: 'var(--on-surface-variant)' }}>
+                                <div style={{ fontWeight: 700, fontFamily: 'monospace' }}>{p.receiptNo}</div>
+                                {p.refNo && <div style={{ opacity: 0.8 }}>Ref: {p.refNo}</div>}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleCancelPayment(inv, p.id || '', idx)}
+                                style={{
+                                  background: 'none',
+                                  border: 'none',
+                                  color: 'var(--danger, #ef4444)',
+                                  cursor: 'pointer',
+                                  padding: '0.35rem',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  borderRadius: '50%',
+                                  transition: 'background 0.2s'
+                                }}
+                                title="Cancel Payment Transaction"
+                                onMouseEnter={e => e.currentTarget.style.background = 'rgba(239, 68, 68, 0.08)'}
+                                onMouseLeave={e => e.currentTarget.style.background = 'none'}
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+
+                      </div>
+                    )}
+                  </div>
+
+                </div>
+
+              </div>
+
+              {/* Modal Footer - Actions */}
+              <div className="modal-footer" style={{ 
+                padding: '1.25rem 1.75rem', 
+                borderTop: '1px solid var(--outline-variant)',
+                background: 'var(--surface-container-low, #f8fafc)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '1rem'
+              }}>
+                <div style={{ display: 'flex', gap: '0.75rem' }}>
+                  <button 
+                    className="btn" 
+                    onClick={() => { handleDownloadPDF(inv); }}
+                    style={{ 
+                      borderRadius: '1rem',
+                      fontWeight: 700,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      background: 'white',
+                      border: '1px solid var(--outline-variant)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <FileDown size={18} /> PDF Invoice
+                  </button>
+                  <button 
+                    className="btn" 
+                    onClick={() => handleSendWhatsApp(inv)}
+                    style={{ 
+                      borderRadius: '1rem',
+                      fontWeight: 700,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      background: '#dcfce7',
+                      color: '#15803d',
+                      border: '1px solid rgba(21, 128, 61, 0.15)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <MessageCircle size={18} /> WhatsApp Reminder
+                  </button>
+                </div>
+                
+                <div style={{ display: 'flex', gap: '0.75rem' }}>
+                  {!isFullyPaid && (
+                    <button 
+                      className="btn btn-primary" 
+                      onClick={() => {
+                        setPreviewInvoice(null);
+                        openEditInvoice(inv);
+                      }}
+                      style={{ 
+                        borderRadius: '1rem',
+                        fontWeight: 700,
+                        background: 'var(--primary)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Record Payment
+                    </button>
+                  )}
+                  <button 
+                    className="btn" 
+                    onClick={() => setPreviewInvoice(null)}
+                    style={{ 
+                      borderRadius: '1rem',
+                      fontWeight: 700,
+                      background: 'var(--surface-container-high)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

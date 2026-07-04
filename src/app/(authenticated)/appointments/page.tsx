@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { useStore } from '@/store';
-import { CalendarDays, Plus, Edit2, Trash2, X, Stethoscope, ChevronLeft, ChevronRight, Clock, MessageCircle, Search, ChevronDown, UserPlus, FileText, Printer, Link as LinkIcon, Globe } from 'lucide-react';
+import { CalendarDays, Plus, Edit2, Trash2, X, Stethoscope, ChevronLeft, ChevronRight, Clock, MessageCircle, Search, ChevronDown, UserPlus, FileText, Printer, Link as LinkIcon, Globe, AlertTriangle } from 'lucide-react';
 import { Appointment, Treatment, RxItem } from '@/types';
 import ToothSelector from '@/components/ToothSelector';
 import jsPDF from 'jspdf';
@@ -29,7 +29,19 @@ function isToday(y: number, m: number, d: number) {
 }
 
 export default function AppointmentsPage() {
-  const { patients, appointments, activeClinic, addPatient, addAppointment, updateAppointment, deleteAppointment, generateFollowUpsForAppointment } = useStore();
+  const { patients, appointments, invoices, activeClinic, addPatient, addAppointment, updateAppointment, deleteAppointment, generateFollowUpsForAppointment } = useStore();
+
+  const getPatientBalance = (patientId: string) => {
+    const patientInvoices = invoices.filter(i => i.patientId === patientId);
+    return patientInvoices.reduce((sum, inv) => {
+      const due = inv.status === 'Paid' 
+        ? 0 
+        : inv.status === 'Pending' 
+          ? inv.finalAmount 
+          : Math.max(0, inv.finalAmount - (inv.amountPaid || 0));
+      return sum + due;
+    }, 0);
+  };
 
   /* ── Auto-generate follow-ups on status change ── */
   const handleStatusChange = (appt: Appointment, newStatus: Appointment['status']) => {
@@ -102,9 +114,12 @@ export default function AppointmentsPage() {
   /* ── Patient search combobox state ── */
   const [patientSearch, setPatientSearch] = useState('');
   const [patientDropdownOpen, setPatientDropdownOpen] = useState(false);
-  const [showInlineAdd, setShowInlineAdd] = useState(false);
-  const [inlineNewName, setInlineNewName] = useState('');
-  const [inlineNewPhone, setInlineNewPhone] = useState('');
+
+  /* ── Full "Add New Patient" Modal state ── */
+  const [showAddPatientModal, setShowAddPatientModal] = useState(false);
+  const [newPatientForm, setNewPatientForm] = useState<Partial<import('@/types').Patient>>({
+    name: '', phone: '', email: '', dob: '', gender: '', address: '', medicalHistory: '', allergies: '', bloodGroup: ''
+  });
 
   /* ── Prescription State ── */
   const [prescriptionModal, setPrescriptionModal] = useState<string | null>(null);
@@ -201,32 +216,42 @@ export default function AppointmentsPage() {
     setPatientDropdownOpen(false);
     setApptModal('edit');
   };
-  const closeAppt = () => { setApptModal(null); setCurrent({}); setPatientSearch(''); setPatientDropdownOpen(false); setShowInlineAdd(false); };
+  const closeAppt = () => { setApptModal(null); setCurrent({}); setPatientSearch(''); setPatientDropdownOpen(false); };
 
-  const handleAddNewPatient = () => {
-    const name = inlineNewName.trim() || patientSearch.trim();
+  const openAddPatientModal = () => {
+    setNewPatientForm({
+      name: patientSearch.trim(), phone: '', email: '', dob: '', gender: '', address: '', medicalHistory: '', allergies: '', bloodGroup: ''
+    });
+    setPatientDropdownOpen(false);
+    setShowAddPatientModal(true);
+  };
+
+  const handleAddNewPatient = (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = (newPatientForm.name || '').trim();
     if (!name) return;
     const newId = 'p' + Date.now() + Math.random().toString(36).slice(2, 6);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const newPatient: any = {
       id: newId,
       name,
-      phone: inlineNewPhone.trim(),
-      email: '',
-      address: '',
-      gender: 'Other',
+      phone: (newPatientForm.phone || '').trim(),
+      email: (newPatientForm.email || '').trim(),
+      dob: newPatientForm.dob || '',
+      address: (newPatientForm.address || '').trim(),
+      gender: newPatientForm.gender || 'Other',
+      medicalHistory: (newPatientForm.medicalHistory || '').trim(),
+      allergies: (newPatientForm.allergies || '').trim(),
+      bloodGroup: newPatientForm.bloodGroup || '',
       age: '',
-      medicalHistory: '',
-      bloodGroup: '',
       createdAt: new Date().toISOString()
     };
     addPatient(newPatient);
     setCurrent({ ...current, patientId: newId });
     setPatientSearch(`${newPatient.name} (${newPatient.phone || 'New'})`);
     setPatientDropdownOpen(false);
-    setShowInlineAdd(false);
-    setInlineNewName('');
-    setInlineNewPhone('');
+    setShowAddPatientModal(false);
+    setNewPatientForm({ name: '', phone: '', email: '', dob: '', gender: '', address: '', medicalHistory: '', allergies: '', bloodGroup: '' });
   };
 
   const openPrescription = (appt: Appointment) => {
@@ -663,8 +688,23 @@ export default function AppointmentsPage() {
                           <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{a.time}</div>
                         </td>
                         <td>
-                          <div style={{ fontWeight: 600, color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                          <div style={{ fontWeight: 600, color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
                             {patient?.name || 'Unknown'}
+                            {patient && getPatientBalance(patient.id) > 0 && (
+                              <span style={{
+                                fontSize: '0.65rem',
+                                fontWeight: 700,
+                                padding: '0.1rem 0.45rem',
+                                borderRadius: '0.4rem',
+                                background: '#fef2f2',
+                                color: '#ef4444',
+                                border: '1px solid rgba(239, 68, 68, 0.15)',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                              }}>
+                                Balance Due: ₹{getPatientBalance(patient.id).toLocaleString()}
+                              </span>
+                            )}
                             {a.source === 'online_booking' && (
                               <span style={{
                                 fontSize: '0.65rem',
@@ -978,6 +1018,21 @@ export default function AppointmentsPage() {
                                   <div style={{ flex: 1, minWidth: 0 }}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.15rem', flexWrap: 'wrap' }}>
                                       <span style={{ fontWeight: 700, fontSize: '0.95rem', color: '#1e293b' }}>{patient?.name || 'Unknown'}</span>
+                                      {patient && getPatientBalance(patient.id) > 0 && (
+                                        <span style={{
+                                          fontSize: '0.65rem',
+                                          fontWeight: 700,
+                                          padding: '0.1rem 0.45rem',
+                                          borderRadius: '0.4rem',
+                                          background: '#fef2f2',
+                                          color: '#ef4444',
+                                          border: '1px solid rgba(239, 68, 68, 0.15)',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                        }}>
+                                          Balance Due: ₹{getPatientBalance(patient.id).toLocaleString()}
+                                        </span>
+                                      )}
                                       <span style={{
                                         fontSize: '0.65rem', fontWeight: 700, padding: '0.1rem 0.45rem',
                                         borderRadius: '0.4rem', background: statusBg, color: statusColor,
@@ -1143,10 +1198,25 @@ export default function AppointmentsPage() {
                   }}>
                     {/* Row 1: Name + Cost */}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', overflow: 'hidden', flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', overflow: 'hidden', flex: 1, flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: 700, fontSize: '0.97rem', color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {patient?.name || 'Unknown'}
                         </span>
+                        {patient && getPatientBalance(patient.id) > 0 && (
+                          <span style={{
+                            fontSize: '0.65rem',
+                            fontWeight: 700,
+                            padding: '0.1rem 0.45rem',
+                            borderRadius: '0.4rem',
+                            background: '#fef2f2',
+                            color: '#ef4444',
+                            border: '1px solid rgba(239, 68, 68, 0.15)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                          }}>
+                            Balance: ₹{getPatientBalance(patient.id).toLocaleString()}
+                          </span>
+                        )}
                         {a.source === 'online_booking' && (
                           <span style={{
                             fontSize: '0.65rem',
@@ -1277,7 +1347,6 @@ export default function AppointmentsPage() {
                     onChange={e => {
                       setPatientSearch(e.target.value);
                       setPatientDropdownOpen(true);
-                      setShowInlineAdd(false);
                       if (current.patientId) {
                         const sel = patients.find(p => p.id === current.patientId);
                         if (sel && e.target.value !== `${sel.name} (${sel.phone})`) {
@@ -1304,7 +1373,7 @@ export default function AppointmentsPage() {
                 {/* Dropdown */}
                 {patientDropdownOpen && (
                   <>
-                    <div style={{ position: 'fixed', inset: 0, zIndex: 99 }} onClick={() => { setPatientDropdownOpen(false); setShowInlineAdd(false); }} />
+                    <div style={{ position: 'fixed', inset: 0, zIndex: 99 }} onClick={() => setPatientDropdownOpen(false)} />
                     <div style={{
                       position: 'absolute',
                       top: '100%',
@@ -1318,6 +1387,50 @@ export default function AppointmentsPage() {
                       overflowY: 'auto',
                       zIndex: 100,
                     }}>
+                      {/* ── "Add new patient" at the top ── */}
+                      <div
+                        onClick={openAddPatientModal}
+                        style={{
+                          padding: '0.7rem 0.85rem',
+                          margin: '0.5rem',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.7rem',
+                          borderRadius: '0.75rem',
+                          background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(168, 85, 247, 0.08))',
+                          border: '1px dashed rgba(14, 165, 233, 0.3)',
+                          color: 'var(--primary)',
+                          transition: 'all 0.2s ease',
+                          position: 'sticky',
+                          top: 0,
+                          zIndex: 1,
+                        }}
+                        onMouseEnter={e => {
+                          e.currentTarget.style.background = 'linear-gradient(135deg, rgba(14, 165, 233, 0.15), rgba(168, 85, 247, 0.15))';
+                          e.currentTarget.style.border = '1px dashed rgba(14, 165, 233, 0.5)';
+                          e.currentTarget.style.transform = 'scale(1.01)';
+                        }}
+                        onMouseLeave={e => {
+                          e.currentTarget.style.background = 'linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(168, 85, 247, 0.08))';
+                          e.currentTarget.style.border = '1px dashed rgba(14, 165, 233, 0.3)';
+                          e.currentTarget.style.transform = 'scale(1)';
+                        }}
+                      >
+                        <div style={{
+                          width: '32px', height: '32px', borderRadius: '8px',
+                          background: 'linear-gradient(135deg, var(--primary, #0ea5e9), #a855f7)',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          flexShrink: 0,
+                        }}>
+                          <UserPlus size={15} style={{ color: 'white' }} />
+                        </div>
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--on-surface)', lineHeight: 1.2 }}>Add new patient</div>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--on-surface-variant)', fontWeight: 500 }}>Register & select instantly</div>
+                        </div>
+                      </div>
+
                       {/* Patient list */}
                       {filteredPatients.length === 0 && patientSearch && (
                         <div style={{ padding: '1rem', textAlign: 'center', color: 'var(--on-surface-variant)', fontSize: '0.85rem' }}>
@@ -1331,7 +1444,6 @@ export default function AppointmentsPage() {
                             setCurrent({ ...current, patientId: p.id });
                             setPatientSearch(`${p.name} (${p.phone})`);
                             setPatientDropdownOpen(false);
-                            setShowInlineAdd(false);
                           }}
                           style={{
                             padding: '0.65rem 1rem',
@@ -1363,81 +1475,32 @@ export default function AppointmentsPage() {
                           )}
                         </div>
                       ))}
-
-                      {/* ── Always-visible "Add new patient" ── */}
-                      {!showInlineAdd ? (
-                        <div
-                          onClick={() => { setShowInlineAdd(true); setInlineNewName(patientSearch); setInlineNewPhone(''); }}
-                          style={{
-                            padding: '0.75rem 1rem',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '0.65rem',
-                            borderTop: '1px solid var(--outline-variant)',
-                            color: 'var(--on-surface-variant)',
-                            transition: 'background 0.15s',
-                          }}
-                          onMouseEnter={e => (e.currentTarget.style.background = 'rgba(14, 165, 233, 0.04)')}
-                          onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
-                        >
-                          <UserPlus size={16} style={{ color: 'var(--primary)' }} />
-                          <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--on-surface-variant)' }}>Add new patient</span>
-                        </div>
-                      ) : (
-                        <div style={{
-                          padding: '0.85rem 1rem',
-                          borderTop: '1px solid var(--outline-variant)',
-                          background: 'rgba(14, 165, 233, 0.03)',
-                        }}>
-                          <div style={{ fontWeight: 700, fontSize: '0.78rem', color: 'var(--primary)', marginBottom: '0.6rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                            <UserPlus size={14} /> Quick Add Patient
-                          </div>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                            <input
-                              className="form-input"
-                              placeholder="Patient name"
-                              value={inlineNewName}
-                              onChange={e => setInlineNewName(e.target.value)}
-                              autoFocus
-                              style={{ height: '2.2rem', fontSize: '0.85rem', borderRadius: '0.5rem' }}
-                            />
-                            <input
-                              className="form-input"
-                              placeholder="Phone number (optional)"
-                              value={inlineNewPhone}
-                              onChange={e => setInlineNewPhone(e.target.value)}
-                              style={{ height: '2.2rem', fontSize: '0.85rem', borderRadius: '0.5rem' }}
-                            />
-                            <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.2rem' }}>
-                              <button
-                                type="button"
-                                onClick={() => setShowInlineAdd(false)}
-                                style={{
-                                  flex: 1, padding: '0.45rem', border: '1px solid var(--outline-variant)',
-                                  borderRadius: '0.5rem', background: 'white', cursor: 'pointer',
-                                  fontWeight: 600, fontSize: '0.8rem', color: 'var(--on-surface-variant)',
-                                }}
-                              >Cancel</button>
-                              <button
-                                type="button"
-                                onClick={handleAddNewPatient}
-                                disabled={!inlineNewName.trim()}
-                                style={{
-                                  flex: 1, padding: '0.45rem', border: 'none',
-                                  borderRadius: '0.5rem', background: 'var(--primary)', cursor: 'pointer',
-                                  fontWeight: 700, fontSize: '0.8rem', color: 'white',
-                                  opacity: inlineNewName.trim() ? 1 : 0.5,
-                                }}
-                              >Add & Select</button>
-                            </div>
-                          </div>
-                        </div>
-                      )}
                     </div>
                   </>
                 )}
               </div>
+
+              {current.patientId && getPatientBalance(current.patientId) > 0 && (
+                <div style={{
+                  background: '#fef2f2',
+                  border: '1px solid #fee2e2',
+                  borderRadius: '0.75rem',
+                  padding: '0.75rem 1rem',
+                  marginBottom: '1.25rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.75rem',
+                  color: '#991b1b',
+                  fontSize: '0.85rem',
+                  lineHeight: '1.4'
+                }}>
+                  <AlertTriangle size={18} style={{ color: '#ef4444', flexShrink: 0 }} />
+                  <div>
+                    <span style={{ fontWeight: 700 }}>Previous Balance Owed: ₹{getPatientBalance(current.patientId).toLocaleString()}</span>. 
+                    Please remind the patient to clear their outstanding balance.
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-2 gap-4">
                 <div className="form-group">
@@ -1964,6 +2027,124 @@ export default function AppointmentsPage() {
                 <Printer size={18} /> Generate PDF
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ═══ Add New Patient Full Modal ═══ */}
+      {showAddPatientModal && (
+        <div className="modal-overlay" onClick={() => setShowAddPatientModal(false)} style={{ zIndex: 1100 }}>
+          <div className="modal-content" style={{ width: '600px', maxHeight: '90vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 className="modal-title">Add New Patient</h2>
+              <button className="btn btn-icon" onClick={() => setShowAddPatientModal(false)}><X size={20} /></button>
+            </div>
+            <form onSubmit={handleAddNewPatient}>
+              <div className="grid grid-2 gap-4">
+                <div className="form-group" style={{ gridColumn: 'span 2' }}>
+                  <label className="form-label">Full Name *</label>
+                  <input
+                    required
+                    className="form-input"
+                    value={newPatientForm.name || ''}
+                    onChange={e => setNewPatientForm({ ...newPatientForm, name: e.target.value })}
+                    placeholder="Patient name"
+                    autoFocus
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Phone</label>
+                  <input
+                    className="form-input"
+                    value={newPatientForm.phone || ''}
+                    onChange={e => setNewPatientForm({ ...newPatientForm, phone: e.target.value })}
+                    placeholder="9876543210"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Email</label>
+                  <input
+                    type="email"
+                    className="form-input"
+                    value={newPatientForm.email || ''}
+                    onChange={e => setNewPatientForm({ ...newPatientForm, email: e.target.value })}
+                    placeholder="patient@email.com"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Date of Birth</label>
+                  <input
+                    type="date"
+                    className="form-input"
+                    value={newPatientForm.dob || ''}
+                    onChange={e => setNewPatientForm({ ...newPatientForm, dob: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Gender</label>
+                  <select
+                    className="form-select"
+                    value={newPatientForm.gender || ''}
+                    onChange={e => setNewPatientForm({ ...newPatientForm, gender: e.target.value })}
+                  >
+                    <option value="">Select...</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div className="form-group" style={{ gridColumn: 'span 2' }}>
+                  <label className="form-label">Address</label>
+                  <input
+                    className="form-input"
+                    value={newPatientForm.address || ''}
+                    onChange={e => setNewPatientForm({ ...newPatientForm, address: e.target.value })}
+                    placeholder="Full address"
+                  />
+                </div>
+                <div className="form-group" style={{ gridColumn: 'span 2' }}>
+                  <label className="form-label">Medical History</label>
+                  <textarea
+                    className="form-textarea"
+                    rows={2}
+                    value={newPatientForm.medicalHistory || ''}
+                    onChange={e => setNewPatientForm({ ...newPatientForm, medicalHistory: e.target.value })}
+                    placeholder="Pre-existing conditions..."
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Allergies</label>
+                  <input
+                    className="form-input"
+                    value={newPatientForm.allergies || ''}
+                    onChange={e => setNewPatientForm({ ...newPatientForm, allergies: e.target.value })}
+                    placeholder="Known allergies"
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Blood Group</label>
+                  <select
+                    className="form-select"
+                    value={newPatientForm.bloodGroup || ''}
+                    onChange={e => setNewPatientForm({ ...newPatientForm, bloodGroup: e.target.value })}
+                  >
+                    <option value="">Select...</option>
+                    <option value="A+">A+</option>
+                    <option value="A-">A-</option>
+                    <option value="B+">B+</option>
+                    <option value="B-">B-</option>
+                    <option value="AB+">AB+</option>
+                    <option value="AB-">AB-</option>
+                    <option value="O+">O+</option>
+                    <option value="O-">O-</option>
+                  </select>
+                </div>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.25rem' }}>
+                <button type="button" className="btn" onClick={() => setShowAddPatientModal(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary"><UserPlus size={16} /> Add & Select Patient</button>
+              </div>
+            </form>
           </div>
         </div>
       )}
