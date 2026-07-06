@@ -2124,49 +2124,56 @@ Thank you for choosing ${clinicName}!`;
                         overflowY: 'auto',
                         zIndex: 100,
                       }}>
-                        {/* ── "Add new patient" at the top ── */}
-                        <div
-                          onClick={openBillingAddPatientModal}
-                          style={{
-                            padding: '0.7rem 0.85rem',
-                            margin: '0.5rem',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '0.7rem',
-                            borderRadius: '0.75rem',
-                            background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(168, 85, 247, 0.08))',
-                            border: '1px dashed rgba(14, 165, 233, 0.3)',
-                            color: 'var(--primary)',
-                            transition: 'all 0.2s ease',
-                            position: 'sticky',
-                            top: 0,
-                            zIndex: 1,
-                          }}
-                          onMouseEnter={e => {
-                            e.currentTarget.style.background = 'linear-gradient(135deg, rgba(14, 165, 233, 0.15), rgba(168, 85, 247, 0.15))';
-                            e.currentTarget.style.border = '1px dashed rgba(14, 165, 233, 0.5)';
-                            e.currentTarget.style.transform = 'scale(1.01)';
-                          }}
-                          onMouseLeave={e => {
-                            e.currentTarget.style.background = 'linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(168, 85, 247, 0.08))';
-                            e.currentTarget.style.border = '1px dashed rgba(14, 165, 233, 0.3)';
-                            e.currentTarget.style.transform = 'scale(1)';
-                          }}
-                        >
-                          <div style={{
-                            width: '32px', height: '32px', borderRadius: '8px',
-                            background: 'linear-gradient(135deg, var(--primary, #0ea5e9), #a855f7)',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            flexShrink: 0,
-                          }}>
-                            <UserPlus size={15} style={{ color: 'white' }} />
-                          </div>
-                          <div>
-                            <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--on-surface)', lineHeight: 1.2 }}>Add new patient</div>
-                            <div style={{ fontSize: '0.7rem', color: 'var(--on-surface-variant)', fontWeight: 500 }}>Register & select instantly</div>
+                        {/* ── Sticky Header Wrapper ── */}
+                        <div style={{
+                          position: 'sticky',
+                          top: 0,
+                          background: 'white',
+                          padding: '0.5rem',
+                          zIndex: 10,
+                          borderBottom: '1px solid var(--outline-variant)'
+                        }}>
+                          {/* ── "Add new patient" at the top ── */}
+                          <div
+                            onClick={openBillingAddPatientModal}
+                            style={{
+                              padding: '0.7rem 0.85rem',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '0.7rem',
+                              borderRadius: '0.75rem',
+                              background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(168, 85, 247, 0.08))',
+                              border: '1px dashed rgba(14, 165, 233, 0.3)',
+                              color: 'var(--primary)',
+                              transition: 'all 0.2s ease',
+                            }}
+                            onMouseEnter={e => {
+                              e.currentTarget.style.background = 'linear-gradient(135deg, rgba(14, 165, 233, 0.15), rgba(168, 85, 247, 0.15))';
+                              e.currentTarget.style.border = '1px dashed rgba(14, 165, 233, 0.5)';
+                              e.currentTarget.style.transform = 'scale(1.01)';
+                            }}
+                            onMouseLeave={e => {
+                              e.currentTarget.style.background = 'linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(168, 85, 247, 0.08))';
+                              e.currentTarget.style.border = '1px dashed rgba(14, 165, 233, 0.3)';
+                              e.currentTarget.style.transform = 'scale(1)';
+                            }}
+                          >
+                            <div style={{
+                              width: '32px', height: '32px', borderRadius: '8px',
+                              background: 'linear-gradient(135deg, var(--primary, #0ea5e9), #a855f7)',
+                              display: 'flex', alignItems: 'center', justifyContent: 'center',
+                              flexShrink: 0,
+                            }}>
+                              <UserPlus size={15} style={{ color: 'white' }} />
+                            </div>
+                            <div>
+                              <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--on-surface)', lineHeight: 1.2 }}>Add new patient</div>
+                              <div style={{ fontSize: '0.7rem', color: 'var(--on-surface-variant)', fontWeight: 500 }}>Register & select instantly</div>
+                            </div>
                           </div>
                         </div>
+
 
                         {/* Patient list */}
                         {filteredPatients.length === 0 && manualPatientSearch && (

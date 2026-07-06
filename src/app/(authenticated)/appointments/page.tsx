@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { useStore } from '@/store';
-import { CalendarDays, Plus, Edit2, Trash2, X, Stethoscope, ChevronLeft, ChevronRight, Clock, MessageCircle, Search, ChevronDown, UserPlus, FileText, Printer, Link as LinkIcon, Globe, AlertTriangle } from 'lucide-react';
+import { CalendarDays, Plus, Edit2, Trash2, X, Stethoscope, ChevronLeft, ChevronRight, Clock, MessageCircle, Search, ChevronDown, UserPlus, FileText, Printer, Link as LinkIcon, Globe, AlertTriangle, Eye } from 'lucide-react';
 import { Appointment, Treatment, RxItem } from '@/types';
 import ToothSelector from '@/components/ToothSelector';
 import jsPDF from 'jspdf';
@@ -110,6 +110,7 @@ export default function AppointmentsPage() {
   const [current, setCurrent] = useState<ModalState>({});
   const [treatmentModal, setTreatmentModal] = useState<string | null>(null);
   const [newTreatment, setNewTreatment] = useState<Partial<Treatment>>({});
+  const [quickViewAppt, setQuickViewAppt] = useState<Appointment | null>(null);
 
   /* ── Patient search combobox state ── */
   const [patientSearch, setPatientSearch] = useState('');
@@ -496,7 +497,8 @@ export default function AppointmentsPage() {
       treatmentType: current.treatmentType || '',
       status: current.status || 'Scheduled',
       treatments: treatmentsToSave,
-      followUpDate: current.tempFollowUpDate || ''
+      followUpDate: current.tempFollowUpDate || '',
+      notes: current.notes || ''
     };
 
     if (apptModal === 'edit' && current.id) {
@@ -768,6 +770,7 @@ export default function AppointmentsPage() {
                                 <LinkIcon size={14} /> {hasRx ? 'Rx' : 'Add Rx'}
                               </button>
                             )}
+                            <button className="btn btn-icon" style={{ color: 'var(--primary)' }} title="Quick View" onClick={() => setQuickViewAppt(a)}><Eye size={16} /></button>
                             <button className="btn btn-icon" style={{ color: 'var(--warning)' }} title="Edit" onClick={() => openEdit(a)}><Edit2 size={16} /></button>
                             <button className="btn btn-icon btn-danger" title="Delete" onClick={() => { if(confirm('Delete appointment?')) deleteAppointment(a.id); }}><Trash2 size={16} /></button>
                           </div>
@@ -1079,6 +1082,9 @@ export default function AppointmentsPage() {
                                     <button onClick={e => { e.stopPropagation(); sendWhatsAppReminder(a); }} style={{
                                       background: 'none', border: 'none', color: '#25D366', cursor: 'pointer', padding: '0.3rem',
                                     }} title="WhatsApp"><MessageCircle size={16} /></button>
+                                    <button onClick={e => { e.stopPropagation(); setQuickViewAppt(a); }} style={{
+                                      background: 'none', border: 'none', color: '#0ea5e9', cursor: 'pointer', padding: '0.3rem',
+                                    }} title="Quick View"><Eye size={16} /></button>
                                     <button onClick={e => { e.stopPropagation(); if (confirm('Delete?')) deleteAppointment(a.id); }} style={{
                                       background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: '0.3rem',
                                     }} title="Delete"><Trash2 size={16} /></button>
@@ -1276,6 +1282,12 @@ export default function AppointmentsPage() {
                           </button>
                         )}
                         <button 
+                          onClick={() => setQuickViewAppt(a)}
+                          style={{ background: 'none', border: 'none', color: '#0ea5e9', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', padding: '0.2rem 0.4rem' }}
+                        >
+                          View
+                        </button>
+                        <button 
                           onClick={() => openEdit(a)}
                           style={{ background: 'none', border: 'none', color: '#64748b', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', padding: '0.2rem 0.4rem' }}
                         >
@@ -1387,47 +1399,53 @@ export default function AppointmentsPage() {
                       overflowY: 'auto',
                       zIndex: 100,
                     }}>
-                      {/* ── "Add new patient" at the top ── */}
-                      <div
-                        onClick={openAddPatientModal}
-                        style={{
-                          padding: '0.7rem 0.85rem',
-                          margin: '0.5rem',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '0.7rem',
-                          borderRadius: '0.75rem',
-                          background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(168, 85, 247, 0.08))',
-                          border: '1px dashed rgba(14, 165, 233, 0.3)',
-                          color: 'var(--primary)',
-                          transition: 'all 0.2s ease',
-                          position: 'sticky',
-                          top: 0,
-                          zIndex: 1,
-                        }}
-                        onMouseEnter={e => {
-                          e.currentTarget.style.background = 'linear-gradient(135deg, rgba(14, 165, 233, 0.15), rgba(168, 85, 247, 0.15))';
-                          e.currentTarget.style.border = '1px dashed rgba(14, 165, 233, 0.5)';
-                          e.currentTarget.style.transform = 'scale(1.01)';
-                        }}
-                        onMouseLeave={e => {
-                          e.currentTarget.style.background = 'linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(168, 85, 247, 0.08))';
-                          e.currentTarget.style.border = '1px dashed rgba(14, 165, 233, 0.3)';
-                          e.currentTarget.style.transform = 'scale(1)';
-                        }}
-                      >
-                        <div style={{
-                          width: '32px', height: '32px', borderRadius: '8px',
-                          background: 'linear-gradient(135deg, var(--primary, #0ea5e9), #a855f7)',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          flexShrink: 0,
-                        }}>
-                          <UserPlus size={15} style={{ color: 'white' }} />
-                        </div>
-                        <div>
-                          <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--on-surface)', lineHeight: 1.2 }}>Add new patient</div>
-                          <div style={{ fontSize: '0.7rem', color: 'var(--on-surface-variant)', fontWeight: 500 }}>Register & select instantly</div>
+                      {/* ── Sticky Header Wrapper ── */}
+                      <div style={{
+                        position: 'sticky',
+                        top: 0,
+                        background: 'white',
+                        padding: '0.5rem',
+                        zIndex: 10,
+                        borderBottom: '1px solid var(--outline-variant)'
+                      }}>
+                        {/* ── "Add new patient" at the top ── */}
+                        <div
+                          onClick={openAddPatientModal}
+                          style={{
+                            padding: '0.7rem 0.85rem',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.7rem',
+                            borderRadius: '0.75rem',
+                            background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(168, 85, 247, 0.08))',
+                            border: '1px dashed rgba(14, 165, 233, 0.3)',
+                            color: 'var(--primary)',
+                            transition: 'all 0.2s ease',
+                          }}
+                          onMouseEnter={e => {
+                            e.currentTarget.style.background = 'linear-gradient(135deg, rgba(14, 165, 233, 0.15), rgba(168, 85, 247, 0.15))';
+                            e.currentTarget.style.border = '1px dashed rgba(14, 165, 233, 0.5)';
+                            e.currentTarget.style.transform = 'scale(1.01)';
+                          }}
+                          onMouseLeave={e => {
+                            e.currentTarget.style.background = 'linear-gradient(135deg, rgba(14, 165, 233, 0.08), rgba(168, 85, 247, 0.08))';
+                            e.currentTarget.style.border = '1px dashed rgba(14, 165, 233, 0.3)';
+                            e.currentTarget.style.transform = 'scale(1)';
+                          }}
+                        >
+                          <div style={{
+                            width: '32px', height: '32px', borderRadius: '8px',
+                            background: 'linear-gradient(135deg, var(--primary, #0ea5e9), #a855f7)',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                            flexShrink: 0,
+                          }}>
+                            <UserPlus size={15} style={{ color: 'white' }} />
+                          </div>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--on-surface)', lineHeight: 1.2 }}>Add new patient</div>
+                            <div style={{ fontSize: '0.7rem', color: 'var(--on-surface-variant)', fontWeight: 500 }}>Register & select instantly</div>
+                          </div>
                         </div>
                       </div>
 
@@ -1756,6 +1774,36 @@ export default function AppointmentsPage() {
                   <div className="form-group">
                     <label className="appt-label">Total Cost (₹)</label>
                     <input type="number" min="0" className="form-input" placeholder="0" value={current.tempCost || ''} onChange={e => setCurrent({ ...current, tempCost: Number(e.target.value) })} />
+                  </div>
+
+                  <div className="form-group" style={{ marginTop: '0.5rem' }}>
+                    <label className="appt-label">Doctor's Notes</label>
+                    <textarea 
+                      className="form-textarea" 
+                      rows={3} 
+                      placeholder="Add any specific clinical notes, observations, or instructions..."
+                      value={current.notes || ''} 
+                      onChange={e => setCurrent({ ...current, notes: e.target.value })} 
+                      style={{
+                        resize: 'vertical',
+                        minHeight: '80px',
+                        borderRadius: '0.875rem',
+                        padding: '0.85rem 1rem',
+                        fontSize: '0.9rem',
+                        lineHeight: '1.5',
+                        border: '1.5px solid var(--outline-variant)',
+                        background: 'var(--surface-container-lowest, #ffffff)',
+                        transition: 'all 0.2s ease',
+                      }}
+                      onFocus={(e) => {
+                        e.currentTarget.style.borderColor = 'var(--primary)';
+                        e.currentTarget.style.boxShadow = '0 0 0 4px rgba(14, 165, 233, 0.1)';
+                      }}
+                      onBlur={(e) => {
+                        e.currentTarget.style.borderColor = 'var(--outline-variant)';
+                        e.currentTarget.style.boxShadow = 'none';
+                      }}
+                    />
                   </div>
                   
                   {current.treatmentType === 'Implant' && (
@@ -2148,6 +2196,106 @@ export default function AppointmentsPage() {
           </div>
         </div>
       )}
+
+      {/* ═══ Quick View Modal ═══ */}
+      {quickViewAppt && (() => {
+        const patient = patients.find(p => p.id === quickViewAppt.patientId);
+        const apptCost = (quickViewAppt.treatments || []).reduce((s, t) => s + (t.cost || 0), 0);
+        const dateObj = new Date(quickViewAppt.date + 'T00:00:00');
+        return (
+          <div className="modal-overlay" onClick={() => setQuickViewAppt(null)}>
+            <div className="appt-modal" style={{ maxWidth: '500px', width: '90%' }} onClick={e => e.stopPropagation()}>
+              <div className="appt-modal-header" style={{ borderBottom: '1px solid var(--outline-variant)', paddingBottom: '1rem', marginBottom: '1rem' }}>
+                <h2 className="appt-modal-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <Eye size={22} color="var(--primary)" /> Appointment Details
+                </h2>
+                <button className="btn btn-icon" onClick={() => setQuickViewAppt(null)}><X size={20} /></button>
+              </div>
+              <div style={{ padding: '0 1.5rem 1.5rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
+                  <div>
+                    <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: '0 0 0.25rem 0', color: 'var(--on-surface)' }}>{patient?.name}</h3>
+                    <div style={{ fontSize: '0.85rem', color: 'var(--on-surface-variant)' }}>{patient?.phone}</div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <div style={{ fontWeight: 700, color: 'var(--primary)', fontSize: '0.95rem' }}>{dateObj.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
+                    <div style={{ fontSize: '0.85rem', color: 'var(--on-surface-variant)', fontWeight: 600 }}>{quickViewAppt.time}</div>
+                  </div>
+                </div>
+
+                <div style={{ 
+                  background: 'var(--surface-container-lowest)', 
+                  border: '1px solid var(--outline-variant)', 
+                  borderRadius: '0.75rem', 
+                  padding: '1rem', 
+                  marginBottom: '1.25rem' 
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--on-surface-variant)', fontWeight: 600, textTransform: 'uppercase' }}>Treatment</span>
+                    <span style={{ fontWeight: 700 }}>{quickViewAppt.treatmentType || 'N/A'}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--on-surface-variant)', fontWeight: 600, textTransform: 'uppercase' }}>Status</span>
+                    <span style={{ 
+                      fontWeight: 700, 
+                      color: quickViewAppt.status === 'Completed' ? '#10b981' : quickViewAppt.status === 'Cancelled' ? '#ef4444' : '#0ea5e9',
+                      background: quickViewAppt.status === 'Completed' ? '#ecfdf5' : quickViewAppt.status === 'Cancelled' ? '#fef2f2' : '#f0f9ff',
+                      padding: '0.2rem 0.6rem',
+                      borderRadius: '1rem',
+                      fontSize: '0.75rem'
+                    }}>{quickViewAppt.status}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--on-surface-variant)', fontWeight: 600, textTransform: 'uppercase' }}>Total Cost</span>
+                    <span style={{ fontWeight: 800 }}>₹{apptCost.toLocaleString()}</span>
+                  </div>
+                </div>
+
+                {quickViewAppt.notes && (
+                  <div style={{ marginBottom: '1.25rem' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', marginBottom: '0.5rem', letterSpacing: '0.05em' }}>Doctor's Notes</div>
+                    <div style={{ 
+                      background: 'rgba(14, 165, 233, 0.05)', 
+                      borderLeft: '3px solid var(--primary)', 
+                      padding: '0.85rem 1rem', 
+                      borderRadius: '0 0.5rem 0.5rem 0',
+                      fontSize: '0.9rem',
+                      lineHeight: '1.6',
+                      color: 'var(--on-surface)'
+                    }}>
+                      {quickViewAppt.notes}
+                    </div>
+                  </div>
+                )}
+                
+                {quickViewAppt.treatments && quickViewAppt.treatments.length > 0 && (
+                  <div style={{ marginBottom: '1.25rem' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', marginBottom: '0.5rem', letterSpacing: '0.05em' }}>Teeth Addressed</div>
+                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      {quickViewAppt.treatments.map(t => (
+                        <span key={t.id} style={{
+                          background: 'white', border: '1px solid var(--outline-variant)', padding: '0.3rem 0.75rem',
+                          borderRadius: '1rem', fontSize: '0.8rem', fontWeight: 600, boxShadow: '0 1px 2px rgba(0,0,0,0.05)', color: 'var(--on-surface)'
+                        }}>Tooth #{t.toothNumber}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1.5rem' }}>
+                  <button className="btn" onClick={() => setQuickViewAppt(null)}>Close</button>
+                  <button className="btn btn-primary" style={{ marginLeft: '0.75rem' }} onClick={() => {
+                    setQuickViewAppt(null);
+                    openEdit(quickViewAppt);
+                  }}>
+                    <Edit2 size={16} style={{ marginRight: '0.4rem' }} /> Edit Appointment
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
     </div>
   );

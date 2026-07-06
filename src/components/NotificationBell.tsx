@@ -12,6 +12,7 @@ export default function NotificationBell() {
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
@@ -97,6 +98,46 @@ export default function NotificationBell() {
     const days = Math.floor(hrs / 24);
     if (days < 7) return `${days}d ago`;
     return new Date(dateStr).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  };
+
+  const renderMarkdown = (text: string) => {
+    if (!text) return null;
+    return text.split('\n').map((line, i) => {
+      // Headings
+      if (line.startsWith('### ')) return <h3 key={i} style={{ fontSize: '1.05rem', fontWeight: 800, marginTop: '1.2rem', marginBottom: '0.5rem', color: '#1e293b' }}>{line.replace('### ', '')}</h3>;
+      if (line.startsWith('## ')) return <h2 key={i} style={{ fontSize: '1.15rem', fontWeight: 800, marginTop: '1.2rem', marginBottom: '0.5rem', color: '#0f172a' }}>{line.replace('## ', '')}</h2>;
+      if (line.startsWith('# ')) return <h1 key={i} style={{ fontSize: '1.35rem', fontWeight: 800, marginTop: '1.2rem', marginBottom: '0.5rem', color: '#0f172a' }}>{line.replace('# ', '')}</h1>;
+      
+      // Bullets
+      const isBullet = line.trim().startsWith('* ') || line.trim().startsWith('- ');
+      let content = line;
+      if (isBullet) content = line.trim().substring(2);
+      
+      // Parse bold
+      const parts = content.split(/(\*\*.*?\*\*)/g);
+      const renderedLine = parts.map((part, j) => {
+        if (part.startsWith('**') && part.endsWith('**')) {
+          return <strong key={j} style={{ color: '#1e293b' }}>{part.slice(2, -2)}</strong>;
+        }
+        return <span key={j}>{part}</span>;
+      });
+
+      if (isBullet) {
+        return (
+          <div key={i} style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.4rem', paddingLeft: '0.5rem' }}>
+            <span style={{ color: '#6366f1', fontWeight: 800 }}>•</span>
+            <div>{renderedLine}</div>
+          </div>
+        );
+      }
+      
+      // Empty line spacer
+      if (line.trim() === '') {
+        return <div key={i} style={{ height: '0.5rem' }} />;
+      }
+
+      return <div key={i} style={{ marginBottom: '0.4rem' }}>{renderedLine}</div>;
+    });
   };
 
   return (
@@ -243,7 +284,10 @@ export default function NotificationBell() {
                     gap: '0.75rem',
                     alignItems: 'flex-start',
                   }}
-                  onClick={() => { if (!n.isRead) markAsRead(n.id); }}
+                  onClick={() => { 
+                    if (!n.isRead) markAsRead(n.id); 
+                    setExpandedId(expandedId === n.id ? null : n.id);
+                  }}
                 >
                   {/* Indicator */}
                   <div style={{
@@ -296,33 +340,60 @@ export default function NotificationBell() {
                         </button>
                       </div>
                     </div>
-                    <p style={{
-                      fontSize: '0.8rem',
-                      color: n.isRead ? '#94a3b8' : '#64748b',
-                      lineHeight: 1.5,
-                      marginTop: '0.25rem',
-                      whiteSpace: 'pre-wrap',
-                      display: '-webkit-box',
-                      WebkitLineClamp: 3,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden',
-                    }}>
-                      {n.message}
-                    </p>
+                    {expandedId === n.id ? (
+                      <div style={{
+                        marginTop: '0.75rem',
+                        fontSize: '0.9rem', color: '#334155', lineHeight: 1.6,
+                        borderTop: '1px solid #f1f5f9', paddingTop: '0.75rem',
+                        animation: 'notif-slide-in 0.2s ease-out'
+                      }}>
+                        {renderMarkdown(n.message)}
+                      </div>
+                    ) : (
+                      <p style={{
+                        fontSize: '0.8rem',
+                        color: n.isRead ? '#94a3b8' : '#64748b',
+                        lineHeight: 1.5,
+                        marginTop: '0.25rem',
+                        whiteSpace: 'pre-wrap',
+                        display: '-webkit-box',
+                        WebkitLineClamp: 3,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                      }}>
+                        {n.message}
+                      </p>
+                    )}
 
-                    {!n.isRead && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.5rem' }}>
                       <button
-                        onClick={(e) => { e.stopPropagation(); markAsRead(n.id); }}
+                        onClick={(e) => { 
+                          e.stopPropagation(); 
+                          setExpandedId(expandedId === n.id ? null : n.id); 
+                          if (!n.isRead) markAsRead(n.id); 
+                        }}
                         style={{
-                          marginTop: '0.4rem',
                           background: 'none', border: 'none', cursor: 'pointer',
                           fontSize: '0.72rem', fontWeight: 700, color: '#6366f1',
-                          display: 'flex', alignItems: 'center', gap: '0.2rem', padding: 0,
+                          padding: 0,
                         }}
                       >
-                        <Check size={12} /> Mark as read
+                        {expandedId === n.id ? 'Show less' : 'Read more'}
                       </button>
-                    )}
+
+                      {!n.isRead && (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); markAsRead(n.id); }}
+                          style={{
+                            background: 'none', border: 'none', cursor: 'pointer',
+                            fontSize: '0.72rem', fontWeight: 700, color: '#10b981',
+                            display: 'flex', alignItems: 'center', gap: '0.2rem', padding: 0,
+                          }}
+                        >
+                          <Check size={12} /> Mark as read
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))
@@ -330,6 +401,8 @@ export default function NotificationBell() {
           </div>
         </div>
       )}
+
+
 
       {/* Animations */}
       <style jsx>{`
