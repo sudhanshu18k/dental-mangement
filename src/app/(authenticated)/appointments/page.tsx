@@ -29,7 +29,7 @@ function isToday(y: number, m: number, d: number) {
 }
 
 export default function AppointmentsPage() {
-  const { patients, appointments, invoices, activeClinic, addPatient, addAppointment, updateAppointment, deleteAppointment, generateFollowUpsForAppointment } = useStore();
+  const { patients, appointments, invoices, activeClinic, addPatient, addAppointment, updateAppointment, deleteAppointment, generateFollowUpsForAppointment, updateInvoice } = useStore();
 
   const getPatientBalance = (patientId: string) => {
     const patientInvoices = invoices.filter(i => i.patientId === patientId);
@@ -502,6 +502,25 @@ export default function AppointmentsPage() {
     };
 
     if (apptModal === 'edit' && current.id) {
+      const newTotalCost = treatmentsToSave.reduce((sum, t) => sum + (t.cost || 0), 0);
+      const existingInvoice = invoices.find(inv => inv.appointmentId === current.id);
+
+      if (existingInvoice) {
+        const isPaid = existingInvoice.status === 'Paid' || existingInvoice.status === 'Partially Paid';
+        const msg = isPaid 
+          ? `This appointment has a ${existingInvoice.status} invoice. Updating treatment costs will modify the invoice total. Continue?`
+          : 'This appointment already has an invoice. Updating treatment costs will automatically update the invoice total. Continue?';
+        
+        const proceed = window.confirm(msg);
+        if (!proceed) return;
+        
+        const finalAmount = newTotalCost - (existingInvoice.discount || 0) + (existingInvoice.tax || 0);
+        updateInvoice(existingInvoice.id, {
+          treatmentCost: newTotalCost,
+          finalAmount: finalAmount > 0 ? finalAmount : 0
+        });
+      }
+      
       updateAppointment(current.id, apptData);
     } else {
       addAppointment(apptData);
@@ -1767,6 +1786,12 @@ export default function AppointmentsPage() {
                               : [...currentTeeth, num],
                           });
                         }}
+                        onQuickAction={(actionId, actionLabel, fdiTeeth) => {
+                          const actionText = `[Teeth ${fdiTeeth.join(', ')}: ${actionLabel}]`;
+                          const currentNotes = current.notes || '';
+                          const newNotes = currentNotes ? `${currentNotes}\n${actionText}` : actionText;
+                          setCurrent({ ...current, notes: newNotes });
+                        }}
                       />
                     </div>
                   </div>
@@ -1846,6 +1871,60 @@ export default function AppointmentsPage() {
                     </div>
                   )}
                 </>
+              )}
+
+              {apptModal === 'edit' && current.treatments && current.treatments.length > 0 && (
+                <div className="form-group" style={{ marginTop: '0.5rem' }}>
+                  <label className="appt-label">Treatment Costs</label>
+                  <div style={{
+                    background: 'var(--surface-container-lowest, #ffffff)',
+                    border: '1px solid var(--outline-variant)',
+                    borderRadius: '0.875rem',
+                    overflow: 'hidden'
+                  }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                      <thead style={{ background: 'var(--surface-container-low, #f8fafc)', borderBottom: '1px solid var(--outline-variant)' }}>
+                        <tr>
+                          <th style={{ padding: '0.75rem 1rem', fontSize: '0.75rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase' }}>Tooth</th>
+                          <th style={{ padding: '0.75rem 1rem', fontSize: '0.75rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase' }}>Treatment</th>
+                          <th style={{ padding: '0.75rem 1rem', fontSize: '0.75rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', width: '120px' }}>Cost (₹)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {current.treatments.map((t, idx) => (
+                          <tr key={t.id} style={{ borderBottom: idx < current.treatments!.length - 1 ? '1px solid var(--outline-variant)' : 'none' }}>
+                            <td style={{ padding: '0.75rem 1rem', fontSize: '0.85rem', fontWeight: 600 }}>{t.toothNumber}</td>
+                            <td style={{ padding: '0.75rem 1rem', fontSize: '0.85rem', color: 'var(--on-surface)' }}>{t.notes || current.treatmentType || 'General'}</td>
+                            <td style={{ padding: '0.5rem 1rem' }}>
+                              <input
+                                type="number"
+                                min="0"
+                                className="form-input"
+                                style={{ padding: '0.35rem 0.5rem', height: 'auto', fontSize: '0.85rem', fontWeight: 700 }}
+                                value={t.cost?.toString() || ''}
+                                onChange={e => {
+                                  let val = e.target.value === '' ? 0 : Number(e.target.value);
+                                  if (val < 0) val = 0;
+                                  const newTreatments = [...current.treatments!];
+                                  newTreatments[idx] = { ...t, cost: val };
+                                  setCurrent({ ...current, treatments: newTreatments });
+                                }}
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot style={{ background: 'var(--surface-container-low, #f8fafc)', borderTop: '1px solid var(--outline-variant)' }}>
+                        <tr>
+                          <td colSpan={2} style={{ padding: '0.75rem 1rem', fontSize: '0.85rem', fontWeight: 800, textAlign: 'right', color: 'var(--on-surface)' }}>Total:</td>
+                          <td style={{ padding: '0.75rem 1rem', fontSize: '0.95rem', fontWeight: 800, color: 'var(--primary)' }}>
+                            ₹{(current.treatments || []).reduce((sum, t) => sum + (t.cost || 0), 0).toLocaleString()}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </div>
               )}
 
               <div className="appt-modal-footer">

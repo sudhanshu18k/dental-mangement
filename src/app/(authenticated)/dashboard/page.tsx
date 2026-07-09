@@ -2,13 +2,15 @@
 
 import { useUser } from '@clerk/nextjs';
 import { useStore } from '@/store';
-import { Users, CalendarDays, IndianRupee, Clock, Plus, Send, MessageCircle, Bell, Globe } from 'lucide-react';
+import { Users, CalendarDays, IndianRupee, Clock, Plus, Send, MessageCircle, Bell, Globe, X } from 'lucide-react';
 import Link from 'next/link';
-import { useMemo } from 'react';
+import React, { useMemo } from 'react';
 
 export default function DashboardPage() {
   const { user } = useUser();
   const { patients, appointments, invoices, followUps, activeClinic } = useStore();
+
+  const [quickViewAppt, setQuickViewAppt] = React.useState<typeof todayAppointments[0] | null>(null);
 
   const totalPatients = patients.length;
   const now = new Date();
@@ -178,7 +180,7 @@ export default function DashboardPage() {
               upcomingAppointments.slice(0, 5).map(app => {
                 const patient = patients.find(p => p.id === app.patientId);
                 return (
-                  <div key={app.id} className="schedule-item">
+                  <div key={app.id} className="schedule-item hover-scale cursor-pointer" onClick={() => setQuickViewAppt(app)} style={{ cursor: 'pointer', position: 'relative' }}>
                     <div className="flex gap-4 items-center">
                       <div className="schedule-time">{app.time}</div>
                       <div>
@@ -278,6 +280,97 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* Quick View Modal */}
+      {quickViewAppt && (
+        <div className="modal-overlay" onClick={() => setQuickViewAppt(null)} style={{ zIndex: 100, backdropFilter: 'blur(8px)', background: 'rgba(15, 23, 42, 0.4)' }}>
+          <div className="modal-content animate-fade-in" onClick={e => e.stopPropagation()} style={{ 
+            width: '100%', maxWidth: '420px', 
+            padding: '0', 
+            borderRadius: '1.5rem', 
+            background: 'var(--surface, #ffffff)',
+            boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25), 0 0 0 1px rgba(0,0,0,0.05)',
+            overflow: 'hidden'
+          }}>
+            {/* Header Banner */}
+            <div style={{
+              background: 'var(--primary, #0ea5e9)',
+              padding: '2rem 1.5rem 1.5rem',
+              color: 'white',
+              position: 'relative'
+            }}>
+              <button onClick={() => setQuickViewAppt(null)} style={{ position: 'absolute', top: '1rem', right: '1rem', background: 'rgba(255,255,255,0.2)', border: 'none', padding: '0.4rem', borderRadius: '50%', cursor: 'pointer', color: 'white', backdropFilter: 'blur(4px)', transition: 'background 0.2s' }} onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.3)'} onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,0.2)'}>
+                <X size={16} strokeWidth={3} />
+              </button>
+              
+              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                <div style={{ width: '52px', height: '52px', borderRadius: '1.25rem', background: 'rgba(255,255,255,0.95)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
+                  <Users size={26} strokeWidth={2.5} />
+                </div>
+                <div>
+                  <h3 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0, letterSpacing: '-0.02em', textShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>
+                    {patients.find(p => p.id === quickViewAppt.patientId)?.name || 'Unknown Patient'}
+                  </h3>
+                  <div style={{ fontSize: '0.85rem', opacity: 0.9, display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.35rem', fontWeight: 600 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}><CalendarDays size={14} /> {new Date(quickViewAppt.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</div>
+                    <span style={{ opacity: 0.5 }}>•</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}><Clock size={14} /> {quickViewAppt.time}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+              {/* Treatment Type */}
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem' }}>
+                <div style={{ padding: '0.6rem', background: 'var(--surface-container-low, #f1f5f9)', borderRadius: '0.85rem', color: 'var(--primary)' }}>
+                  <Plus size={22} strokeWidth={2.5} />
+                </div>
+                <div>
+                  <span style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Chief Complaint / Treatment</span>
+                  <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--on-surface)', marginTop: '0.15rem' }}>{quickViewAppt.treatmentType || 'General Consultation'}</div>
+                </div>
+              </div>
+
+              {(quickViewAppt.treatments?.length > 0 || quickViewAppt.notes) && (
+                <>
+                  <hr style={{ border: 'none', borderTop: '1px dashed var(--outline-variant, #e2e8f0)', margin: '0' }} />
+                  <div>
+                    <span style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem', display: 'block' }}>Clinical Details</span>
+                    
+                    {quickViewAppt.notes && (
+                      <div style={{ background: 'var(--surface-container-lowest, #f8fafc)', padding: '1rem', borderRadius: '1rem', fontSize: '0.9rem', color: 'var(--on-surface)', lineHeight: 1.5, border: '1px solid var(--outline-variant, #f1f5f9)', marginBottom: '1rem', whiteSpace: 'pre-line' }}>
+                        {quickViewAppt.notes}
+                      </div>
+                    )}
+                    
+                    {quickViewAppt.treatments?.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                        {quickViewAppt.treatments.map((t, idx) => (
+                          <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem 1rem', background: 'var(--surface-container-lowest, #f8fafc)', borderRadius: '0.75rem', border: '1px solid var(--outline-variant, #f1f5f9)' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '28px', height: '28px', borderRadius: '8px', background: 'var(--surface-container-high, #e2e8f0)', fontSize: '0.75rem', fontWeight: 800, color: 'var(--on-surface)' }}>{t.toothNumber}</span>
+                              <span style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--on-surface)' }}>Tooth Procedure</span>
+                            </div>
+                            <span style={{ fontWeight: 800, color: 'var(--on-surface)', fontSize: '1rem' }}>₹{(t.cost || 0).toLocaleString()}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+              
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--surface-container-low, #f1f5f9)', padding: '1.25rem', borderRadius: '1.25rem', marginTop: '0.5rem' }}>
+                <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--on-surface-variant)', letterSpacing: '0.05em' }}>ESTIMATED TOTAL</span>
+                <span style={{ fontSize: '1.5rem', fontWeight: 900, color: 'var(--primary)' }}>
+                  ₹{((quickViewAppt.treatments?.reduce((acc, t) => acc + (t.cost || 0), 0)) || invoices.find(i => i.appointmentId === quickViewAppt.id)?.finalAmount || 0).toLocaleString()}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
