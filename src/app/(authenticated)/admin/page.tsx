@@ -569,6 +569,19 @@ export default function AdminPage() {
     }
   };
 
+  const handleClearHistory = async () => {
+    if (history.length === 0) return;
+    if (!confirm('Are you sure you want to permanently delete all subscription history records? This action cannot be undone.')) return;
+    try {
+      const deletePromises = history.map(h => deleteDoc(doc(db, 'subscriptionHistory', h.id)));
+      await Promise.all(deletePromises);
+      alert('Subscription history cleared successfully.');
+    } catch (err) {
+      console.error("Error clearing history:", err);
+      alert("Failed to clear subscription history.");
+    }
+  };
+
   const cancelEdit = () => {
     setEditingPlan(null);
     setPlanName('');
@@ -1335,18 +1348,51 @@ export default function AdminPage() {
                 <p style={{ color: 'var(--on-surface-variant)', fontSize: '0.9rem', margin: '0.2rem 0 0 0' }}>Audit log of all billing and plan changes.</p>
               </div>
             </div>
-            <div style={{ position: 'relative' }}>
-              <Search size={18} style={{ position: 'absolute', left: '1.25rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
-              <input
-                value={historyFilter}
-                onChange={e => setHistoryFilter(e.target.value)}
-                placeholder="Search by email..."
-                style={{ 
-                  padding: '1rem 1.5rem 1rem 3rem', borderRadius: '2rem', border: 'none', background: '#ffffff', 
-                  fontSize: '0.95rem', fontWeight: 600, color: 'var(--on-surface)', outline: 'none', width: '320px', 
-                  boxShadow: '0 4px 15px rgba(0,0,0,0.03)', transition: 'all 0.2s' 
-                }}
-              />
+            <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+              <div style={{ position: 'relative' }}>
+                <Search size={18} style={{ position: 'absolute', left: '1.25rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                <input
+                  value={historyFilter}
+                  onChange={e => setHistoryFilter(e.target.value)}
+                  placeholder="Search by email..."
+                  style={{ 
+                    padding: '1rem 1.5rem 1rem 3rem', borderRadius: '2rem', border: 'none', background: '#ffffff', 
+                    fontSize: '0.95rem', fontWeight: 600, color: 'var(--on-surface)', outline: 'none', width: '320px', 
+                    boxShadow: '0 4px 15px rgba(0,0,0,0.03)', transition: 'all 0.2s' 
+                  }}
+                />
+              </div>
+              {history.length > 0 && (
+                <button
+                  onClick={handleClearHistory}
+                  style={{
+                    background: '#fee2e2',
+                    border: '1px solid rgba(239,68,68,0.2)',
+                    color: '#dc2626',
+                    padding: '0.85rem 1.25rem',
+                    borderRadius: '2rem',
+                    fontSize: '0.9rem',
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    boxShadow: '0 4px 15px rgba(220,38,38,0.05)',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s',
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#fca5a5';
+                    e.currentTarget.style.color = '#991b1b';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = '#fee2e2';
+                    e.currentTarget.style.color = '#dc2626';
+                  }}
+                  title="Clear history"
+                >
+                  <Trash2 size={18} /> Clear History
+                </button>
+              )}
             </div>
           </div>
 

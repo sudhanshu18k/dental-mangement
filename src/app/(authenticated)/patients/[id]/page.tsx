@@ -8,7 +8,7 @@ import {
   FileText, IndianRupee, CalendarDays, Clock, Stethoscope,
   ArrowRight, CheckCircle2, Timer, FileDown,
   Receipt, Activity, CreditCard, Shield, StickyNote, Save,
-  X, Plus, Printer, Link as LinkIcon, Edit3, MessageCircle, Trash2
+  X, Plus, Printer, Link as LinkIcon, Edit3, MessageCircle, Trash2, ChevronDown, ChevronUp
 } from 'lucide-react';
 
 import { Invoice, Appointment, RxItem, InvoiceItem, Patient } from '@/types';
@@ -59,6 +59,12 @@ export default function PatientProfilePage() {
   const [editItems, setEditItems] = useState<InvoiceItem[]>([]);
   const [previewInvoice, setPreviewInvoice] = useState<Invoice | null>(null);
 
+  // Timeline Expanded State
+  const [expandedTimelineNodes, setExpandedTimelineNodes] = useState<Record<string, boolean>>({});
+
+  const toggleTimelineNode = (appId: string) => {
+    setExpandedTimelineNodes(prev => ({ ...prev, [appId]: !prev[appId] }));
+  };
 
   // Function to open editing invoice
   const openEditInvoice = (inv: Invoice) => {
@@ -831,113 +837,171 @@ export default function PatientProfilePage() {
                 <p>No appointments yet.</p>
               </div>
             ) : (
-              <div className="timeline">
+              <div className="timeline" style={{ paddingLeft: '1rem', borderLeft: '2px solid rgba(14, 165, 233, 0.15)', margin: '1rem 0' }}>
                 {patientAppointments.map((app, idx) => {
                   const apptCost = (app.treatments || []).reduce((s, t) => s + (t.cost || 0), 0);
                   const linkedInv = patientInvoices.find(i => i.appointmentId === app.id);
+                  const isExpanded = expandedTimelineNodes[app.id];
+                  const dotColor = app.status === 'Completed' ? '#10b981' : app.status === 'Cancelled' ? '#ef4444' : '#f59e0b';
+                  const dotGlow = app.status === 'Completed' ? 'rgba(16, 185, 129, 0.4)' : app.status === 'Cancelled' ? 'rgba(239, 68, 68, 0.4)' : 'rgba(245, 158, 11, 0.4)';
 
                   return (
-                    <div key={app.id} className="timeline-item" style={{ animationDelay: `${idx * 0.05}s` }}>
-                      <div className="timeline-indicator">
-                        <div className={`timeline-dot timeline-dot-${app.status === 'Completed' ? 'success' : app.status === 'Cancelled' ? 'danger' : 'primary'}`} />
-                        {idx < patientAppointments.length - 1 && <div className="timeline-line" />}
-                      </div>
-                      <div className="timeline-content">
-                        <div className="timeline-header">
+                    <div key={app.id} style={{ position: 'relative', marginBottom: '1.5rem', animationDelay: `${idx * 0.05}s`, animation: 'fadeIn 0.5s ease backwards' }}>
+                      {/* Glowing Dot */}
+                      <div style={{
+                        position: 'absolute',
+                        left: '-1.4rem',
+                        top: '1.25rem',
+                        width: '14px',
+                        height: '14px',
+                        borderRadius: '50%',
+                        background: dotColor,
+                        boxShadow: `0 0 0 4px white, 0 0 12px ${dotGlow}`,
+                        zIndex: 2,
+                        transition: 'all 0.3s'
+                      }} />
+                      
+                      {/* Timeline Card */}
+                      <div style={{
+                        background: isExpanded ? '#ffffff' : 'var(--surface-container-lowest)',
+                        border: isExpanded ? `1px solid ${dotColor}` : '1px solid var(--outline-variant)',
+                        borderRadius: '1rem',
+                        boxShadow: isExpanded ? `0 8px 24px ${dotGlow.replace('0.4', '0.1')}` : '0 2px 10px rgba(0,0,0,0.02)',
+                        transition: 'all 0.3s ease-in-out',
+                        overflow: 'hidden'
+                      }}>
+                        {/* Header (Clickable to Expand/Collapse) */}
+                        <div 
+                          onClick={() => toggleTimelineNode(app.id)}
+                          style={{
+                            padding: '1rem 1.25rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            cursor: 'pointer',
+                            background: isExpanded ? 'rgba(255, 255, 255, 0)' : 'transparent',
+                          }}
+                        >
                           <div>
-                            <div className="timeline-date">
-                              <CalendarDays size={13} />
-                              {fmt(app.date)}
-                              <span className="timeline-time"><Clock size={12} /> {app.time}</span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+                              <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--on-surface-variant)', letterSpacing: '0.05em', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                                <CalendarDays size={13} /> {fmt(app.date)}
+                              </span>
+                              <span style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
+                                <Clock size={12} /> {app.time}
+                              </span>
                             </div>
-                            <h4 className="timeline-title">{app.treatmentType || 'General Checkup'}</h4>
+                            <h4 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: 'var(--on-surface)' }}>
+                              {app.treatmentType || 'General Checkup'}
+                            </h4>
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                            {apptCost > 0 && <span style={{ fontWeight: 800, color: 'var(--on-surface)' }}>₹{apptCost.toLocaleString()}</span>}
+                            <span style={{
+                              background: dotColor + '15',
+                              color: dotColor,
+                              padding: '0.3rem 0.75rem',
+                              borderRadius: '2rem',
+                              fontSize: '0.75rem',
+                              fontWeight: 700,
+                            }}>
+                              {app.status}
+                            </span>
+                            <div style={{ color: 'var(--on-surface-variant)', transition: 'transform 0.3s', transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)' }}>
+                              <ChevronDown size={18} />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Collapsible Content */}
+                        {isExpanded && (
+                          <div style={{ padding: '0 1.25rem 1.25rem', borderTop: '1px dashed var(--outline-variant)', marginTop: '0.5rem', paddingTop: '1rem', animation: 'fadeIn 0.3s ease' }}>
+                            
+                            {/* Actions Row */}
                             {app.status === 'Completed' && (
-                              <div style={{ display: 'flex', gap: '0.5rem', marginRight: '0.5rem' }}>
+                              <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.25rem' }}>
                                 <button 
                                   className="btn btn-sm" 
-                                  onClick={() => openPrescription(app)} 
-                                  title="Write or Edit Prescription" 
-                                  style={{ 
-                                    color: '#0ea5e9', 
-                                    background: '#e0f2fe', 
-                                    padding: '0.4rem 0.85rem',
-                                    borderRadius: '2rem',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '0.35rem',
-                                    fontWeight: 700,
-                                    fontSize: '0.78rem',
-                                    border: 'none',
-                                    cursor: 'pointer'
-                                  }}
+                                  onClick={(e) => { e.stopPropagation(); openPrescription(app); }} 
+                                  style={{ background: '#e0f2fe', color: '#0ea5e9', fontWeight: 700, borderRadius: '0.75rem', border: 'none', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
                                 >
-                                  <LinkIcon size={14} />
-                                  {((app.prescription && app.prescription.length > 0) || app.notes || app.diagnosis) ? 'View Rx' : 'Rx'}
+                                  <LinkIcon size={14} /> {((app.prescription && app.prescription.length > 0) || app.notes || app.diagnosis) ? 'View Rx' : 'Write Rx'}
                                 </button>
                                 {((app.prescription && app.prescription.length > 0) || app.notes || app.diagnosis) && (
                                   <button
                                     className="btn btn-icon btn-sm"
-                                    onClick={() => generatePrescriptionPDF(app)}
-                                    title="Download Rx PDF"
-                                    style={{
-                                      color: '#64748b',
-                                      background: 'var(--surface-container-high)',
-                                      border: '1px solid var(--outline-variant)',
-                                      borderRadius: '50%',
-                                      width: '32px',
-                                      height: '32px'
-                                    }}
+                                    onClick={(e) => { e.stopPropagation(); generatePrescriptionPDF(app); }}
+                                    style={{ background: 'var(--surface-container-high)', border: '1px solid var(--outline-variant)', borderRadius: '0.75rem', padding: '0 0.75rem' }}
                                   >
-                                    <FileDown size={14} />
+                                    <FileDown size={14} /> Print Rx
                                   </button>
                                 )}
                               </div>
                             )}
-                            {apptCost > 0 && <span className="timeline-cost">₹{apptCost.toLocaleString()}</span>}
-                            <span className={`badge badge-${app.status === 'Completed' ? 'success' : app.status === 'Cancelled' ? 'danger' : 'primary'}`}>
-                              {app.status}
-                            </span>
-                          </div>
-                        </div>
 
-                        {app.treatments && app.treatments.length > 0 ? (
-                          <div className="timeline-treatments">
-                            {app.treatments.map(t => (
-                              <div key={t.id} className="treatment-card">
-                                <div className="treatment-card-header">
-                                  <span className="treatment-tooth">🦷 Tooth #{t.toothNumber}</span>
-                                  <span className="treatment-cost-tag">₹{t.cost.toLocaleString()}</span>
-                                </div>
-                                <p className="treatment-notes">{t.notes}</p>
-                                {(t.qrCodes && t.qrCodes.length > 0 ? t.qrCodes : (t.qrCode ? [t.qrCode] : [])).map((code: string, i: number) => (
-                                  <div key={`qr-${i}`} style={{ marginTop: '0.4rem', marginBottom: '0.5rem', fontSize: '0.78rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.4rem', background: '#f8fafc', padding: '0.4rem 0.6rem', borderRadius: '0.5rem', border: '1px solid #e2e8f0' }}>
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><rect x="7" y="7" width="3" height="3"></rect><rect x="14" y="7" width="3" height="3"></rect><rect x="7" y="14" width="3" height="3"></rect><rect x="14" y="14" width="3" height="3"></rect></svg>
-                                    <strong>Implant QR Code {i > 0 ? `#${i + 1}` : ''}:</strong> {code}
+                            {/* Treatments Details */}
+                            {app.treatments && app.treatments.length > 0 ? (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                                {app.treatments.map(t => (
+                                  <div key={t.id} style={{ background: 'var(--surface-container-low)', padding: '1rem', borderRadius: '0.75rem', border: '1px solid var(--outline-variant)' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                                      <span style={{ fontWeight: 800, color: 'var(--on-surface)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                        🦷 Tooth #{t.toothNumber}
+                                      </span>
+                                      <span style={{ fontWeight: 700, color: 'var(--primary)' }}>₹{t.cost.toLocaleString()}</span>
+                                    </div>
+                                    <p style={{ margin: 0, fontSize: '0.85rem', color: '#475569', lineHeight: '1.5' }}>{t.notes}</p>
+                                    
+                                    {(t.qrCodes && t.qrCodes.length > 0 ? t.qrCodes : (t.qrCode ? [t.qrCode] : [])).map((code: string, i: number) => (
+                                      <div key={`qr-${i}`} style={{ marginTop: '0.75rem', fontSize: '0.78rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.4rem', background: 'white', padding: '0.5rem 0.75rem', borderRadius: '0.5rem', border: '1px solid #e2e8f0' }}>
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><rect x="7" y="7" width="3" height="3"></rect><rect x="14" y="7" width="3" height="3"></rect><rect x="7" y="14" width="3" height="3"></rect><rect x="14" y="14" width="3" height="3"></rect></svg>
+                                        <strong>Implant QR Code {i > 0 ? `#${i + 1}` : ''}:</strong> {code}
+                                      </div>
+                                    ))}
+                                    
+                                    {t.followUpDate && (
+                                      <div style={{ marginTop: '0.75rem', alignItems: 'center', gap: '0.35rem', fontSize: '0.8rem', fontWeight: 600, color: '#f59e0b', background: '#fffbeb', padding: '0.4rem 0.75rem', borderRadius: '0.5rem', display: 'inline-flex' }}>
+                                        <ArrowRight size={14} /> Follow-up: {fmt(t.followUpDate)}
+                                      </div>
+                                    )}
                                   </div>
                                 ))}
-                                {t.followUpDate && (
-                                  <div className="treatment-followup">
-                                    <ArrowRight size={12} /> Follow-up: {fmt(t.followUpDate)}
-                                  </div>
-                                )}
                               </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="timeline-no-treatments">No treatments recorded.</p>
-                        )}
+                            ) : (
+                              <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748b', fontStyle: 'italic' }}>No treatments recorded during this visit.</p>
+                            )}
 
-                        {linkedInv && (
-                          <div className="timeline-invoice-tag" style={{ cursor: 'pointer' }} onClick={() => openEditInvoice(linkedInv)} title="Click to Edit Invoice">
-                            <IndianRupee size={12} />
-                            Invoice #{linkedInv.id.slice(-6)} —{' '}
-                            <span style={{ color: linkedInv.status === 'Paid' ? 'var(--success)' : 'var(--warning)', fontWeight: 600 }}>
-                              {linkedInv.status}
-                            </span>
-                            <span style={{ marginLeft: 'auto', fontWeight: 600 }}>₹{linkedInv.finalAmount.toLocaleString()}</span>
-                            <Edit3 size={12} style={{ marginLeft: '8px', opacity: 0.7 }} />
+                            {/* Linked Invoice */}
+                            {linkedInv && (
+                              <div 
+                                onClick={(e) => { e.stopPropagation(); openEditInvoice(linkedInv); }}
+                                style={{
+                                  marginTop: '1.25rem',
+                                  padding: '0.75rem 1rem',
+                                  background: 'linear-gradient(to right, rgba(14,165,233,0.05), transparent)',
+                                  borderLeft: '3px solid var(--primary)',
+                                  borderRadius: '0 0.5rem 0.5rem 0',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  cursor: 'pointer',
+                                  transition: 'background 0.2s',
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                  <IndianRupee size={14} style={{ color: 'var(--primary)' }} />
+                                  <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--on-surface)' }}>Invoice #{linkedInv.id.slice(-6)}</span>
+                                  <span style={{ fontSize: '0.75rem', fontWeight: 700, color: linkedInv.status === 'Paid' ? 'var(--success)' : 'var(--warning)', padding: '0.1rem 0.4rem', background: 'white', borderRadius: '0.25rem', border: '1px solid var(--outline-variant)' }}>
+                                    {linkedInv.status}
+                                  </span>
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                  <span style={{ fontWeight: 800, color: 'var(--on-surface)', fontSize: '0.9rem' }}>₹{linkedInv.finalAmount.toLocaleString()}</span>
+                                  <Edit3 size={14} style={{ opacity: 0.6 }} />
+                                </div>
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>

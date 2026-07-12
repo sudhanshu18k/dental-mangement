@@ -5,7 +5,8 @@ import { useStore } from '@/store';
 import { collection, onSnapshot, doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { SubscriptionPlan, SupportTicket, PromoCode } from '@/types';
-import { Check, Crown, AlertCircle, Clock, Zap, Send, Tag, X, Copy } from 'lucide-react';
+import { Check, Crown, AlertCircle, Clock, Zap, Send, Tag, X, Copy, Smartphone } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 
 export default function SubscriptionTab() {
   const { activeClinic, activeClinicId, userData, subscriptionDaysLeft } = useStore();
@@ -28,6 +29,7 @@ export default function SubscriptionTab() {
   const [checkoutAppliedPromo, setCheckoutAppliedPromo] = useState<PromoCode | null>(null);
   const [checkoutPromoError, setCheckoutPromoError] = useState('');
   const [isSubmittingCheckout, setIsSubmittingCheckout] = useState(false);
+  const [checkoutCycle, setCheckoutCycle] = useState<'monthly' | 'yearly' | null>(null);
   const [copySuccess, setCopySuccess] = useState(false);
   const [adminUpi, setAdminUpi] = useState('smilesync@upi');
 
@@ -130,9 +132,15 @@ export default function SubscriptionTab() {
   const isTrial = activeClinic?.subscriptionStatus === 'trial';
 
   if (activeClinic?.subscriptionStatus === 'pending') {
-    const finalPrice = checkoutAppliedPromo
-      ? Math.round((activeClinic?.subscriptionPlanPrice || 0) * (1 - checkoutAppliedPromo.discountPercentage / 100))
+    const assignedPlan = plans.find(p => p.id === activeClinic?.subscriptionPlanId);
+    const cycleToUse = checkoutCycle || activeClinic?.subscriptionPlanCycle || 'monthly';
+    const basePrice = assignedPlan 
+      ? (cycleToUse === 'yearly' ? assignedPlan.yearlyPrice : assignedPlan.monthlyPrice)
       : (activeClinic?.subscriptionPlanPrice || 0);
+
+    const finalPrice = checkoutAppliedPromo
+      ? Math.round(basePrice * (1 - checkoutAppliedPromo.discountPercentage / 100))
+      : basePrice;
 
     return (
       <div style={{ animation: 'fadeIn 0.3s ease', padding: '1rem 0' }}>
@@ -202,41 +210,139 @@ export default function SubscriptionTab() {
               </div>
             </div>
 
-            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '1rem', padding: '1.25rem', marginBottom: '2rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                <span style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.95rem' }}>
-                  Assigned Plan: {activeClinic?.subscriptionPlanName || 'SmileSync Plan'}
-                </span>
-                <span style={{ background: 'var(--primary-container)', color: 'var(--primary)', fontWeight: 800, fontSize: '0.75rem', padding: '0.25rem 0.75rem', borderRadius: '2rem', textTransform: 'capitalize' }}>
-                  {activeClinic?.subscriptionPlanCycle}
-                </span>
-              </div>
-              
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '1px dashed #cbd5e1', paddingTop: '0.75rem', marginTop: '0.75rem' }}>
-                <span style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>Plan Price:</span>
-                <div>
-                  {checkoutAppliedPromo ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <span style={{ textDecoration: 'line-through', color: '#94a3b8', fontSize: '0.85rem', fontWeight: 500 }}>
-                          ₹{activeClinic?.subscriptionPlanPrice?.toLocaleString() || 0}
+            {/* ── Order Summary Card ── */}
+            {(() => {
+              const monthlyEquiv = assignedPlan ? assignedPlan.monthlyPrice : (activeClinic?.subscriptionPlanPrice || 0);
+              const yearlyEquiv = assignedPlan ? assignedPlan.yearlyPrice : 0;
+              const yearlySavings = cycleToUse === 'yearly' ? (monthlyEquiv * 12) - yearlyEquiv : 0;
+              const discountAmount = checkoutAppliedPromo ? Math.round(basePrice * (checkoutAppliedPromo.discountPercentage / 100)) : 0;
+
+              return (
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '1rem', padding: '1.5rem', marginBottom: '2rem' }}>
+                  {/* Header row */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <div style={{ width: '6px', height: '22px', borderRadius: '3px', background: 'var(--primary)' }} />
+                      <span style={{ fontWeight: 800, color: '#0f172a', fontSize: '0.92rem', letterSpacing: '-0.01em' }}>Order Summary</span>
+                    </div>
+                    <div style={{ display: 'flex', background: '#e2e8f0', borderRadius: '2rem', padding: '0.2rem' }}>
+                      <button 
+                        type="button"
+                        onClick={() => setCheckoutCycle('monthly')}
+                        style={{ background: cycleToUse === 'monthly' ? 'var(--primary)' : 'transparent', color: cycleToUse === 'monthly' ? 'white' : '#64748b', border: 'none', padding: '0.3rem 0.85rem', borderRadius: '2rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', transition: 'all 0.2s' }}
+                      >
+                        Monthly
+                      </button>
+                      <button 
+                        type="button"
+                        onClick={() => setCheckoutCycle('yearly')}
+                        style={{ background: cycleToUse === 'yearly' ? 'var(--primary)' : 'transparent', color: cycleToUse === 'yearly' ? 'white' : '#64748b', border: 'none', padding: '0.3rem 0.85rem', borderRadius: '2rem', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', transition: 'all 0.2s' }}
+                      >
+                        Yearly
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Line Items */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                    {/* Plan line item */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column' }}>
+                        <span style={{ fontSize: '0.88rem', fontWeight: 700, color: '#0f172a' }}>
+                          {activeClinic?.subscriptionPlanName || 'SmileSync Plan'}
                         </span>
-                        <span style={{ fontWeight: 800, color: 'var(--primary)', fontSize: '1.2rem' }}>
-                          ₹{Math.round((activeClinic?.subscriptionPlanPrice || 0) * (1 - checkoutAppliedPromo.discountPercentage / 100)).toLocaleString()}
+                        <span style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 500, marginTop: '0.1rem' }}>
+                          {cycleToUse === 'yearly' ? 'Annual subscription' : 'Monthly subscription'} × 1
                         </span>
                       </div>
-                      <span style={{ color: '#16a34a', fontSize: '0.75rem', fontWeight: 700, marginTop: '0.15rem' }}>
-                        Promo Code applied: {checkoutAppliedPromo.code} (-{checkoutAppliedPromo.discountPercentage}%)
+                      <span style={{ fontSize: '0.9rem', fontWeight: 700, color: '#334155', fontVariantNumeric: 'tabular-nums' }}>
+                        ₹{basePrice.toLocaleString()}
                       </span>
                     </div>
-                  ) : (
-                    <span style={{ fontWeight: 800, color: '#0f172a', fontSize: '1.2rem' }}>
-                      ₹{activeClinic?.subscriptionPlanPrice?.toLocaleString() || 0}
-                    </span>
+
+                    {/* Yearly savings callout */}
+                    {cycleToUse === 'yearly' && yearlySavings > 0 && (
+                      <div style={{ 
+                        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                        background: 'rgba(22, 163, 74, 0.06)', border: '1px dashed rgba(22, 163, 74, 0.25)', 
+                        borderRadius: '0.6rem', padding: '0.5rem 0.75rem',
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                          <span style={{ fontSize: '0.85rem' }}>🎉</span>
+                          <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#15803d' }}>
+                            Yearly savings vs. monthly
+                          </span>
+                        </div>
+                        <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#16a34a', fontVariantNumeric: 'tabular-nums' }}>
+                          −₹{yearlySavings.toLocaleString()}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Promo discount line */}
+                    {checkoutAppliedPromo && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                          <Tag size={13} color="#16a34a" />
+                          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#15803d' }}>
+                            Promo: {checkoutAppliedPromo.code} ({checkoutAppliedPromo.discountPercentage}% off)
+                          </span>
+                        </div>
+                        <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#16a34a', fontVariantNumeric: 'tabular-nums' }}>
+                          −₹{discountAmount.toLocaleString()}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Divider */}
+                  <div style={{ borderTop: '1.5px solid #cbd5e1', margin: '1rem 0' }} />
+
+                  {/* Subtotal row (only show if there's a discount) */}
+                  {checkoutAppliedPromo && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                      <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>Subtotal</span>
+                      <span style={{ fontSize: '0.82rem', color: '#94a3b8', fontWeight: 600, textDecoration: 'line-through', fontVariantNumeric: 'tabular-nums' }}>
+                        ₹{basePrice.toLocaleString()}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Total row */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.92rem', fontWeight: 800, color: '#0f172a' }}>Total Amount</span>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+                      <span style={{ 
+                        fontSize: '1.35rem', fontWeight: 900, color: 'var(--primary)', 
+                        letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums',
+                        lineHeight: 1.1
+                      }}>
+                        ₹{finalPrice.toLocaleString()}
+                      </span>
+                      <span style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 500, marginTop: '0.15rem' }}>
+                        {cycleToUse === 'yearly' ? 'billed annually' : 'billed monthly'} · incl. all taxes
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* You save badge */}
+                  {(discountAmount > 0 || (cycleToUse === 'yearly' && yearlySavings > 0)) && (
+                    <div style={{
+                      marginTop: '0.85rem', 
+                      background: 'linear-gradient(135deg, rgba(22,163,74,0.08) 0%, rgba(16,185,129,0.06) 100%)',
+                      border: '1px solid rgba(22,163,74,0.15)',
+                      borderRadius: '0.65rem',
+                      padding: '0.55rem 0.85rem',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem',
+                    }}>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#15803d' }}>
+                        💰 You save ₹{(discountAmount + (cycleToUse === 'yearly' ? yearlySavings : 0)).toLocaleString()} on this order!
+                      </span>
+                    </div>
                   )}
                 </div>
-              </div>
-            </div>
+              );
+            })()}
 
             {!checkoutAppliedPromo && (
               <div style={{ marginBottom: '2rem' }}>
@@ -282,27 +388,91 @@ export default function SubscriptionTab() {
               </div>
             )}
 
-            <div style={{ background: 'rgba(14, 165, 233, 0.04)', border: '1px solid rgba(14, 165, 233, 0.15)', borderRadius: '1rem', padding: '1.25rem', marginBottom: '2rem' }}>
-              <h4 style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--primary)', margin: '0 0 0.75rem 0', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Payment Instructions</h4>
-              <p style={{ fontSize: '0.85rem', color: '#334155', margin: '0 0 1rem 0', lineHeight: '1.4' }}>
-                Please transfer the exact amount using any UPI app to the address below:
-              </p>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#ffffff', border: '1px solid #e2e8f0', padding: '0.75rem 1rem', borderRadius: '0.75rem', flexWrap: 'wrap', gap: '1rem' }}>
-                <div>
-                  <span style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 600 }}>UPI ID</span>
-                  <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#0f172a', marginTop: '0.1rem', fontFamily: 'monospace' }}>{adminUpi}</div>
+            {/* ── Centered, Prominent Payment Instructions ── */}
+            <div style={{ 
+              background: '#ffffff', 
+              border: '1px solid #e2e8f0', 
+              borderRadius: '1.5rem', 
+              padding: '2.5rem 1.5rem', 
+              marginBottom: '2.5rem',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              boxShadow: '0 10px 40px rgba(0,0,0,0.03)'
+            }}>
+              <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
+                <h4 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#0f172a', margin: '0 0 0.5rem 0' }}>Scan to Pay</h4>
+                <p style={{ fontSize: '0.85rem', color: '#64748b', margin: 0, maxWidth: '300px' }}>
+                  Open any UPI app (GPay, PhonePe, Paytm) and scan the QR code below.
+                </p>
+              </div>
+
+              {checkoutMethod === 'upi' && (
+                <div style={{
+                  background: 'var(--surface-container-lowest, #ffffff)',
+                  padding: '1.5rem',
+                  borderRadius: '1.5rem',
+                  boxShadow: '0 20px 50px -12px rgba(14, 165, 233, 0.25)',
+                  border: '2px solid rgba(14, 165, 233, 0.15)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '1rem',
+                  marginBottom: '2.5rem'
+                }}>
+                  <div style={{ position: 'relative', background: 'white', padding: '0.5rem', borderRadius: '1rem' }}>
+                    <QRCodeSVG
+                      value={`upi://pay?pa=${encodeURIComponent(adminUpi)}&pn=${encodeURIComponent('SmileSync')}&am=${finalPrice}&cu=INR&tn=${encodeURIComponent(`${activeClinic?.subscriptionPlanName || 'Plan'} - ${cycleToUse === 'yearly' ? 'Yearly' : 'Monthly'}`)}`}
+                      size={200}
+                      level="M"
+                      bgColor="#ffffff"
+                      fgColor="#0f172a"
+                      style={{ display: 'block' }}
+                    />
+                    {/* Centered UPI logo inside QR */}
+                    <div style={{
+                      position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
+                      background: '#ffffff', borderRadius: '0.5rem', padding: '0.3rem 0.6rem',
+                      fontSize: '0.8rem', fontWeight: 900, color: 'var(--primary)',
+                      letterSpacing: '0.05em', border: '1px solid #e2e8f0', boxShadow: '0 4px 10px rgba(0,0,0,0.1)'
+                    }}>
+                      UPI
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: '#f8fafc', padding: '0.6rem 1.25rem', borderRadius: '2rem' }}>
+                    <span style={{ fontSize: '0.85rem', color: '#475569', fontWeight: 600 }}>Amount to pay:</span>
+                    <span style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--primary)' }}>₹{finalPrice.toLocaleString()}</span>
+                  </div>
                 </div>
-                <button 
-                  onClick={() => {
-                    navigator.clipboard.writeText(adminUpi);
-                    setCopySuccess(true);
-                    setTimeout(() => setCopySuccess(false), 2000);
-                  }}
-                  style={{ background: '#f1f5f9', color: '#475569', border: 'none', padding: '0.4rem 0.85rem', borderRadius: '0.5rem', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: '0.25rem' }}
-                >
-                  <Copy size={13} />
-                  {copySuccess ? 'Copied! ✓' : 'Copy'}
-                </button>
+              )}
+
+              {/* UPI ID Copy Details - Centered Below QR */}
+              <div style={{ width: '100%', maxWidth: '420px', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#f8fafc', border: '1px solid #e2e8f0', padding: '0.85rem 1.25rem', borderRadius: '1rem' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column' }}>
+                    <span style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: '#94a3b8', fontWeight: 700 }}>UPI ID</span>
+                    <span style={{ fontSize: '0.95rem', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace', marginTop: '0.1rem' }}>{adminUpi}</span>
+                  </div>
+                  <button 
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(adminUpi);
+                      setCopySuccess(true);
+                      setTimeout(() => setCopySuccess(false), 2000);
+                    }}
+                    style={{ background: '#ffffff', color: 'var(--primary)', border: '1px solid #e2e8f0', padding: '0.5rem 1rem', borderRadius: '0.75rem', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: '0.35rem', boxShadow: '0 2px 5px rgba(0,0,0,0.02)' }}
+                  >
+                    <Copy size={14} />
+                    {copySuccess ? 'Copied!' : 'Copy'}
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', padding: '1rem', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '1rem' }}>
+                  <AlertCircle size={18} color="#d97706" style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+                  <span style={{ fontSize: '0.8rem', color: '#b45309', fontWeight: 600, lineHeight: '1.4' }}>
+                    Transfer the <b>exact amount</b>. Note your 12-digit transaction reference ID below to complete checkout.
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -318,6 +488,8 @@ export default function SubscriptionTab() {
                   submittedPaymentAmount: finalPrice,
                   submittedPaymentDate: checkoutDate,
                   submittedPromoCode: checkoutAppliedPromo ? checkoutAppliedPromo.code : '',
+                  subscriptionPlanCycle: cycleToUse,
+                  subscriptionPlanPrice: basePrice,
                 });
               } catch (err) {
                 console.error('Checkout submit error:', err);
@@ -326,34 +498,40 @@ export default function SubscriptionTab() {
                 setIsSubmittingCheckout(false);
               }
             }}>
-              <h4 style={{ fontSize: '0.82rem', fontWeight: 800, color: '#475569', margin: '0 0 0.85rem 0', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Enter Payment Details</h4>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.25rem' }}>
+                <div style={{ width: '4px', height: '18px', borderRadius: '2px', background: 'var(--primary)' }} />
+                <h4 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#0f172a', margin: 0, letterSpacing: '-0.01em' }}>Payment Details</h4>
+              </div>
               
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1.5rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem', marginBottom: '2rem' }}>
+                {/* Payment Method Toggle */}
                 <div style={{ gridColumn: '1 / -1' }}>
-                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#475569', marginBottom: '0.3rem' }}>Payment Method</label>
-                  <div style={{ display: 'flex', background: '#f1f5f9', padding: '0.25rem', borderRadius: '0.75rem' }}>
+                  <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Payment Method</label>
+                  <div style={{ display: 'flex', background: '#f8fafc', padding: '0.35rem', borderRadius: '1rem', border: '1px solid #e2e8f0' }}>
                     <button
                       type="button"
                       onClick={() => setCheckoutMethod('upi')}
                       style={{
-                        flex: 1, padding: '0.5rem', border: 'none', borderRadius: '0.5rem',
+                        flex: 1, padding: '0.65rem', border: 'none', borderRadius: '0.75rem',
                         background: checkoutMethod === 'upi' ? '#ffffff' : 'transparent', 
-                        color: checkoutMethod === 'upi' ? '#0f172a' : '#64748b',
-                        fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', transition: 'all 0.2s',
-                        boxShadow: checkoutMethod === 'upi' ? '0 2px 8px rgba(0,0,0,0.08)' : 'none'
+                        color: checkoutMethod === 'upi' ? 'var(--primary)' : '#64748b',
+                        fontWeight: 800, fontSize: '0.85rem', cursor: 'pointer', transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+                        boxShadow: checkoutMethod === 'upi' ? '0 4px 12px rgba(0,0,0,0.05)' : 'none',
+                        border: checkoutMethod === 'upi' ? '1px solid #e2e8f0' : '1px solid transparent'
                       }}
                     >
-                      UPI
+                      UPI Transfer
                     </button>
                     <button
                       type="button"
                       onClick={() => setCheckoutMethod('cash')}
                       style={{
-                        flex: 1, padding: '0.5rem', border: 'none', borderRadius: '0.5rem',
+                        flex: 1, padding: '0.65rem', border: 'none', borderRadius: '0.75rem',
                         background: checkoutMethod === 'cash' ? '#ffffff' : 'transparent', 
-                        color: checkoutMethod === 'cash' ? '#0f172a' : '#64748b',
-                        fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', transition: 'all 0.2s',
-                        boxShadow: checkoutMethod === 'cash' ? '0 2px 8px rgba(0,0,0,0.08)' : 'none'
+                        color: checkoutMethod === 'cash' ? 'var(--primary)' : '#64748b',
+                        fontWeight: 800, fontSize: '0.85rem', cursor: 'pointer', transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+                        boxShadow: checkoutMethod === 'cash' ? '0 4px 12px rgba(0,0,0,0.05)' : 'none',
+                        border: checkoutMethod === 'cash' ? '1px solid #e2e8f0' : '1px solid transparent'
                       }}
                     >
                       Cash
@@ -361,38 +539,54 @@ export default function SubscriptionTab() {
                   </div>
                 </div>
 
+                {/* Amount Paid - Locked */}
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#475569', marginBottom: '0.3rem' }}>Amount Paid (₹)</label>
-                  <input 
-                    type="number" 
-                    readOnly
-                    value={finalPrice}
-                    style={{ width: '100%', padding: '0.75rem 1rem', borderRadius: '0.75rem', border: '1px solid #cbd5e1', fontSize: '0.9rem', fontWeight: 700, background: '#f8fafc', color: '#64748b', outline: 'none' }}
-                  />
+                  <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Amount Paid</label>
+                  <div style={{ position: 'relative' }}>
+                    <span style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', fontWeight: 700 }}>₹</span>
+                    <input 
+                      type="number" 
+                      readOnly
+                      value={finalPrice}
+                      style={{ width: '100%', padding: '0.85rem 1rem 0.85rem 2rem', borderRadius: '0.85rem', border: '1px solid #e2e8f0', fontSize: '0.95rem', fontWeight: 800, background: '#f8fafc', color: '#0f172a', outline: 'none', cursor: 'not-allowed' }}
+                    />
+                  </div>
                 </div>
 
+                {/* Payment Date */}
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#475569', marginBottom: '0.3rem' }}>Payment Date</label>
+                  <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Payment Date</label>
                   <input 
                     type="date" 
                     required
                     value={checkoutDate}
                     onChange={e => setCheckoutDate(e.target.value)}
-                    style={{ width: '100%', padding: '0.75rem 1rem', borderRadius: '0.75rem', border: '1px solid #cbd5e1', fontSize: '0.9rem', fontWeight: 600, outline: 'none', color: 'var(--on-surface)' }}
+                    style={{ width: '100%', padding: '0.85rem 1rem', borderRadius: '0.85rem', border: '1px solid #cbd5e1', fontSize: '0.9rem', fontWeight: 600, outline: 'none', color: '#0f172a', transition: 'border-color 0.2s', boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.02)' }}
+                    onFocus={(e) => e.target.style.borderColor = 'var(--primary)'}
+                    onBlur={(e) => e.target.style.borderColor = '#cbd5e1'}
                   />
                 </div>
 
+                {/* Reference ID */}
                 <div style={{ gridColumn: '1 / -1' }}>
-                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#475569', marginBottom: '0.3rem' }}>
-                    {checkoutMethod === 'upi' ? 'UPI Transaction Reference ID' : 'Receipt Note'}
+                  <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#64748b', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    {checkoutMethod === 'upi' ? 'UPI Reference ID (12 Digits)' : 'Receipt Note'}
                   </label>
                   <input 
                     type="text" 
                     required
-                    placeholder={checkoutMethod === 'upi' ? "12-digit UPI Ref ID (e.g. 123456789012)" : "Enter payment location/note"}
+                    placeholder={checkoutMethod === 'upi' ? "e.g. 312345678901" : "Enter payment location or note"}
                     value={checkoutUpiRef}
                     onChange={e => setCheckoutUpiRef(e.target.value)}
-                    style={{ width: '100%', padding: '0.75rem 1rem', borderRadius: '0.75rem', border: '1px solid #cbd5e1', fontSize: '0.9rem', fontWeight: 500, outline: 'none' }}
+                    style={{ width: '100%', padding: '0.85rem 1rem', borderRadius: '0.85rem', border: '1px solid #cbd5e1', fontSize: '0.95rem', fontWeight: 600, outline: 'none', color: '#0f172a', transition: 'all 0.2s', boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.02)' }}
+                    onFocus={(e) => {
+                      e.target.style.borderColor = 'var(--primary)';
+                      e.target.style.boxShadow = '0 0 0 3px rgba(14, 165, 233, 0.15)';
+                    }}
+                    onBlur={(e) => {
+                      e.target.style.borderColor = '#cbd5e1';
+                      e.target.style.boxShadow = 'inset 0 2px 4px rgba(0,0,0,0.02)';
+                    }}
                   />
                 </div>
               </div>
@@ -401,16 +595,20 @@ export default function SubscriptionTab() {
                 type="submit"
                 disabled={isSubmittingCheckout || !checkoutUpiRef.trim()}
                 style={{
-                  width: '100%', padding: '0.9rem', borderRadius: '0.85rem', border: 'none',
-                  background: '#0f172a', color: 'white', fontWeight: 800, fontSize: '0.92rem',
-                  cursor: (isSubmittingCheckout || !checkoutUpiRef.trim()) ? 'default' : 'pointer',
-                  boxShadow: '0 8px 24px rgba(15,23,42,0.15)',
-                  opacity: (isSubmittingCheckout || !checkoutUpiRef.trim()) ? 0.6 : 1,
-                  transition: 'all 0.2s',
-                  display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.5rem'
+                  width: '100%', padding: '1rem', borderRadius: '1rem', border: 'none',
+                  background: (isSubmittingCheckout || !checkoutUpiRef.trim()) ? '#94a3b8' : 'linear-gradient(135deg, var(--primary) 0%, #0284c7 100%)', 
+                  color: 'white', fontWeight: 800, fontSize: '1rem',
+                  cursor: (isSubmittingCheckout || !checkoutUpiRef.trim()) ? 'not-allowed' : 'pointer',
+                  boxShadow: (isSubmittingCheckout || !checkoutUpiRef.trim()) ? 'none' : '0 10px 25px -5px rgba(14, 165, 233, 0.4)',
+                  opacity: (isSubmittingCheckout || !checkoutUpiRef.trim()) ? 0.7 : 1,
+                  transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                  display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.5rem',
                 }}
+                onMouseOver={(e) => { if(!isSubmittingCheckout && checkoutUpiRef.trim()) e.currentTarget.style.transform = 'translateY(-2px)'; }}
+                onMouseOut={(e) => { if(!isSubmittingCheckout && checkoutUpiRef.trim()) e.currentTarget.style.transform = 'translateY(0)'; }}
               >
-                {isSubmittingCheckout ? 'Submitting...' : 'Submit Payment & Request Activation'}
+                {isSubmittingCheckout ? 'Submitting...' : 'Submit Payment Details'}
+                {!isSubmittingCheckout && <Check size={18} />}
               </button>
             </form>
           </div>
