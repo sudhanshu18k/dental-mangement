@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Sidebar from './Sidebar';
 import NotificationBell from './NotificationBell';
 import { usePathname } from 'next/navigation';
+import Link from 'next/link';
 import { useStore } from '@/store';
 import { AlertTriangle, Lock, Clock, MessageCircle, Wrench, Menu, CreditCard } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -445,9 +446,9 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
                   )}
                 </div>
               </div>
-              <a href="/billing?tab=subscription" className="subscription-whatsapp-btn" style={{ background: 'rgba(99, 102, 241, 0.15)', color: '#3730a3' }}>
+              <Link href="/billing?tab=subscription" className="subscription-whatsapp-btn" style={{ background: 'rgba(99, 102, 241, 0.15)', color: '#3730a3' }}>
                 {activeClinic?.paymentDetailsSubmitted ? 'View Status' : 'Pay Now'}
-              </a>
+              </Link>
             </div>
           )}
 

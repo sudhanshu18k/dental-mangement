@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useStore } from '@/store';
 import { useUser } from '@clerk/nextjs';
+import { useSearchParams } from 'next/navigation';
 import { IndianRupee, FileDown, Plus, X, Receipt, Trash2, Edit3, Search, SlidersHorizontal, ArrowDown, ArrowUp, ChevronDown, UserPlus, MessageCircle, AlertTriangle, Calendar, Info } from 'lucide-react';
 import { Invoice, InvoiceItem, Patient, PaymentTransaction } from '@/types';
 import SubscriptionTab from '@/components/SubscriptionTab';
@@ -12,6 +13,8 @@ export default function BillingPage() {
   const { patients, appointments, invoices, addPatient, updatePatient, addInvoice, updateInvoice, deleteInvoice } = useStore();
   const { user } = useUser();
   const currentUserName = user?.fullName || user?.firstName || 'Staff';
+  const searchParams = useSearchParams();
+  const initialTab = searchParams.get('tab') === 'subscription' ? 'subscription' : 'invoices';
 
   /* ── Clinic settings (from Settings → Clinic tab) ── */
   const [clinicName, setClinicName] = useState('SmileSync');
@@ -35,14 +38,13 @@ export default function BillingPage() {
     }
   }, []);
 
+  // Sync activeTab when URL search params change (e.g. user clicks "Pay Now" banner)
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('tab') === 'subscription') {
-        setActiveTab('subscription');
-      }
+    const tab = searchParams.get('tab');
+    if (tab === 'subscription') {
+      setActiveTab('subscription');
     }
-  }, []);
+  }, [searchParams]);
 
   /* ── Search, Filter, Sort state ── */
   const [searchQuery, setSearchQuery] = useState('');
@@ -50,7 +52,7 @@ export default function BillingPage() {
   const [sortBy, setSortBy] = useState<'date' | 'amount'>('date');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
 
-  const [activeTab, setActiveTab] = useState<'invoices' | 'payments' | 'subscription'>('invoices');
+  const [activeTab, setActiveTab] = useState<'invoices' | 'payments' | 'subscription'>(initialTab as any);
   const [paymentPeriodFilter, setPaymentPeriodFilter] = useState<'All Time' | 'This Week' | 'Today'>('All Time');
   const [paymentSearchQuery, setPaymentSearchQuery] = useState('');
 
@@ -1473,12 +1475,24 @@ Thank you for choosing ${clinicName}!`;
       )}
 
       {activeTab === 'subscription' && (
-        <SubscriptionTab />
+        <div style={{ animation: 'fadeSlideIn 0.35s cubic-bezier(0.4, 0, 0.2, 1) forwards' }}>
+          <SubscriptionTab />
+        </div>
       )}
 
       <style jsx>{`
         .hover-row:hover {
           background: var(--surface-container-low);
+        }
+        @keyframes fadeSlideIn {
+          from {
+            opacity: 0;
+            transform: translateY(12px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
         }
       `}</style>
 
