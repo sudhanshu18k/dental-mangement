@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, Suspense } from 'react';
 import { useStore } from '@/store';
 import { useUser } from '@clerk/nextjs';
 import { useSearchParams } from 'next/navigation';
@@ -9,7 +9,7 @@ import { Invoice, InvoiceItem, Patient, PaymentTransaction } from '@/types';
 import SubscriptionTab from '@/components/SubscriptionTab';
 import { generateInvoicePDF, convertNumberToWords } from '@/lib/invoicePdf';
 
-export default function BillingPage() {
+function BillingPageContent() {
   const { patients, appointments, invoices, addPatient, updatePatient, addInvoice, updateInvoice, deleteInvoice } = useStore();
   const { user } = useUser();
   const currentUserName = user?.fullName || user?.firstName || 'Staff';
@@ -3044,4 +3044,12 @@ Thank you for choosing ${clinicName}!`;
     </div>
   );
 
+}
+
+export default function BillingPage() {
+  return (
+    <Suspense fallback={<div style={{ padding: '2rem', textAlign: 'center' }}>Loading billing...</div>}>
+      <BillingPageContent />
+    </Suspense>
+  );
 }

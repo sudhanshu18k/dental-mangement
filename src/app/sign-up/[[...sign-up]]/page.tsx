@@ -99,7 +99,6 @@ export default function SignUpPage() {
                 forceRedirectUrl="/dashboard"
                 signInUrl="/sign-in"
                 appearance={{
-                  baseTheme: undefined,
                   elements: {
                     rootBox: {
                       width: '100%',
@@ -217,12 +216,6 @@ export default function SignUpPage() {
                         background: 'transparent',
                       },
                     },
-                  },
-                  layout: {
-                    socialButtonsPlacement: 'top',
-                    socialButtonsVariant: 'blockButton',
-                    showOptionalFields: false,
-                    logoPlacement: 'none',
                   },
                 }}
               />

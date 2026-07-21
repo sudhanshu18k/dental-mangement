@@ -43,32 +43,11 @@ import {
   Activity
 } from 'lucide-react';
 
-type AdminStats = {
-  userId: string;
-  email: string;
-  isSuperAdmin: boolean;
-  clinicId: string;
-  clinicName: string;
-  patientCount: number;
-  appointmentCount: number;
-  invoiceCount: number;
-  subStatus: string;
-  subPlan: string;
-  subPlanId: string;
-  subEndDate: string;
-  isLocked: boolean;
-  name?: string;
-  phone?: string;
-  paymentDetailsSubmitted?: boolean;
-  submittedUpiRef?: string;
-  submittedPaymentMethod?: 'upi' | 'cash';
-  submittedPaymentAmount?: number;
-  submittedPaymentDate?: string;
-  submittedPromoCode?: string;
-  subscriptionPlanName?: string;
-  subscriptionPlanCycle?: 'monthly' | 'yearly';
-  subscriptionPlanPrice?: number;
-};
+import { AdminStats } from './types';
+import { AdminUsersTab } from './components/AdminUsersTab';
+import { AdminExpiringTab } from './components/AdminExpiringTab';
+import { AdminPlansTab } from './components/AdminPlansTab';
+import { AdminSettingsTab } from './components/AdminSettingsTab';
 
 export default function AdminPage() {
   const { user } = useUser();
@@ -831,6 +810,11 @@ export default function AdminPage() {
     }
   };
 
+  const fetchCountsForClinics = useCallback(async (clinicIds: string[]) => {
+    // Counts are currently fetched eagerly in fetchAdminData.
+    // This is a placeholder to satisfy AdminUsersTabProps.
+  }, []);
+
   if (isLoading || loadingData) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh' }}>
@@ -942,191 +926,22 @@ export default function AdminPage() {
           TAB: USERS
          ═══════════════════════════════════ */}
       {activeTab === 'users' && (
-        <>
-          {/* Search and Filter Row */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
-            <input 
-              type="text" 
-              placeholder="Search by email or clinic name..." 
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              style={{ width: '400px', padding: '0.75rem 1.25rem', borderRadius: 'var(--radius-full)', border: 'none', background: 'var(--surface-container-lowest)', fontSize: '0.9rem', color: 'var(--on-surface)', outline: 'none', boxShadow: '0 2px 10px rgba(0,0,0,0.02)' }}
-            />
-            
-            <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center', fontSize: '0.85rem', fontWeight: 600, color: 'var(--on-surface-variant)' }}>
-              {['All', 'Active', 'Trial', 'Pending', 'Expired', 'Locked'].map(pill => (
-                <button 
-                  key={pill}
-                  onClick={() => setFilterPill(pill)}
-                  style={{ 
-                    background: filterPill === pill ? '#e11d48' : 'transparent',
-                    color: filterPill === pill ? '#ffffff' : 'inherit',
-                    padding: '0.4rem 1.25rem',
-                    borderRadius: 'var(--radius-full)',
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontWeight: filterPill === pill ? 700 : 600,
-                    transition: 'all 0.2s ease'
-                  }}
-                >
-                  {pill}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Main Table */}
-          <div className="table-wrapper card" style={{ padding: 0, borderRadius: '1.5rem' }}>
-            <table style={{ borderCollapse: 'collapse', width: '100%' }}>
-              <thead>
-                <tr>
-                  <th style={{ padding: '1.5rem', background: '#ffffff', color: 'var(--on-surface-variant)', fontSize: '0.8rem', borderBottom: '1px solid #f1f5f9', fontWeight: 700 }}>USER INFO</th>
-                  <th style={{ padding: '1.5rem', background: '#ffffff', color: 'var(--on-surface-variant)', fontSize: '0.8rem', borderBottom: '1px solid #f1f5f9', fontWeight: 700 }}>CLINIC</th>
-                  <th style={{ padding: '1.5rem', background: '#ffffff', color: 'var(--on-surface-variant)', fontSize: '0.8rem', borderBottom: '1px solid #f1f5f9', fontWeight: 700 }}><div style={{ display: 'flex', alignItems: 'center', gap:'0.4rem'}}><Users size={17} /> PATIENTS</div></th>
-                  <th style={{ padding: '1.5rem', background: '#ffffff', color: 'var(--on-surface-variant)', fontSize: '0.8rem', borderBottom: '1px solid #f1f5f9', fontWeight: 700 }}><div style={{ display: 'flex', alignItems: 'center', gap:'0.4rem'}}><CalendarDays size={17} /> APPTS</div></th>
-                  <th style={{ padding: '1.5rem', background: '#ffffff', color: 'var(--on-surface-variant)', fontSize: '0.8rem', borderBottom: '1px solid #f1f5f9', fontWeight: 700 }}>ROLE</th>
-                  <th style={{ padding: '1.5rem', background: '#ffffff', color: 'var(--on-surface-variant)', fontSize: '0.8rem', borderBottom: '1px solid #f1f5f9', fontWeight: 700 }}>SUBSCRIPTION</th>
-                  <th style={{ padding: '1.5rem', background: '#ffffff', color: 'var(--on-surface-variant)', fontSize: '0.8rem', borderBottom: '1px solid #f1f5f9', textAlign: 'center', fontWeight: 700 }}>ACTIONS</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredStats.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} style={{ textAlign: 'center', padding: '3rem', color: 'var(--on-surface-variant)', fontWeight: 500 }}>
-                      No users match your criteria.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredStats.map((stat, idx) => {
-                    const sc = getStatusColor(stat.subStatus);
-                    return (
-                      <tr key={idx} style={{ background: '#ffffff', borderBottom: '1px solid #f1f5f9' }}>
-                        <td style={{ padding: '1.25rem 1.5rem', display: 'flex', gap: '0.75rem' }}>
-                          <ChevronDown size={20} color="#cbd5e1" style={{ marginTop: '0.2rem' }} />
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                            <span style={{ fontWeight: 700, color: 'var(--on-surface)', fontSize: '0.9rem' }}>{stat.name || 'Unknown User'}</span>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                              <a href={`mailto:${stat.email}`} style={{ fontSize: '0.8rem', color: 'var(--primary)', fontWeight: 600, textDecoration: 'none' }} title="Send Email">{stat.email}</a>
-                            </div>
-                            {stat.phone ? (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                <a href={`tel:${stat.phone}`} style={{ fontSize: '0.75rem', color: '#64748b', textDecoration: 'none', fontWeight: 500 }}>{stat.phone}</a>
-                                <a href={`https://wa.me/${stat.phone.replace(/[^0-9]/g, '')}`} target="_blank" rel="noopener noreferrer" style={{ color: '#25D366', display: 'flex', alignItems: 'center' }} title="WhatsApp Message">
-                                  <MessageCircle size={13} strokeWidth={2.5} />
-                                </a>
-                              </div>
-                            ) : (
-                              <span style={{ fontSize: '0.75rem', color: '#cbd5e1', fontStyle: 'italic' }}>No phone provided</span>
-                            )}
-                          </div>
-                        </td>
-                        <td style={{ padding: '1.25rem 1.5rem', fontSize: '0.9rem', color: 'var(--on-surface-variant)' }}>
-                          {stat.clinicName}
-                        </td>
-                        <td style={{ padding: '1.25rem 1.5rem', fontSize: '0.95rem', color: 'var(--on-surface-variant)' }}>
-                          {stat.patientCount}
-                        </td>
-                        <td style={{ padding: '1.25rem 1.5rem', fontSize: '0.95rem', color: 'var(--on-surface-variant)' }}>
-                          {stat.appointmentCount}
-                        </td>
-                        <td style={{ padding: '1.25rem 1.5rem' }}>
-                          {stat.isSuperAdmin ? (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', background: '#ffe4e6', color: '#e11d48', padding: '0.2rem 0.6rem', borderRadius: '1rem', fontSize: '0.75rem', fontWeight: 700 }}>
-                               <Shield size={14} /> admin
-                            </span>
-                          ) : (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', background: '#f1f5f9', color: '#64748b', padding: '0.2rem 0.8rem', borderRadius: '1rem', fontSize: '0.75rem', fontWeight: 600 }}>
-                              user
-                            </span>
-                          )}
-                        </td>
-                        <td style={{ padding: '1rem 1.5rem' }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                            <span style={{ background: sc.bg, color: sc.text, padding: '0.15rem 0.6rem', borderRadius: '1rem', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', width: 'fit-content' }}>
-                              {stat.subStatus}
-                            </span>
-                            <span style={{ fontSize: '0.75rem', color: 'var(--on-surface-variant)', fontWeight: 600 }}>{stat.subPlan}</span>
-                            {stat.subStatus !== 'pending' && (
-                              <span style={{ fontSize: '0.65rem', color: '#94a3b8' }}>Until {formatDate(stat.subEndDate)}</span>
-                            )}
-                            {stat.subStatus === 'pending' && stat.paymentDetailsSubmitted && (
-                              <div style={{ marginTop: '0.3rem', padding: '0.4rem 0.6rem', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '0.5rem', fontSize: '0.75rem' }}>
-                                <div style={{ color: '#166534', fontWeight: 700 }}>💰 Payment Submitted</div>
-                                <div style={{ color: '#14532d', fontSize: '0.7rem', marginTop: '0.1rem', lineHeight: '1.25' }}>
-                                  <b>Amt:</b> ₹{stat.submittedPaymentAmount}<br />
-                                  <b>Ref:</b> {stat.submittedUpiRef}<br />
-                                  <b>Date:</b> {stat.submittedPaymentDate}
-                                  {stat.submittedPromoCode && <><br /><b>Promo:</b> {stat.submittedPromoCode}</>}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                        <td style={{ padding: '1.25rem 1.5rem' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                            <button
-                              onClick={() => openAssignModal(stat)}
-                              style={{ background: '#3b82f6', color: '#fff', border: 'none', padding: '0.35rem 0.75rem', borderRadius: '0.5rem', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', transition: 'all 0.2s' }}
-                              title="Manually Assign or Activate a Plan"
-                            >
-                              <Zap size={13} /> Activate / Assign Plan
-                            </button>
-                            {stat.subStatus === 'pending' && stat.paymentDetailsSubmitted && (
-                              <button
-                                onClick={() => handleApprovePayment(stat)}
-                                style={{ background: '#10b981', color: '#fff', border: 'none', padding: '0.35rem 0.75rem', borderRadius: '0.5rem', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', transition: 'all 0.2s' }}
-                                title="Approve payment & activate plan"
-                              >
-                                <CheckCircle size={13} /> Approve Payment
-                              </button>
-                            )}
-                             {(stat.subStatus === 'pending' || stat.subStatus === 'trial') && !stat.subscriptionPlanName && (
-                               <>
-                                 <button
-                                   onClick={() => handleApproveTrial(stat.clinicId, 7)}
-                                   style={{ background: '#f59e0b', color: '#fff', border: 'none', padding: '0.35rem 0.65rem', borderRadius: '0.5rem', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', transition: 'all 0.2s' }}
-                                   title="Set to 7-day free trial"
-                                 >
-                                   <CheckCircle size={13} /> Set 7d Trial
-                                 </button>
-                                 <button
-                                   onClick={() => handleApproveTrial(stat.clinicId, 30)}
-                                   style={{ background: '#d97706', color: '#fff', border: 'none', padding: '0.35rem 0.65rem', borderRadius: '0.5rem', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', transition: 'all 0.2s' }}
-                                   title="Set to 1-month (30-day) free trial"
-                                 >
-                                   <CheckCircle size={13} /> Set 1m Trial
-                                 </button>
-                               </>
-                             )}
-                            <button 
-                              style={{ background: 'none', border: 'none', color: stat.isLocked ? '#10b981' : '#f59e0b', cursor: 'pointer', display: 'flex', padding: '0.3rem' }} 
-                              title={stat.isLocked ? "Unlock User" : "Lock User"} 
-                              onClick={() => handleToggleUserLock(stat.userId, stat.isLocked)}
-                            >
-                              {stat.isLocked ? <Unlock size={17} /> : <Lock size={17} />}
-                            </button>
-                            {(stat.subStatus === 'active' || stat.subStatus === 'trial' || stat.subStatus === 'manual') && (
-                              <button
-                                onClick={() => handleDeactivatePlan(stat.clinicId)}
-                                style={{ background: '#fee2e2', color: '#dc2626', border: 'none', padding: '0.35rem 0.65rem', borderRadius: '0.5rem', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem', transition: 'all 0.2s' }}
-                                title="Deactivate plan — user enters read-only mode"
-                              >
-                                <X size={13} /> Deactivate
-                              </button>
-                            )}
-                            <button style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', display: 'flex', padding: '0.3rem' }} title="Delete Account" onClick={() => handleDeleteUserClinic(stat.userId, stat.clinicId)}>
-                              <Trash2 size={17} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </>
+        <AdminUsersTab
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          filterPill={filterPill}
+          setFilterPill={setFilterPill}
+          filteredStats={filteredStats}
+          openAssignModal={openAssignModal}
+          handleApprovePayment={handleApprovePayment}
+          handleApproveTrial={handleApproveTrial}
+          handleToggleUserLock={handleToggleUserLock}
+          handleDeactivatePlan={handleDeactivatePlan}
+          handleDeleteUserClinic={handleDeleteUserClinic}
+          formatDate={formatDate}
+          getStatusColor={getStatusColor}
+          fetchCountsForClinics={fetchCountsForClinics}
+        />
       )}
 
       {/* ═══════════════════════════════════
@@ -1140,196 +955,33 @@ export default function AdminPage() {
           TAB: EXPIRING SOON 
          ═══════════════════════════════════ */}
       {activeTab === 'expiring' && (
-        <div>
-          <h2 style={{ fontSize: '1.3rem', fontWeight: 700, marginBottom: '1.5rem', color: 'var(--on-surface)' }}>
-            <AlertTriangle size={20} style={{ verticalAlign: 'middle', marginRight: '0.5rem', color: '#f59e0b' }} />
-            Expiring Within 7 Days
-          </h2>
-          <div className="table-wrapper card" style={{ padding: 0, borderRadius: '1.5rem' }}>
-            <table style={{ borderCollapse: 'collapse', width: '100%' }}>
-              <thead>
-                <tr>
-                  <th style={thStyle}>USER INFO</th>
-                  <th style={thStyle}>CLINIC</th>
-                  <th style={thStyle}>STATUS</th>
-                  <th style={thStyle}>EXPIRES</th>
-                  <th style={thStyle}>DAYS LEFT</th>
-                  <th style={{ ...thStyle, textAlign: 'center' }}>ACTION</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(() => {
-                  const expiring = stats.filter(s => {
-                    if (!s.subEndDate || s.subEndDate === '-') return false;
-                    try {
-                      const d = Math.ceil((new Date(s.subEndDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-                      return d >= 0 && d <= 7;
-                    } catch { return false; }
-                  });
-                  if (expiring.length === 0) {
-                    return (
-                      <tr><td colSpan={6} style={{ textAlign: 'center', padding: '3rem', color: '#94a3b8' }}>No users expiring soon 🎉</td></tr>
-                    );
-                  }
-                  return expiring.map((s, i) => {
-                    const daysLeft = Math.ceil((new Date(s.subEndDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-                    const sc = getStatusColor(s.subStatus);
-                    return (
-                      <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                        <td style={{ padding: '1.25rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                          <span style={{ fontWeight: 700, color: 'var(--on-surface)', fontSize: '0.9rem' }}>{s.name || 'Unknown User'}</span>
-                          <span style={{ fontSize: '0.8rem', color: 'var(--on-surface-variant)', fontWeight: 500 }}>{s.email}</span>
-                          {s.phone && <span style={{ fontSize: '0.75rem', color: '#64748b' }}>{s.phone}</span>}
-                        </td>
-                        <td style={tdStyle}>{s.clinicName}</td>
-                        <td style={tdStyle}>
-                          <span style={{ background: sc.bg, color: sc.text, padding: '0.15rem 0.6rem', borderRadius: '1rem', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase' }}>{s.subStatus}</span>
-                        </td>
-                        <td style={tdStyle}>{formatDate(s.subEndDate)}</td>
-                        <td style={tdStyle}>
-                          <span style={{ fontWeight: 800, color: daysLeft <= 2 ? '#ef4444' : '#f59e0b', fontSize: '1.1rem' }}>{daysLeft}</span>
-                          <span style={{ fontSize: '0.75rem', color: '#94a3b8', marginLeft: '0.3rem' }}>days</span>
-                        </td>
-                        <td style={{ ...tdStyle, textAlign: 'center' }}>
-                          <button
-                            onClick={() => openAssignModal(s)}
-                            style={{ background: '#059669', color: '#fff', border: 'none', padding: '0.4rem 1rem', borderRadius: '0.5rem', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
-                          >
-                            <CreditCard size={14} /> Renew
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  });
-                })()}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <AdminExpiringTab
+          stats={stats}
+          openAssignModal={openAssignModal}
+          formatDate={formatDate}
+          getStatusColor={getStatusColor}
+        />
       )}
 
       {/* ═══════════════════════════════════
           TAB: SUBSCRIPTION PLANS
          ═══════════════════════════════════ */}
       {activeTab === 'plans' && (
-        <div className="animate-slide-up" style={{ animation: 'fadeIn 0.5s ease' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '2rem' }}>
-            <div style={{ width: '56px', height: '56px', borderRadius: '16px', background: 'linear-gradient(135deg, rgba(236,72,153,0.1), rgba(225,29,72,0.1))', color: '#e11d48', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Crown size={28} />
-            </div>
-            <div>
-              <h2 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0, color: 'var(--on-surface)' }}>Subscription Plans</h2>
-              <p style={{ color: 'var(--on-surface-variant)', fontSize: '0.9rem', margin: '0.2rem 0 0 0' }}>Manage platform tiers and pricing options.</p>
-            </div>
-          </div>
-
-          {/* Inline Create/Edit Form */}
-          <div style={{ background: '#ffffff', padding: '1.5rem 2rem', marginBottom: '2rem', borderRadius: '1.5rem', boxShadow: '0 10px 40px rgba(0,0,0,0.03)' }}>
-            <h3 style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--primary)', marginBottom: '1.25rem', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              {editingPlan ? <><Edit3 size={16} /> Edit Plan Details</> : <><Plus size={16} /> Create New Plan</>}
-            </h3>
-            <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
-              <div style={{ flex: '1 1 250px', position: 'relative' }}>
-                <input
-                  value={planName}
-                  onChange={e => setPlanName(e.target.value)}
-                  placeholder="Plan Name (e.g. Premium)"
-                  style={{ width: '100%', padding: '1rem 1.5rem', borderRadius: '1rem', border: 'none', background: 'var(--surface-container-lowest)', fontSize: '0.95rem', fontWeight: 600, color: 'var(--on-surface)', outline: 'none', boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.02)' }}
-                />
-              </div>
-              <div style={{ flex: '0 1 180px', position: 'relative' }}>
-                <div style={{ position: 'absolute', left: '1.25rem', top: '50%', transform: 'translateY(-50%)', color: '#64748b', fontWeight: 700 }}>₹</div>
-                <input
-                  value={planPrice}
-                  onChange={e => setPlanPrice(e.target.value)}
-                  placeholder="0"
-                  type="number"
-                  style={{ width: '100%', padding: '1rem 1.5rem 1rem 2.5rem', borderRadius: '1rem', border: 'none', background: 'var(--surface-container-lowest)', fontSize: '0.95rem', fontWeight: 600, color: 'var(--on-surface)', outline: 'none', boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.02)' }}
-                />
-              </div>
-              <div style={{ flex: '0 1 150px', position: 'relative' }}>
-                <input
-                  value={planDuration}
-                  onChange={e => setPlanDuration(e.target.value)}
-                  placeholder="Days"
-                  type="number"
-                  style={{ width: '100%', padding: '1rem 1.5rem', borderRadius: '1rem', border: 'none', background: 'var(--surface-container-lowest)', fontSize: '0.95rem', fontWeight: 600, color: 'var(--on-surface)', outline: 'none', boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.02)' }}
-                />
-              </div>
-              <button
-                onClick={handleCreateOrUpdatePlan}
-                disabled={!planName.trim() || !planPrice}
-                style={{
-                  padding: '1rem 2rem', borderRadius: '1rem', border: 'none',
-                  background: editingPlan ? 'var(--primary)' : '#e11d48',
-                  color: '#fff', fontSize: '0.95rem', fontWeight: 700, cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', gap: '0.5rem', opacity: (!planName.trim() || !planPrice) ? 0.5 : 1,
-                  transition: 'all 0.2s', boxShadow: editingPlan ? '0 8px 20px rgba(0,97,163,0.2)' : '0 8px 20px rgba(225,29,72,0.2)'
-                }}
-              >
-                {editingPlan ? <><CheckCircle size={18} /> Update Plan</> : <><Plus size={18} strokeWidth={3} /> Create</>}
-              </button>
-              {editingPlan && (
-                <button
-                  onClick={cancelEdit}
-                  style={{ padding: '1rem 1.5rem', borderRadius: '1rem', border: 'none', background: '#f1f5f9', color: '#475569', fontSize: '0.95rem', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s' }}
-                >
-                  Cancel
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Plans List */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1.5rem' }}>
-            {plans.length === 0 ? (
-              <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '4rem', background: '#fff', borderRadius: '1.5rem', color: '#94a3b8' }}>
-                <Crown size={48} style={{ marginBottom: '1rem', opacity: 0.2 }} />
-                <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--on-surface)' }}>No Plans Yet</h3>
-                <p>Create your first subscription plan above.</p>
-              </div>
-            ) : (
-              plans.map(plan => {
-                const dur = plan.duration || 30;
-                return (
-                  <div key={plan.id} style={{ background: '#ffffff', borderRadius: '1.5rem', padding: '2rem', boxShadow: '0 10px 30px rgba(0,0,0,0.02)', position: 'relative', overflow: 'hidden', border: plan.isActive ? '1px solid rgba(16,185,129,0.2)' : '1px solid rgba(0,0,0,0.05)' }}>
-                    {!plan.isActive && <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(255,255,255,0.6)', zIndex: 1, pointerEvents: 'none' }} />}
-                    
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.5rem' }}>
-                      <div>
-                        <span style={{ 
-                          display: 'inline-block', padding: '0.25rem 0.75rem', borderRadius: '2rem', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem',
-                          background: plan.isActive ? '#d1fae5' : '#fee2e2', color: plan.isActive ? '#059669' : '#dc2626'
-                        }}>
-                          {plan.isActive ? 'Active Plan' : 'Inactive'}
-                        </span>
-                        <h3 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0, color: 'var(--on-surface)' }}>{plan.name}</h3>
-                      </div>
-                      <div style={{ display: 'flex', gap: '0.25rem' }}>
-                        <button onClick={() => startEditPlan(plan)} style={{ background: '#f1f5f9', border: 'none', width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', cursor: 'pointer', transition: 'all 0.2s', zIndex: 2 }} title="Edit"><Edit3 size={16} /></button>
-                        <button onClick={() => handleDeletePlan(plan.id)} style={{ background: '#fee2e2', border: 'none', width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ef4444', cursor: 'pointer', transition: 'all 0.2s', zIndex: 2 }} title="Delete"><Trash2 size={16} /></button>
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.25rem', marginBottom: '1.5rem' }}>
-                      <span style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--primary)', lineHeight: 1 }}>₹{plan.monthlyPrice.toLocaleString()}</span>
-                      <span style={{ fontSize: '0.9rem', color: '#64748b', fontWeight: 600 }}>/ {dur} days</span>
-                    </div>
-
-                    <div style={{ paddingTop: '1.5rem', borderTop: '1px solid rgba(0,0,0,0.05)', display: 'flex', justifyContent: 'center', zIndex: 2, position: 'relative' }}>
-                      <button
-                        onClick={() => handleTogglePlanActive(plan)}
-                        style={{ width: '100%', padding: '0.85rem', borderRadius: '1rem', border: 'none', background: plan.isActive ? '#f1f5f9' : '#10b981', color: plan.isActive ? '#64748b' : '#fff', fontSize: '0.9rem', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s' }}
-                      >
-                        {plan.isActive ? 'Deactivate Plan' : 'Activate Plan'}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
+        <AdminPlansTab
+          plans={plans}
+          editingPlan={editingPlan}
+          planName={planName}
+          setPlanName={setPlanName}
+          planPrice={planPrice}
+          setPlanPrice={setPlanPrice}
+          planDuration={planDuration}
+          setPlanDuration={setPlanDuration}
+          handleCreateOrUpdatePlan={handleCreateOrUpdatePlan}
+          cancelEdit={cancelEdit}
+          startEditPlan={startEditPlan}
+          handleDeletePlan={handleDeletePlan}
+          handleTogglePlanActive={handleTogglePlanActive}
+        />
       )}
 
       {/* ═══════════════════════════════════
@@ -1746,225 +1398,25 @@ export default function AdminPage() {
           TAB: SETTINGS
          ═══════════════════════════════════ */}
       {activeTab === 'settings' && (
-        <div className="animate-slide-up" style={{ maxWidth: '1000px', display: 'flex', flexDirection: 'column', gap: '2rem', animation: 'fadeIn 0.5s ease' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1rem' }}>
-            <div style={{ width: '56px', height: '56px', borderRadius: '16px', background: 'linear-gradient(135deg, rgba(14,165,233,0.1), rgba(56,189,248,0.1))', color: '#0ea5e9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Settings size={28} />
-            </div>
-            <div>
-              <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--on-surface)', margin: 0 }}>Platform Configuration</h2>
-              <p style={{ color: 'var(--on-surface-variant)', fontSize: '0.9rem', margin: '0.2rem 0 0 0' }}>Manage global rules and contact information for all clinics.</p>
-            </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))', gap: '1.5rem' }}>
-            {/* Free Trial Toggle Card */}
-            <div style={{ background: '#ffffff', borderRadius: '1.5rem', padding: '2.5rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', boxShadow: '0 10px 40px rgba(0,0,0,0.03)' }}>
-              <div>
-                <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(14, 165, 233, 0.1)', color: '#0ea5e9', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1.5rem' }}>
-                  <Zap size={24} />
-                </div>
-                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--on-surface)', marginBottom: '0.5rem', margin: 0 }}>Growth Engine</h3>
-                <p style={{ fontSize: '0.9rem', color: '#64748b', lineHeight: 1.6, marginBottom: '1.5rem' }}>
-                  Enable automatic free trials for all new users. This helps increase signup conversion rates and allows clinics to test features.
-                </p>
-
-                {trialEnabled && (
-                  <div style={{ marginBottom: '1.5rem' }}>
-                    <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>Trial Duration</label>
-                    <select
-                      value={String(trialDays)}
-                      onChange={e => setTrialDays(Number(e.target.value))}
-                      style={{
-                        width: '100%', padding: '0.85rem 1rem', borderRadius: '0.75rem', border: '1px solid #e2e8f0',
-                        background: '#f8fafc', fontSize: '0.9rem', fontWeight: 600, color: 'var(--on-surface)',
-                        outline: 'none', cursor: 'pointer'
-                      }}
-                    >
-                      <option value="7">7 Days Free Trial</option>
-                      <option value="30">1 Month (30 Days) Trial</option>
-                    </select>
-                  </div>
-                )}
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '1.5rem', borderTop: '1px solid rgba(0,0,0,0.05)' }}>
-                <span style={{ fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: trialEnabled ? '#059669' : '#94a3b8' }}>
-                  {trialEnabled ? `Active (${trialDays} Days)` : 'Disabled'}
-                </span>
-                <button
-                  onClick={() => setTrialEnabled(!trialEnabled)}
-                  style={{
-                    width: '64px', height: '34px', borderRadius: '17px', border: 'none', cursor: 'pointer',
-                    background: trialEnabled ? 'linear-gradient(135deg, #0ea5e9, #38bdf8)' : 'rgba(148, 163, 184, 0.2)',
-                    position: 'relative', transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)', flexShrink: 0,
-                    boxShadow: trialEnabled ? '0 4px 15px rgba(14, 165, 233, 0.3)' : 'none'
-                  }}
-                >
-                  <div style={{
-                    position: 'absolute', top: '4px', left: trialEnabled ? '34px' : '4px',
-                    width: '26px', height: '26px', borderRadius: '50%', background: 'white',
-                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)', boxShadow: '0 2px 5px rgba(0,0,0,0.2)'
-                  }} />
-                </button>
-              </div>
-            </div>
-
-            {/* Admin Info Card */}
-            <div style={{ background: 'linear-gradient(135deg, #f8fafc, #f1f5f9)', borderRadius: '1.5rem', padding: '2.5rem', border: '1px solid rgba(0,0,0,0.03)', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-              <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1.5rem' }}>
-                <MessageCircle size={24} />
-              </div>
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--on-surface)', margin: '0 0 0.5rem 0' }}>Admin WhatsApp</h3>
-              <p style={{ fontSize: '0.9rem', color: '#64748b', lineHeight: 1.6, marginBottom: '1.5rem' }}>
-                This is the primary contact method displayed to clinics when they need support or their subscription is expiring.
-              </p>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.75rem', background: '#fff', padding: '1rem 1.5rem', borderRadius: '1rem', color: '#10b981', boxShadow: '0 4px 15px rgba(0,0,0,0.02)' }}>
-                <Phone size={18} />
-                <span style={{ fontSize: '1rem', fontWeight: 800, letterSpacing: '0.02em' }}>{waPhone || 'Not Configured'}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Maintenance Mode Card */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))', gap: '1.5rem' }}>
-            <div style={{
-              background: maintenanceMode ? 'linear-gradient(135deg, #fef2f2, #fff1f2)' : '#ffffff',
-              borderRadius: '1.5rem',
-              padding: '2.5rem',
-              display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
-              boxShadow: maintenanceMode ? '0 10px 40px rgba(225, 29, 72, 0.08)' : '0 10px 40px rgba(0,0,0,0.03)',
-              border: maintenanceMode ? '1px solid rgba(225, 29, 72, 0.15)' : '1px solid rgba(0,0,0,0.03)',
-              transition: 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)'
-            }}>
-              <div>
-                <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: maintenanceMode ? 'rgba(225, 29, 72, 0.12)' : 'rgba(245, 158, 11, 0.1)', color: maintenanceMode ? '#e11d48' : '#f59e0b', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1.5rem', transition: 'all 0.3s' }}>
-                  <AlertTriangle size={24} />
-                </div>
-                <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--on-surface)', marginBottom: '0.5rem', margin: 0 }}>Maintenance Mode</h3>
-                <p style={{ fontSize: '0.9rem', color: '#64748b', lineHeight: 1.6, marginBottom: '1.5rem' }}>
-                  Temporarily lock out all regular users and display a maintenance screen. Only Super Admins can access the system while enabled.
-                </p>
-                <div style={{ marginBottom: '1.5rem' }}>
-                  <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>Maintenance Message</label>
-                  <textarea
-                    value={maintenanceMessage}
-                    onChange={e => setMaintenanceMessage(e.target.value)}
-                    rows={2}
-                    placeholder="We are currently upgrading the system..."
-                    style={{
-                      width: '100%', padding: '0.85rem 1rem', borderRadius: '0.75rem', border: '1px solid #e2e8f0',
-                      background: '#f8fafc', fontSize: '0.9rem', fontWeight: 500, color: 'var(--on-surface)',
-                      outline: 'none', resize: 'vertical', lineHeight: 1.5, transition: 'all 0.2s'
-                    }}
-                  />
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '1.5rem', borderTop: '1px solid rgba(0,0,0,0.05)' }}>
-                <span style={{ fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: maintenanceMode ? '#e11d48' : '#94a3b8' }}>
-                  {maintenanceMode ? '🔴 System Locked' : '🟢 System Online'}
-                </span>
-                <button
-                  onClick={() => setMaintenanceMode(!maintenanceMode)}
-                  style={{
-                    width: '64px', height: '34px', borderRadius: '17px', border: 'none', cursor: 'pointer',
-                    background: maintenanceMode ? 'linear-gradient(135deg, #e11d48, #f43f5e)' : 'rgba(148, 163, 184, 0.2)',
-                    position: 'relative', transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)', flexShrink: 0,
-                    boxShadow: maintenanceMode ? '0 4px 15px rgba(225, 29, 72, 0.3)' : 'none'
-                  }}
-                >
-                  <div style={{
-                    position: 'absolute', top: '4px', left: maintenanceMode ? '34px' : '4px',
-                    width: '26px', height: '26px', borderRadius: '50%', background: 'white',
-                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)', boxShadow: '0 2px 5px rgba(0,0,0,0.2)'
-                  }} />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Form Configuration Area */}
-          <div style={{ background: '#ffffff', borderRadius: '1.5rem', padding: '2.5rem', boxShadow: '0 10px 40px rgba(0,0,0,0.03)' }}>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--on-surface)', marginBottom: '1.5rem' }}>Communication & Billing Settings</h3>
-            
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '2rem' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem' }}>Support Contact Number</label>
-                <div style={{ position: 'relative' }}>
-                  <Phone size={18} style={{ position: 'absolute', left: '1.25rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
-                  <input
-                    value={waPhone}
-                    onChange={e => setWaPhone(e.target.value)}
-                    placeholder="+91 9876543210"
-                    style={{
-                      width: '100%', padding: '1rem 1.25rem 1rem 3rem', borderRadius: '1rem', border: 'none',
-                      background: 'var(--surface-container-lowest)', fontSize: '1rem', fontWeight: 600,
-                      color: 'var(--on-surface)', outline: 'none', transition: 'all 0.2s', boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.02)'
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem' }}>Admin UPI ID (for Subscription Payments)</label>
-                <div style={{ position: 'relative' }}>
-                  <CreditCard size={18} style={{ position: 'absolute', left: '1.25rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
-                  <input
-                    value={adminUpi}
-                    onChange={e => setAdminUpi(e.target.value)}
-                    placeholder="smilesync@upi"
-                    style={{
-                      width: '100%', padding: '1rem 1.25rem 1rem 3rem', borderRadius: '1rem', border: 'none',
-                      background: 'var(--surface-container-lowest)', fontSize: '1rem', fontWeight: 600,
-                      color: 'var(--on-surface)', outline: 'none', transition: 'all 0.2s', boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.02)'
-                    }}
-                  />
-                </div>
-              </div>
-              
-              <div style={{ gridColumn: '1 / -1' }}>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.75rem' }}>Renewal Template Message</label>
-                <textarea
-                  value={waMessage}
-                  onChange={e => setWaMessage(e.target.value)}
-                  rows={2}
-                  placeholder="Hi, I would like to renew my SmileSync subscription."
-                  style={{
-                    width: '100%', padding: '1rem 1.25rem', borderRadius: '1rem', border: 'none',
-                    background: 'var(--surface-container-lowest)', fontSize: '0.95rem', fontWeight: 500,
-                    color: 'var(--on-surface)', outline: 'none', transition: 'all 0.2s',
-                    minHeight: '48px', resize: 'vertical', boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.02)', lineHeight: 1.5
-                  }}
-                />
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '2.5rem', paddingTop: '2rem', borderTop: '1px solid rgba(0,0,0,0.05)' }}>
-              <div>
-                {settingsMsg && (
-                  <div style={{
-                    color: settingsMsg.type === 'success' ? '#059669' : '#dc2626', background: settingsMsg.type === 'success' ? '#d1fae5' : '#fee2e2',
-                    padding: '0.5rem 1rem', borderRadius: '2rem', fontSize: '0.85rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.5rem', animation: 'fadeIn 0.3s ease'
-                  }}>
-                    {settingsMsg.type === 'success' ? <CheckCircle size={16} /> : <AlertTriangle size={16} />}
-                    {settingsMsg.text}
-                  </div>
-                )}
-              </div>
-              <button
-                onClick={handleSavePlatformSettings}
-                disabled={settingsSaving}
-                style={{ 
-                  padding: '1rem 2.5rem', borderRadius: '2rem', border: 'none', background: '#10b981', color: 'white',
-                  fontSize: '0.95rem', fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem',
-                  boxShadow: '0 8px 20px rgba(16, 185, 129, 0.3)', transition: 'all 0.2s'
-                }}
-              >
-                {settingsSaving ? <><Loader2 size={18} className="animate-spin" /> Syncing...</> : <><CheckCircle size={18} /> Update Settings</>}
-              </button>
-            </div>
-          </div>
-        </div>
+        <AdminSettingsTab
+          trialEnabled={trialEnabled}
+          setTrialEnabled={setTrialEnabled}
+          trialDays={trialDays}
+          setTrialDays={setTrialDays}
+          waPhone={waPhone}
+          setWaPhone={setWaPhone}
+          adminUpi={adminUpi}
+          setAdminUpi={setAdminUpi}
+          waMessage={waMessage}
+          setWaMessage={setWaMessage}
+          maintenanceMode={maintenanceMode}
+          setMaintenanceMode={setMaintenanceMode}
+          maintenanceMessage={maintenanceMessage}
+          setMaintenanceMessage={setMaintenanceMessage}
+          settingsMsg={settingsMsg}
+          settingsSaving={settingsSaving}
+          handleSavePlatformSettings={handleSavePlatformSettings}
+        />
       )}
 
 
@@ -2363,6 +1815,9 @@ export default function AdminPage() {
                 const daysInMonth = new Date(year, month + 1, 0).getDate();
                 const cells = [];
                 
+                const today = new Date();
+                const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
                 // Empty cells before 1st
                 for (let i = 0; i < firstDay; i++) {
                   cells.push(<div key={`empty-${i}`} style={{ minHeight: '100px', background: '#f8fafc', borderRadius: '1rem', opacity: 0.5 }} />);
@@ -2370,17 +1825,19 @@ export default function AdminPage() {
                 
                 // Days
                 for (let i = 1; i <= daysInMonth; i++) {
-                  const currentDateStr = new Date(year, month, i).toISOString().split('T')[0];
+                  const currentDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
                   
                   // Find clinics expiring on this day
                   const expiringClinics = stats.filter(s => {
                     if (!s.subEndDate || s.subEndDate === '-') return false;
                     try {
-                      return s.subEndDate.split('T')[0] === currentDateStr;
+                      const expiryDate = new Date(s.subEndDate);
+                      const expiryDateStr = `${expiryDate.getFullYear()}-${String(expiryDate.getMonth() + 1).padStart(2, '0')}-${String(expiryDate.getDate()).padStart(2, '0')}`;
+                      return expiryDateStr === currentDateStr;
                     } catch { return false; }
                   });
 
-                  const isToday = new Date().toISOString().split('T')[0] === currentDateStr;
+                  const isToday = todayStr === currentDateStr;
 
                   cells.push(
                     <div key={i} style={{ 

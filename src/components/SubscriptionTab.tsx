@@ -512,7 +512,7 @@ export default function SubscriptionTab() {
                       type="button"
                       onClick={() => setCheckoutMethod('upi')}
                       style={{
-                        flex: 1, padding: '0.65rem', border: 'none', borderRadius: '0.75rem',
+                        flex: 1, padding: '0.65rem', borderRadius: '0.75rem',
                         background: checkoutMethod === 'upi' ? '#ffffff' : 'transparent', 
                         color: checkoutMethod === 'upi' ? 'var(--primary)' : '#64748b',
                         fontWeight: 800, fontSize: '0.85rem', cursor: 'pointer', transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
@@ -526,7 +526,7 @@ export default function SubscriptionTab() {
                       type="button"
                       onClick={() => setCheckoutMethod('cash')}
                       style={{
-                        flex: 1, padding: '0.65rem', border: 'none', borderRadius: '0.75rem',
+                        flex: 1, padding: '0.65rem', borderRadius: '0.75rem',
                         background: checkoutMethod === 'cash' ? '#ffffff' : 'transparent', 
                         color: checkoutMethod === 'cash' ? 'var(--primary)' : '#64748b',
                         fontWeight: 800, fontSize: '0.85rem', cursor: 'pointer', transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',

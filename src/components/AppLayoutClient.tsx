@@ -462,12 +462,18 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
                   <strong>Free Trial</strong> — <span className="subscription-banner-days">{subscriptionDaysLeft} days</span> left.
                 </div>
               </div>
-              {whatsappUrl && (
-                <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="subscription-whatsapp-btn">
-                  <MessageCircle size={15} />
-                  Upgrade
-                </a>
-              )}
+              <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                <Link href="/billing?tab=subscription" className="subscription-my-sub-btn subscription-my-sub-btn-trial">
+                  <CreditCard size={14} />
+                  My Subscription
+                </Link>
+                {whatsappUrl && (
+                  <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="subscription-whatsapp-btn">
+                    <MessageCircle size={15} />
+                    Upgrade
+                  </a>
+                )}
+              </div>
             </div>
           )}
 
@@ -481,12 +487,18 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
                   <strong>Expiring Soon</strong> — <span className="subscription-banner-days-urgent">{subscriptionDaysLeft} days</span> left.
                 </div>
               </div>
-              {whatsappUrl && (
-                <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="subscription-whatsapp-btn subscription-whatsapp-btn-urgent">
-                  <MessageCircle size={15} />
-                  Renew
-                </a>
-              )}
+              <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                <Link href="/billing?tab=subscription" className="subscription-my-sub-btn subscription-my-sub-btn-warning">
+                  <CreditCard size={14} />
+                  My Subscription
+                </Link>
+                {whatsappUrl && (
+                  <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="subscription-whatsapp-btn subscription-whatsapp-btn-urgent">
+                    <MessageCircle size={15} />
+                    Renew
+                  </a>
+                )}
+              </div>
             </div>
           )}
 
@@ -500,12 +512,18 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
                   <strong>{status === 'locked' ? 'Account Locked' : 'Subscription Expired'}</strong> — Read-only mode.
                 </div>
               </div>
-              {whatsappUrl && (
-                <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="subscription-whatsapp-btn subscription-whatsapp-btn-danger">
-                  <MessageCircle size={15} />
-                  Renew
-                </a>
-              )}
+              <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+                <Link href="/billing?tab=subscription" className="subscription-my-sub-btn subscription-my-sub-btn-danger">
+                  <CreditCard size={14} />
+                  My Subscription
+                </Link>
+                {whatsappUrl && (
+                  <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="subscription-whatsapp-btn subscription-whatsapp-btn-danger">
+                    <MessageCircle size={15} />
+                    Renew
+                  </a>
+                )}
+              </div>
             </div>
           )}
 

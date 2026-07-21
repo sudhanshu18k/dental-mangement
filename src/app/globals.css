@@ -3235,6 +3235,105 @@ tbody tr:hover {
   50% { opacity: 0.7; }
 }
 
+/* ── My Subscription Button ── */
+.subscription-my-sub-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 1.15rem;
+  border-radius: var(--radius-full);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  flex-shrink: 0;
+
+  /* Glassmorphism base style */
+  background: rgba(255, 255, 255, 0.25);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.03);
+}
+
+.subscription-my-sub-btn:hover {
+  background: rgba(255, 255, 255, 0.4);
+  border-color: rgba(255, 255, 255, 0.6);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.06);
+  text-decoration: none;
+}
+
+.subscription-my-sub-btn:active {
+  transform: translateY(0);
+  background: rgba(255, 255, 255, 0.15);
+}
+
+/* Trial variant (for trial banner) */
+.subscription-my-sub-btn-trial {
+  color: #78350f;
+}
+
+.subscription-my-sub-btn-trial:hover {
+  color: #92400e;
+}
+
+/* Warning variant (for renewal warning banner) */
+.subscription-my-sub-btn-warning {
+  color: #7c2d12;
+}
+
+.subscription-my-sub-btn-warning:hover {
+  color: #9a3412;
+}
+
+/* Danger variant (for expired banner) */
+.subscription-my-sub-btn-danger {
+  color: #7f1d1d;
+}
+
+.subscription-my-sub-btn-danger:hover {
+  color: #991b1b;
+}
+
+/* Dark theme overrides */
+.dark .subscription-my-sub-btn {
+  background: rgba(15, 23, 42, 0.25);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.2);
+}
+
+.dark .subscription-my-sub-btn:hover {
+  background: rgba(15, 23, 42, 0.4);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.dark .subscription-my-sub-btn-trial {
+  color: #fef3c7;
+}
+
+.dark .subscription-my-sub-btn-trial:hover {
+  color: #fde68a;
+}
+
+.dark .subscription-my-sub-btn-warning {
+  color: #ffedd5;
+}
+
+.dark .subscription-my-sub-btn-warning:hover {
+  color: #fed7aa;
+}
+
+.dark .subscription-my-sub-btn-danger {
+  color: #fee2e2;
+}
+
+.dark .subscription-my-sub-btn-danger:hover {
+  color: #fecaca;
+}
+
 /* ── WhatsApp / Renew Button ── */
 .subscription-whatsapp-btn {
   display: inline-flex;

@@ -1,0 +1,26 @@
+export type AdminStats = {
+  userId: string;
+  email: string;
+  isSuperAdmin: boolean;
+  clinicId: string;
+  clinicName: string;
+  patientCount: number;
+  appointmentCount: number;
+  invoiceCount: number;
+  subStatus: string;
+  subPlan: string;
+  subPlanId: string;
+  subEndDate: string;
+  isLocked: boolean;
+  name?: string;
+  phone?: string;
+  paymentDetailsSubmitted?: boolean;
+  submittedUpiRef?: string;
+  submittedPaymentMethod?: 'upi' | 'cash';
+  submittedPaymentAmount?: number;
+  submittedPaymentDate?: string;
+  submittedPromoCode?: string;
+  subscriptionPlanName?: string;
+  subscriptionPlanCycle?: 'monthly' | 'yearly';
+  subscriptionPlanPrice?: number;
+};
