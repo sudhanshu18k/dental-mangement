@@ -1163,6 +1163,22 @@ export default function SettingsPage() {
                 Allow patients to book appointments directly from your website or Google Business Profile.
               </p>
 
+              {isReadOnly && (
+                <div style={{
+                  padding: '1rem 1.25rem', borderRadius: '14px', background: '#fee2e2', border: '1px solid #fecaca',
+                  color: '#dc2626', fontSize: '0.85rem', fontWeight: 600, display: 'flex', alignItems: 'center',
+                  gap: '0.75rem', marginBottom: '1.5rem'
+                }}>
+                  <AlertCircle size={20} style={{ flexShrink: 0 }} />
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>Subscription Expired</div>
+                    <div style={{ fontWeight: 400, opacity: 0.9 }}>
+                      Online booking is currently blocked for patients because your clinic subscription has expired. Renew your plan to reactivate public booking.
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '1.25rem', background: obEnabled ? '#f0fdf4' : '#f8fafc', borderRadius: 'var(--radius-xl)', border: `1px solid ${obEnabled ? '#86efac' : 'var(--outline-variant)'}`, marginBottom: '2rem', transition: 'var(--transition)' }}>
                 <div>
                   <div style={{ fontWeight: 700, color: 'var(--on-surface)', fontSize: '1.05rem', marginBottom: '0.25rem' }}>Enable Online Booking</div>

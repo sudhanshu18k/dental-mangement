@@ -48,6 +48,20 @@ export async function POST(request: NextRequest) {
     }
 
     const clinicData = clinicSnap.data();
+
+    // Check if clinic subscription is expired, locked, or pending approval
+    const isExpired = clinicData.subscriptionStatus === 'expired' || 
+                      clinicData.subscriptionStatus === 'locked' || 
+                      clinicData.subscriptionStatus === 'pending' ||
+                      (clinicData.subscriptionEndDate && new Date(clinicData.subscriptionEndDate).getTime() < Date.now());
+
+    if (isExpired) {
+      return NextResponse.json(
+        { error: 'Online booking is unavailable because this clinic\'s subscription has expired.', isExpired: true },
+        { status: 403 }
+      );
+    }
+
     if (clinicData.onlineBooking?.enabled === false) {
       return NextResponse.json({ error: 'Online booking is not enabled for this clinic' }, { status: 403 });
     }

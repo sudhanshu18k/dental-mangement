@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
-import { Calendar as CalendarIcon, Clock, User, Phone, CheckCircle, AlertCircle, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Calendar as CalendarIcon, Clock, User, Phone, CheckCircle, AlertCircle, ChevronRight, ChevronLeft, ShieldAlert } from 'lucide-react';
 
 type BookingStep = 'date_time' | 'details' | 'success';
 
@@ -13,6 +13,7 @@ export default function PublicBookingPage() {
   const [step, setStep] = useState<BookingStep>('date_time');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isSubscriptionExpired, setIsSubscriptionExpired] = useState(false);
 
   const [clinicName, setClinicName] = useState('Dental Clinic');
   
@@ -82,6 +83,12 @@ export default function PublicBookingPage() {
         const res = await fetch(`/api/book/slots?clinicId=${clinicId}&date=${selectedDate}`);
         const data = await res.json();
         
+        if (data.isExpired) {
+          setIsSubscriptionExpired(true);
+          setError(data.error || 'Online booking is temporarily unavailable.');
+          return;
+        }
+
         if (!res.ok) throw new Error(data.error || 'Failed to fetch slots');
         
         setAvailableSlots(data.availableSlots || []);
@@ -189,19 +196,46 @@ export default function PublicBookingPage() {
         {/* Content Body */}
         <div style={{ padding: '1.5rem' }}>
           
-          {error && (
-            <div style={{
-              background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626',
-              padding: '0.75rem 1rem', borderRadius: '12px', fontSize: '0.85rem',
-              display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem',
-              fontWeight: 600
-            }}>
-              <AlertCircle size={16} /> {error}
+          {isSubscriptionExpired ? (
+            <div className="animate-fade-in" style={{ textAlign: 'center', padding: '1rem 0' }}>
+              <div style={{
+                width: '72px', height: '72px', background: '#fef2f2', color: '#dc2626',
+                borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                margin: '0 auto 1.25rem'
+              }}>
+                <ShieldAlert size={36} />
+              </div>
+              <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#1e293b', margin: '0 0 0.5rem' }}>
+                Online Booking Unavailable
+              </h2>
+              <p style={{ color: '#64748b', fontSize: '0.9rem', lineHeight: 1.6, margin: '0 0 1.5rem' }}>
+                Online appointment booking is currently paused for this clinic. Please contact the clinic directly to book or inquire about availability.
+              </p>
+              <button
+                onClick={() => window.location.reload()}
+                style={{
+                  padding: '0.75rem 1.5rem', background: '#f1f5f9', border: 'none', color: '#475569',
+                  borderRadius: '12px', fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer'
+                }}
+              >
+                Refresh Page
+              </button>
             </div>
-          )}
+          ) : (
+            <>
+              {error && (
+                <div style={{
+                  background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626',
+                  padding: '0.75rem 1rem', borderRadius: '12px', fontSize: '0.85rem',
+                  display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem',
+                  fontWeight: 600
+                }}>
+                  <AlertCircle size={16} /> {error}
+                </div>
+              )}
 
-          {/* STEP 1: Date & Time */}
-          {step === 'date_time' && (
+              {/* STEP 1: Date & Time */}
+              {step === 'date_time' && (
             <div className="animate-fade-in">
               <h2 style={{ fontSize: '1.1rem', fontWeight: 700, margin: '0 0 1rem', color: '#1e293b', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <CalendarIcon size={18} color="#0061a3" /> Select Date
@@ -373,6 +407,8 @@ export default function PublicBookingPage() {
                 </button>
               </div>
             </div>
+          )}
+            </>
           )}
 
         </div>
