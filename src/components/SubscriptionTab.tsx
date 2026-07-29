@@ -7,6 +7,7 @@ import { db } from '@/lib/firebase';
 import { SubscriptionPlan, SupportTicket, PromoCode } from '@/types';
 import { Check, Crown, AlertCircle, Clock, Zap, Send, Tag, X, Copy, Smartphone } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+import PaymentVerificationView from './PaymentVerificationView';
 
 export default function SubscriptionTab() {
   const { activeClinic, activeClinicId, userData, subscriptionDaysLeft } = useStore();
@@ -145,53 +146,7 @@ export default function SubscriptionTab() {
     return (
       <div style={{ animation: 'fadeIn 0.3s ease', padding: '1rem 0' }}>
         {activeClinic?.paymentDetailsSubmitted ? (
-          <div className="card animate-slide-up" style={{ 
-            background: '#ffffff',
-            border: '1px solid var(--outline-variant)',
-            borderRadius: '1.5rem',
-            padding: '3rem 2rem',
-            textAlign: 'center',
-            boxShadow: '0 10px 30px rgba(0,0,0,0.04)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: '1.5rem',
-            maxWidth: '600px',
-            margin: '2rem auto'
-          }}>
-            <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: '#fef3c7', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Clock size={32} />
-            </div>
-            <div>
-              <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>Payment Verification in Progress</h2>
-              <p style={{ color: '#64748b', fontSize: '0.95rem', marginTop: '0.5rem', lineHeight: '1.5' }}>
-                Thank you! Your payment details have been submitted and are currently being verified by our team.
-              </p>
-            </div>
-
-            <div style={{ width: '100%', borderTop: '1px solid #e2e8f0', borderBottom: '1px solid #e2e8f0', padding: '1.25rem 0', margin: '0.5rem 0', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', textAlign: 'left', fontSize: '0.88rem' }}>
-              <div>
-                <span style={{ color: '#64748b', fontWeight: 500 }}>Assigned Plan:</span>
-                <div style={{ fontWeight: 700, color: '#0f172a', marginTop: '0.1rem' }}>{activeClinic?.subscriptionPlan?.replace(' (Pending Payment)', '')}</div>
-              </div>
-              <div>
-                <span style={{ color: '#64748b', fontWeight: 500 }}>Amount Submitted:</span>
-                <div style={{ fontWeight: 700, color: '#0f172a', marginTop: '0.1rem' }}>₹{activeClinic?.submittedPaymentAmount?.toLocaleString()}</div>
-              </div>
-              <div>
-                <span style={{ color: '#64748b', fontWeight: 500 }}>Payment Method:</span>
-                <div style={{ fontWeight: 700, color: '#0f172a', marginTop: '0.1rem', textTransform: 'uppercase' }}>{activeClinic?.submittedPaymentMethod}</div>
-              </div>
-              <div>
-                <span style={{ color: '#64748b', fontWeight: 500 }}>Transaction/UPI Ref:</span>
-                <div style={{ fontWeight: 700, color: '#0f172a', marginTop: '0.1rem', fontFamily: 'monospace' }}>{activeClinic?.submittedUpiRef}</div>
-              </div>
-            </div>
-
-            <div style={{ fontSize: '0.82rem', color: '#64748b', fontStyle: 'italic' }}>
-              Please allow up to 24 hours for activation. If you need urgent assistance, contact support.
-            </div>
-          </div>
+          <PaymentVerificationView clinic={activeClinic} assignedPlan={assignedPlan} />
         ) : (
           <div className="card animate-slide-up" style={{ 
             background: '#ffffff',

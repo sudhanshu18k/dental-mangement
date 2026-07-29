@@ -139,6 +139,7 @@ export type UserData = {
   phone?: string;
   isSuperAdmin?: boolean;
   isLocked?: boolean;
+  lastSeenAt?: string;
   clinics: {
     clinicId: string;
     name: string;

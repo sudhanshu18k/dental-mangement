@@ -52,7 +52,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const displayName = user?.fullName || user?.firstName || 'Clinic Owner';
   const email = user?.primaryEmailAddress?.emailAddress || '';
   const initials = displayName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
-  const isSuperAdmin = userData?.isSuperAdmin || isSuperAdminEmail(userData?.email) || isSuperAdminEmail(email);
+  const isSuperAdmin = isSuperAdminEmail(email) || isSuperAdminEmail(userData?.email);
 
   const handleSignOut = () => {
     setMenuOpen(false);

@@ -19,6 +19,19 @@ interface AdminUsersTabProps {
   fetchCountsForClinics: (clinicIds: string[]) => void;
 }
 
+export function getUserActivityStatus(lastSeenAt?: string) {
+  if (!lastSeenAt) return { isOnline: false, label: 'Offline' };
+  const diffMs = Date.now() - new Date(lastSeenAt).getTime();
+  if (isNaN(diffMs) || diffMs < 0) return { isOnline: false, label: 'Offline' };
+  const diffMins = Math.floor(diffMs / (1000 * 60));
+  if (diffMins < 5) return { isOnline: true, label: 'Online' };
+  if (diffMins < 60) return { isOnline: false, label: `${diffMins}m ago` };
+  const diffHours = Math.floor(diffMins / 60);
+  if (diffHours < 24) return { isOnline: false, label: `${diffHours}h ago` };
+  const diffDays = Math.floor(diffHours / 24);
+  return { isOnline: false, label: `${diffDays}d ago` };
+}
+
 export function AdminUsersTab({
   searchQuery,
   setSearchQuery,
@@ -145,6 +158,7 @@ export function AdminUsersTab({
                 const sc = getStatusColor(stat.subStatus);
                 const isLast = idx === currentData.length - 1;
                 
+                const activity = getUserActivityStatus(stat.lastSeenAt);
                 return (
                   <tr 
                     key={idx} 
@@ -160,12 +174,32 @@ export function AdminUsersTab({
                   >
                     <td style={{ padding: '1.25rem 1.5rem' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                        <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'linear-gradient(135deg, rgba(14,165,233,0.1), rgba(56,189,248,0.1))', color: '#0ea5e9', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                        <div style={{ position: 'relative', width: '42px', height: '42px', borderRadius: '12px', background: 'linear-gradient(135deg, rgba(14,165,233,0.1), rgba(56,189,248,0.1))', color: '#0ea5e9', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                           <span style={{ fontSize: '1.2rem', fontWeight: 800 }}>{(stat.name || 'U').charAt(0).toUpperCase()}</span>
+                          <span 
+                            title={activity.isOnline ? 'Online' : `Last active ${activity.label}`}
+                            style={{
+                              position: 'absolute', bottom: '-2px', right: '-2px',
+                              width: '12px', height: '12px', borderRadius: '50%',
+                              background: activity.isOnline ? '#10b981' : '#cbd5e1',
+                              border: '2px solid #ffffff',
+                              boxShadow: activity.isOnline ? '0 0 8px rgba(16,185,129,0.6)' : 'none'
+                            }}
+                          />
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                             <span style={{ fontWeight: 800, color: 'var(--on-surface)', fontSize: '0.95rem' }}>{stat.name || 'Unknown User'}</span>
+                            <span style={{
+                              background: activity.isOnline ? '#d1fae5' : '#f1f5f9',
+                              color: activity.isOnline ? '#059669' : '#64748b',
+                              padding: '0.1rem 0.5rem', borderRadius: '1rem',
+                              fontSize: '0.65rem', fontWeight: 800, textTransform: 'uppercase',
+                              display: 'inline-flex', alignItems: 'center', gap: '0.25rem'
+                            }}>
+                              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: activity.isOnline ? '#10b981' : '#94a3b8' }} />
+                              {activity.isOnline ? 'Active Now' : activity.label}
+                            </span>
                             {stat.isSuperAdmin && (
                               <span style={{ background: '#ffe4e6', color: '#e11d48', padding: '0.15rem 0.5rem', borderRadius: '1rem', fontSize: '0.65rem', fontWeight: 800, textTransform: 'uppercase' }}>
                                  Admin

@@ -8,11 +8,13 @@ import { doc, updateDoc } from 'firebase/firestore';
 import {
   User, Shield, Building2, Palette, Eye, EyeOff,
   Check, AlertCircle, Users, CalendarDays, Receipt,
-  Save, Phone, MapPin, CreditCard, Moon, Database, Upload, CloudOff, Cloud, Trash2, Clock, Download, FileSpreadsheet, LifeBuoy, Send, MessageSquare, Globe
+  Save, Phone, MapPin, CreditCard, Moon, Database, Upload, CloudOff, Cloud, Trash2, Clock, Download, FileSpreadsheet, LifeBuoy, Send, MessageSquare, Globe, Monitor, CheckCircle2, Smartphone
 } from 'lucide-react';
+import { usePWAInstall } from '@/hooks/usePWAInstall';
+import { isSuperAdminEmail } from '@/lib/admin';
 // types imported elsewhere or unnecessary
 
-type TabId = 'profile' | 'security' | 'clinic' | 'online_booking' | 'messaging' | 'appearance' | 'data' | 'support';
+type TabId = 'profile' | 'security' | 'clinic' | 'online_booking' | 'messaging' | 'appearance' | 'data' | 'install_app' | 'support';
 
 const TABS: { id: TabId; label: string; icon: React.ElementType }[] = [
   { id: 'profile', label: 'Profile', icon: User },
@@ -22,6 +24,7 @@ const TABS: { id: TabId; label: string; icon: React.ElementType }[] = [
   { id: 'messaging', label: 'Messaging', icon: MessageSquare },
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'data', label: 'Data', icon: Database },
+  { id: 'install_app', label: 'Install App', icon: Monitor },
   { id: 'support', label: 'Support', icon: LifeBuoy },
 ];
 
@@ -37,8 +40,10 @@ export default function SettingsPage() {
   const { user } = useUser();
   const { activeClinicId, activeClinic, userData, patients, appointments, invoices, addPatient, addAppointment, addInvoice, subscriptionDaysLeft, isReadOnly } = useStore();
   const [activeTab, setActiveTab] = useState<TabId>('profile');
+  const { canInstall, isInstalled, promptInstall } = usePWAInstall();
   
-  const isOwner = userData?.clinics.find(c => c.clinicId === activeClinicId)?.role === 'owner' || userData?.isSuperAdmin;
+  const isSuperAdmin = isSuperAdminEmail(user?.primaryEmailAddress?.emailAddress) || isSuperAdminEmail(userData?.email);
+  const isOwner = userData?.clinics.find(c => c.clinicId === activeClinicId)?.role === 'owner' || isSuperAdmin;
   const availableTabs = TABS.filter(t => t.id !== 'clinic' || isOwner);
 
   // Profile state
@@ -1267,6 +1272,166 @@ export default function SettingsPage() {
               <button className="btn btn-primary" onClick={handleSaveOnlineBooking} disabled={obSaving} style={{ marginTop: '0.5rem' }}>
                 <Save size={16} /> {obSaving ? 'Saving...' : 'Save Settings'}
               </button>
+            </div>
+          )}
+
+          {/* ═══ INSTALL APP TAB ═══ */}
+          {activeTab === 'install_app' && (
+            <div className="settings-panel">
+              <h2 className="settings-panel-title">
+                <Monitor size={20} /> Install SmileSync
+              </h2>
+              <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '2rem' }}>
+                Install SmileSync as a desktop app for quick access without opening a browser.
+              </p>
+
+              {/* Install Card */}
+              <div style={{
+                background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.06), rgba(139, 92, 246, 0.06))',
+                border: '1px solid rgba(14, 165, 233, 0.15)',
+                borderRadius: '1.5rem',
+                padding: '2.5rem 2rem',
+                textAlign: 'center',
+              }}>
+                {/* App Icon Preview */}
+                <div style={{
+                  width: '80px',
+                  height: '80px',
+                  borderRadius: '1.25rem',
+                  background: 'linear-gradient(135deg, #0ea5e9, #8b5cf6)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  margin: '0 auto 1.5rem',
+                  boxShadow: '0 10px 30px rgba(14, 165, 233, 0.25)',
+                }}>
+                  <Smartphone size={36} style={{ color: 'white' }} />
+                </div>
+
+                <h3 style={{
+                  fontSize: '1.25rem',
+                  fontWeight: 800,
+                  color: 'var(--on-surface)',
+                  marginBottom: '0.75rem',
+                }}>SmileSync Desktop App</h3>
+
+                {isInstalled ? (
+                  <>
+                    <div style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                      padding: '0.6rem 1.25rem',
+                      borderRadius: '1rem',
+                      background: 'rgba(16, 185, 129, 0.1)',
+                      color: '#059669',
+                      fontWeight: 700,
+                      fontSize: '0.85rem',
+                      marginBottom: '1rem',
+                    }}>
+                      <CheckCircle2 size={16} strokeWidth={2.5} />
+                      SmileSync is installed
+                    </div>
+                    <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.6, maxWidth: '340px', margin: '0 auto' }}>
+                      You can find SmileSync in your Start menu or taskbar. Open it anytime without a browser.
+                    </p>
+                  </>
+                ) : canInstall ? (
+                  <>
+                    <p style={{
+                      fontSize: '0.85rem',
+                      color: 'var(--text-muted)',
+                      lineHeight: 1.6,
+                      marginBottom: '1.75rem',
+                      maxWidth: '380px',
+                      margin: '0 auto 1.75rem',
+                    }}>
+                      Get your own desktop window, Start menu shortcut, and taskbar icon. Works just like a native app.
+                    </p>
+
+                    <button
+                      onClick={promptInstall}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.6rem',
+                        padding: '0.85rem 2rem',
+                        borderRadius: '1.25rem',
+                        background: 'linear-gradient(135deg, #0ea5e9, #8b5cf6)',
+                        color: 'white',
+                        fontWeight: 700,
+                        fontSize: '0.95rem',
+                        border: 'none',
+                        cursor: 'pointer',
+                        boxShadow: '0 8px 25px rgba(14, 165, 233, 0.3)',
+                        transition: 'all 0.3s ease',
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.transform = 'translateY(-2px)';
+                        e.currentTarget.style.boxShadow = '0 12px 35px rgba(14, 165, 233, 0.4)';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.transform = 'translateY(0)';
+                        e.currentTarget.style.boxShadow = '0 8px 25px rgba(14, 165, 233, 0.3)';
+                      }}
+                    >
+                      <Download size={18} /> Install SmileSync
+                    </button>
+
+                    {/* Benefits List */}
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      gap: '0.75rem',
+                      marginTop: '2rem',
+                      textAlign: 'left',
+                    }}>
+                      {[
+                        { icon: Monitor, text: 'Own desktop window' },
+                        { icon: Smartphone, text: 'Start menu shortcut' },
+                        { icon: Download, text: 'One-click install' },
+                        { icon: Globe, text: 'No browser needed' },
+                      ].map(({ icon: Icon, text }, i) => (
+                        <div key={i} style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.5rem',
+                          padding: '0.6rem 0.75rem',
+                          borderRadius: '0.75rem',
+                          background: 'rgba(14, 165, 233, 0.04)',
+                          fontSize: '0.78rem',
+                          fontWeight: 600,
+                          color: 'var(--on-surface-variant)',
+                        }}>
+                          <Icon size={14} style={{ color: '#0ea5e9', flexShrink: 0 }} />
+                          {text}
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                      padding: '0.6rem 1.25rem',
+                      borderRadius: '1rem',
+                      background: 'rgba(245, 158, 11, 0.1)',
+                      color: '#d97706',
+                      fontWeight: 700,
+                      fontSize: '0.8rem',
+                      marginBottom: '1rem',
+                    }}>
+                      <AlertCircle size={14} />
+                      Use Chrome or Edge to install
+                    </div>
+                    <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.6, maxWidth: '360px', margin: '0 auto' }}>
+                      Desktop app installation is supported in Google Chrome and Microsoft Edge on Windows. Open SmileSync in one of these browsers to install.
+                    </p>
+                  </>
+                )}
+              </div>
             </div>
           )}
 

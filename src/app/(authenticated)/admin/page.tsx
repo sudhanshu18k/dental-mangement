@@ -5,7 +5,7 @@ import { useStore } from '@/store';
 import { collection, getDocs, doc, deleteDoc, getCountFromServer, getDoc, setDoc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
-import { UserData, Clinic, SubscriptionPlan, SubscriptionHistoryEntry, SupportTicket, BroadcastNotification, PaymentRecord, PromoCode } from '@/types';
+import { UserData, Clinic, SubscriptionPlan, SubscriptionHistoryEntry, SupportTicket, BroadcastNotification, PaymentRecord, PromoCode, Patient, Appointment, Invoice } from '@/types';
 import { isSuperAdminEmail } from '@/lib/admin';
 import { useUser } from '@clerk/nextjs';
 import { 
@@ -44,7 +44,7 @@ import {
 } from 'lucide-react';
 
 import { AdminStats } from './types';
-import { AdminUsersTab } from './components/AdminUsersTab';
+import { AdminUsersTab, getUserActivityStatus } from './components/AdminUsersTab';
 import { AdminExpiringTab } from './components/AdminExpiringTab';
 import { AdminPlansTab } from './components/AdminPlansTab';
 import { AdminSettingsTab } from './components/AdminSettingsTab';
@@ -368,7 +368,7 @@ export default function AdminPage() {
             return {
               userId: userDoc.id,
               email: uData.email,
-              isSuperAdmin: !!uData.isSuperAdmin || isSuperAdminEmail(uData.email),
+              isSuperAdmin: isSuperAdminEmail(uData.email),
               clinicId: clinicRef.clinicId,
               clinicName: clinicRef.name,
               patientCount: pCount,
@@ -389,7 +389,8 @@ export default function AdminPage() {
               submittedPromoCode,
               subscriptionPlanName,
               subscriptionPlanCycle,
-              subscriptionPlanPrice
+              subscriptionPlanPrice,
+              lastSeenAt: uData.lastSeenAt
             };
           })());
         }
@@ -406,8 +407,8 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (isLoading) return;
-    const adminEmail = user?.primaryEmailAddress?.emailAddress;
-    const isSuperAdmin = userData?.isSuperAdmin || isSuperAdminEmail(userData?.email) || isSuperAdminEmail(adminEmail);
+    const adminEmail = user?.primaryEmailAddress?.emailAddress || userData?.email;
+    const isSuperAdmin = isSuperAdminEmail(adminEmail);
 
     if (!isSuperAdmin) {
       router.push('/dashboard');
@@ -464,7 +465,29 @@ export default function AdminPage() {
       });
     });
 
-    return () => unsub();
+    // Listen to changes in the users collection in real-time for activity status
+    const unsubUsers = onSnapshot(collection(db, 'users'), (snap) => {
+      setStats(prev => {
+        let changed = false;
+        const copy = prev.map(s => {
+          const uDoc = snap.docs.find(d => d.id === s.userId);
+          if (uDoc) {
+            const uData = uDoc.data() as UserData & { lastSeenAt?: string };
+            if (uData.lastSeenAt && uData.lastSeenAt !== s.lastSeenAt) {
+              changed = true;
+              return { ...s, lastSeenAt: uData.lastSeenAt };
+            }
+          }
+          return s;
+        });
+        return changed ? copy : prev;
+      });
+    });
+
+    return () => {
+      unsub();
+      unsubUsers();
+    };
   }, [userData, isLoading, router, user, fetchAdminData]);
 
   // ─── Plan CRUD ───
@@ -2069,6 +2092,7 @@ function ClinicAnalyticsTab({ stats }: { stats: AdminStats[] }) {
   const [sortDir, setSortDir] = React.useState<SortDir>('desc');
   const [analyticSearch, setAnalyticSearch] = React.useState('');
   const [tierFilter, setTierFilter] = React.useState('All');
+  const [selectedClinic, setSelectedClinic] = React.useState<AdminStats | null>(null);
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -2139,6 +2163,11 @@ function ClinicAnalyticsTab({ stats }: { stats: AdminStats[] }) {
 
   return (
     <div className="animate-slide-up" style={{ animation: 'fadeIn 0.5s ease' }}>
+      {/* Detail Modal */}
+      {selectedClinic && (
+        <ClinicDetailModal clinic={selectedClinic} onClose={() => setSelectedClinic(null)} />
+      )}
+
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '2rem' }}>
         <div style={{ width: '56px', height: '56px', borderRadius: '16px', background: 'linear-gradient(135deg, rgba(14,165,233,0.1), rgba(6,182,212,0.1))', color: '#0ea5e9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -2146,7 +2175,7 @@ function ClinicAnalyticsTab({ stats }: { stats: AdminStats[] }) {
         </div>
         <div>
           <h2 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0, color: 'var(--on-surface)' }}>Clinic Usage Analytics</h2>
-          <p style={{ color: 'var(--on-surface-variant)', fontSize: '0.9rem', margin: '0.2rem 0 0 0' }}>Identify active vs. dormant clinics based on real usage data.</p>
+          <p style={{ color: 'var(--on-surface-variant)', fontSize: '0.9rem', margin: '0.2rem 0 0 0' }}>Click on any clinic to view full detailed lists of Patients, Appointments, and Invoices.</p>
         </div>
       </div>
 
@@ -2252,12 +2281,13 @@ function ClinicAnalyticsTab({ stats }: { stats: AdminStats[] }) {
                 <SortableHeader field="invoiceCount" label="Invoices" icon={<FileText size={14} />} />
                 <SortableHeader field="activityScore" label="Activity Score" icon={<Activity size={14} />} />
                 <SortableHeader field="subStatus" label="Status" />
+                <th style={{ padding: '1.25rem 1.5rem', background: '#f8fafc', color: '#64748b', fontSize: '0.78rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {sorted.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: '4rem', color: '#94a3b8' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '4rem', color: '#94a3b8' }}>
                     <BarChart3 size={48} style={{ marginBottom: '1rem', opacity: 0.15 }} />
                     <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0, color: 'var(--on-surface)' }}>No Clinics Found</h3>
                     <p style={{ fontSize: '0.85rem', marginTop: '0.4rem' }}>Try adjusting your search or filter.</p>
@@ -2271,11 +2301,47 @@ function ClinicAnalyticsTab({ stats }: { stats: AdminStats[] }) {
                   locked: { bg: '#fce7f3', text: '#be185d' }, pending: { bg: '#f1f5f9', text: '#64748b' },
                 };
                 const sc = statusColors[s.subStatus] || { bg: '#f1f5f9', text: '#64748b' };
+                const activity = getUserActivityStatus(s.lastSeenAt);
+
                 return (
-                  <tr key={idx} style={{ borderBottom: '1px solid rgba(0,0,0,0.03)', transition: 'background 0.15s' }}>
+                  <tr
+                    key={idx}
+                    onClick={() => setSelectedClinic(s)}
+                    style={{ borderBottom: '1px solid rgba(0,0,0,0.03)', transition: 'background 0.15s', cursor: 'pointer' }}
+                    onMouseEnter={(e) => e.currentTarget.style.background = '#f8fafc'}
+                    onMouseLeave={(e) => e.currentTarget.style.background = '#ffffff'}
+                  >
                     <td style={{ padding: '1.1rem 1.5rem' }}>
-                      <div style={{ fontWeight: 700, color: 'var(--on-surface)', fontSize: '0.9rem' }}>{s.clinicName || 'Unnamed Clinic'}</div>
-                      <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 500 }}>{s.email}</div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                        <div style={{ position: 'relative' }}>
+                          <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'linear-gradient(135deg, rgba(14,165,233,0.1), rgba(6,182,212,0.1))', color: '#0ea5e9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>
+                            {(s.clinicName || 'C').charAt(0).toUpperCase()}
+                          </div>
+                          <span
+                            title={activity.isOnline ? 'Online' : `Last active ${activity.label}`}
+                            style={{
+                              position: 'absolute', bottom: '-2px', right: '-2px',
+                              width: '10px', height: '10px', borderRadius: '50%',
+                              background: activity.isOnline ? '#10b981' : '#cbd5e1',
+                              border: '2px solid #ffffff'
+                            }}
+                          />
+                        </div>
+                        <div>
+                          <div style={{ fontWeight: 700, color: 'var(--on-surface)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                            {s.clinicName || 'Unnamed Clinic'}
+                            <span style={{
+                              background: activity.isOnline ? '#d1fae5' : '#f1f5f9',
+                              color: activity.isOnline ? '#059669' : '#64748b',
+                              padding: '0.1rem 0.4rem', borderRadius: '1rem',
+                              fontSize: '0.62rem', fontWeight: 800, textTransform: 'uppercase'
+                            }}>
+                              {activity.isOnline ? 'Active' : activity.label}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 500 }}>{s.email}</div>
+                        </div>
+                      </div>
                     </td>
                     <td style={{ padding: '1.1rem 1.5rem' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -2323,6 +2389,18 @@ function ClinicAnalyticsTab({ stats }: { stats: AdminStats[] }) {
                         {s.subStatus}
                       </span>
                     </td>
+                    <td style={{ padding: '1.1rem 1.5rem', textAlign: 'right' }}>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setSelectedClinic(s); }}
+                        style={{
+                          background: '#f1f5f9', border: 'none', color: '#475569', padding: '0.4rem 0.85rem',
+                          borderRadius: '2rem', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer',
+                          display: 'inline-flex', alignItems: 'center', gap: '0.3rem', transition: 'all 0.2s'
+                        }}
+                      >
+                        View Full Data <Eye size={13} />
+                      </button>
+                    </td>
                   </tr>
                 );
               })}
@@ -2335,6 +2413,234 @@ function ClinicAnalyticsTab({ stats }: { stats: AdminStats[] }) {
             <span>Score = (Patients×2) + (Appointments×3) + (Invoices×1)</span>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Detailed Clinic View Modal ───
+function ClinicDetailModal({ clinic, onClose }: { clinic: AdminStats; onClose: () => void }) {
+  const [activeSubTab, setActiveSubTab] = React.useState<'patients' | 'appointments' | 'invoices'>('patients');
+  const [patients, setPatients] = React.useState<Patient[]>([]);
+  const [appointments, setAppointments] = React.useState<Appointment[]>([]);
+  const [invoices, setInvoices] = React.useState<Invoice[]>([]);
+  const [loading, setLoading] = React.useState(true);
+
+  React.useEffect(() => {
+    let isMounted = true;
+    async function loadDetails() {
+      setLoading(true);
+      try {
+        const [pSnap, aSnap, iSnap] = await Promise.all([
+          getDocs(collection(db, 'clinics', clinic.clinicId, 'patients')).catch(() => null),
+          getDocs(collection(db, 'clinics', clinic.clinicId, 'appointments')).catch(() => null),
+          getDocs(collection(db, 'clinics', clinic.clinicId, 'invoices')).catch(() => null),
+        ]);
+        if (isMounted) {
+          if (pSnap) setPatients(pSnap.docs.map(d => ({ ...(d.data() as Patient), id: d.id })));
+          if (aSnap) setAppointments(aSnap.docs.map(d => ({ ...(d.data() as Appointment), id: d.id })));
+          if (iSnap) setInvoices(iSnap.docs.map(d => ({ ...(d.data() as Invoice), id: d.id })));
+        }
+      } catch (err) {
+        console.error('Failed to load clinic analytics details:', err);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    }
+    loadDetails();
+    return () => { isMounted = false; };
+  }, [clinic.clinicId]);
+
+  const activity = getUserActivityStatus(clinic.lastSeenAt);
+
+  return (
+    <div style={{
+      position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+      background: 'rgba(15, 23, 42, 0.6)', backdropFilter: 'blur(8px)',
+      zIndex: 2000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem'
+    }}>
+      <div style={{
+        background: '#ffffff', borderRadius: '1.75rem', width: '100%', maxWidth: '950px',
+        maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden',
+        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)', animation: 'scaleUp 0.25s ease'
+      }}>
+        {/* Header */}
+        <div style={{ padding: '1.5rem 2rem', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.25rem' }}>
+              <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, color: 'var(--on-surface)' }}>{clinic.clinicName || 'Clinic Analytics'}</h2>
+              <span style={{
+                background: activity.isOnline ? '#d1fae5' : '#f1f5f9',
+                color: activity.isOnline ? '#059669' : '#64748b',
+                padding: '0.2rem 0.6rem', borderRadius: '1rem',
+                fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase',
+                display: 'inline-flex', alignItems: 'center', gap: '0.3rem'
+              }}>
+                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: activity.isOnline ? '#10b981' : '#94a3b8' }} />
+                {activity.isOnline ? 'Active Now' : `Last active ${activity.label}`}
+              </span>
+            </div>
+            <div style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 500 }}>
+              Owner: {clinic.email} • Clinic ID: <code style={{ background: '#e2e8f0', padding: '0.1rem 0.4rem', borderRadius: '4px' }}>{clinic.clinicId}</code>
+            </div>
+          </div>
+          <button onClick={onClose} style={{ background: '#ffffff', border: '1px solid #e2e8f0', width: '38px', height: '38px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#64748b', transition: 'all 0.2s' }}>
+            <X size={20} />
+          </button>
+        </div>
+
+        {/* Navigation Sub-Tabs */}
+        <div style={{ display: 'flex', padding: '0.75rem 2rem 0', background: '#ffffff', borderBottom: '1px solid #f1f5f9', gap: '1rem' }}>
+          {[
+            { id: 'patients', label: `Patients (${patients.length})`, icon: <Users size={16} />, color: '#0ea5e9' },
+            { id: 'appointments', label: `Appointments (${appointments.length})`, icon: <CalendarDays size={16} />, color: '#10b981' },
+            { id: 'invoices', label: `Invoices (${invoices.length})`, icon: <FileText size={16} />, color: '#8b5cf6' },
+          ].map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveSubTab(tab.id as any)}
+              style={{
+                display: 'flex', alignItems: 'center', gap: '0.5rem',
+                padding: '0.75rem 1.25rem', border: 'none', background: 'transparent',
+                borderBottom: activeSubTab === tab.id ? `3px solid ${tab.color}` : '3px solid transparent',
+                color: activeSubTab === tab.id ? tab.color : '#64748b',
+                fontWeight: activeSubTab === tab.id ? 800 : 600,
+                fontSize: '0.9rem', cursor: 'pointer', transition: 'all 0.2s'
+              }}
+            >
+              {tab.icon} {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Content Body */}
+        <div style={{ padding: '1.5rem 2rem', flex: 1, overflowY: 'auto', background: '#ffffff' }}>
+          {loading ? (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4rem' }}>
+              <Loader2 size={36} color="var(--primary)" className="animate-spin" />
+            </div>
+          ) : (
+            <>
+              {/* PATIENTS TABLE */}
+              {activeSubTab === 'patients' && (
+                patients.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '3rem', color: '#94a3b8' }}>No patients found for this clinic.</div>
+                ) : (
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+                    <thead>
+                      <tr style={{ background: '#f8fafc', color: '#64748b', textTransform: 'uppercase', fontSize: '0.7rem', fontWeight: 800 }}>
+                        <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Patient Name</th>
+                        <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Phone</th>
+                        <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Email</th>
+                        <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Gender</th>
+                        <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Created At</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {patients.map((p, i) => (
+                        <tr key={p.id || i} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <td style={{ padding: '0.75rem 1rem', fontWeight: 700, color: 'var(--on-surface)' }}>{p.name}</td>
+                          <td style={{ padding: '0.75rem 1rem', color: '#475569' }}>{p.phone || '-'}</td>
+                          <td style={{ padding: '0.75rem 1rem', color: '#475569' }}>{p.email || '-'}</td>
+                          <td style={{ padding: '0.75rem 1rem', color: '#475569', textTransform: 'capitalize' }}>{p.gender || '-'}</td>
+                          <td style={{ padding: '0.75rem 1rem', color: '#94a3b8' }}>{p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '-'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )
+              )}
+
+              {/* APPOINTMENTS TABLE */}
+              {activeSubTab === 'appointments' && (
+                appointments.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '3rem', color: '#94a3b8' }}>No appointments found for this clinic.</div>
+                ) : (
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+                    <thead>
+                      <tr style={{ background: '#f8fafc', color: '#64748b', textTransform: 'uppercase', fontSize: '0.7rem', fontWeight: 800 }}>
+                        <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Patient</th>
+                        <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Date</th>
+                        <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Time</th>
+                        <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Treatment</th>
+                        <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {appointments.map((a, i) => {
+                        const pName = patients.find(p => p.id === a.patientId)?.name || a.patientId || 'Patient';
+                        const isComp = a.status === 'Completed';
+                        const isCanc = a.status === 'Cancelled';
+                        return (
+                          <tr key={a.id || i} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                            <td style={{ padding: '0.75rem 1rem', fontWeight: 700, color: 'var(--on-surface)' }}>{pName}</td>
+                            <td style={{ padding: '0.75rem 1rem', color: '#475569' }}>{a.date}</td>
+                            <td style={{ padding: '0.75rem 1rem', color: '#475569' }}>{a.time || '-'}</td>
+                            <td style={{ padding: '0.75rem 1rem', color: '#475569' }}>{a.treatmentType || '-'}</td>
+                            <td style={{ padding: '0.75rem 1rem' }}>
+                              <span style={{
+                                padding: '0.15rem 0.5rem', borderRadius: '1rem', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase',
+                                background: isComp ? '#d1fae5' : isCanc ? '#fee2e2' : '#e0f2fe',
+                                color: isComp ? '#059669' : isCanc ? '#dc2626' : '#0284c7'
+                              }}>
+                                {a.status}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )
+              )}
+
+              {/* INVOICES TABLE */}
+              {activeSubTab === 'invoices' && (
+                invoices.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '3rem', color: '#94a3b8' }}>No invoices found for this clinic.</div>
+                ) : (
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+                    <thead>
+                      <tr style={{ background: '#f8fafc', color: '#64748b', textTransform: 'uppercase', fontSize: '0.7rem', fontWeight: 800 }}>
+                        <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Invoice ID</th>
+                        <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Patient</th>
+                        <th style={{ padding: '0.75rem 1rem', textAlign: 'right' }}>Total Amount</th>
+                        <th style={{ padding: '0.75rem 1rem', textAlign: 'right' }}>Paid Amount</th>
+                        <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Status</th>
+                        <th style={{ padding: '0.75rem 1rem', textAlign: 'left' }}>Date</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {invoices.map((inv, i) => {
+                        const pName = patients.find(p => p.id === inv.patientId)?.name || inv.patientId || 'Patient';
+                        const isPaid = inv.status === 'Paid';
+                        const isPart = inv.status === 'Partially Paid';
+                        return (
+                          <tr key={inv.id || i} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                            <td style={{ padding: '0.75rem 1rem', fontWeight: 700, color: 'var(--on-surface)' }}>#{inv.id?.slice(0, 8)}</td>
+                            <td style={{ padding: '0.75rem 1rem', color: '#475569' }}>{pName}</td>
+                            <td style={{ padding: '0.75rem 1rem', textAlign: 'right', fontWeight: 700, color: 'var(--on-surface)' }}>₹{(inv.finalAmount || 0).toLocaleString()}</td>
+                            <td style={{ padding: '0.75rem 1rem', textAlign: 'right', color: '#10b981', fontWeight: 700 }}>₹{(inv.amountPaid || 0).toLocaleString()}</td>
+                            <td style={{ padding: '0.75rem 1rem' }}>
+                              <span style={{
+                                padding: '0.15rem 0.5rem', borderRadius: '1rem', fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase',
+                                background: isPaid ? '#d1fae5' : isPart ? '#fef3c7' : '#fee2e2',
+                                color: isPaid ? '#059669' : isPart ? '#d97706' : '#dc2626'
+                              }}>
+                                {inv.status}
+                              </span>
+                            </td>
+                            <td style={{ padding: '0.75rem 1rem', color: '#94a3b8' }}>{inv.date ? new Date(inv.date).toLocaleDateString() : '-'}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )
+              )}
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -22,7 +22,7 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
   const { user, isLoaded: clerkLoaded } = useUser();
   const { activeClinic, isReadOnly, subscriptionDaysLeft, userData } = useStore();
   const isOnboarding = pathname === '/onboarding';
-  const isSuperAdmin = userData?.isSuperAdmin || isSuperAdminEmail(userData?.email) || isSuperAdminEmail(user?.primaryEmailAddress?.emailAddress);
+  const isSuperAdmin = isSuperAdminEmail(user?.primaryEmailAddress?.emailAddress) || isSuperAdminEmail(userData?.email);
 
   const [waPhone, setWaPhone] = useState<string | null>(null);
   const [waMessage, setWaMessage] = useState('Hi, I would like to renew my SmileSync subscription.');
@@ -49,16 +49,6 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
     });
     return () => unsub();
   }, []);
-
-  // Force update user document in Firestore to isSuperAdmin: true if email matches
-  useEffect(() => {
-    if (userData && userData.id && !userData.isSuperAdmin && isSuperAdminEmail(userData.email)) {
-      import('firebase/firestore').then(({ updateDoc, doc }) => {
-        updateDoc(doc(db, 'users', userData.id), { isSuperAdmin: true })
-          .catch(err => console.error('Failed to update super admin status:', err));
-      });
-    }
-  }, [userData]);
 
   if (isOnboarding) {
     return <div className="w-full min-h-screen bg-slate-50">{children}</div>;

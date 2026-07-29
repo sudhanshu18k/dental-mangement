@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmileSync — Offline</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #FBFAFF;
+      color: #20245F;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Atmospheric blurred radial gradient blobs */
+    .blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(100px);
+      opacity: 0.4;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .blob-1 {
+      width: 500px; height: 500px;
+      background: radial-gradient(circle, #B8B9F0 0%, rgba(233, 233, 255, 0) 70%);
+      top: -120px; right: -80px;
+      animation: float1 16s infinite alternate ease-in-out;
+    }
+    .blob-2 {
+      width: 450px; height: 450px;
+      background: radial-gradient(circle, #7778DD 0%, rgba(37, 42, 114, 0) 70%);
+      bottom: -100px; left: -60px;
+      animation: float2 20s infinite alternate-reverse ease-in-out;
+    }
+
+    @keyframes float1 {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(35px, 25px) scale(1.1); }
+    }
+    @keyframes float2 {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(-25px, -20px) scale(1.05); }
+    }
+
+    .card {
+      position: relative;
+      z-index: 1;
+      max-width: 480px;
+      width: 90%;
+      background: #FFFFFF;
+      border: 1px solid #E3E4F2;
+      border-radius: 32px;
+      padding: 3.5rem 2.5rem;
+      text-align: center;
+      box-shadow: 0 20px 70px rgba(40, 42, 115, 0.12);
+      animation: slideUp 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(24px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.5rem 1.15rem;
+      border-radius: 999px;
+      background: #E9E9FF;
+      border: 1px solid #E3E4F2;
+      color: #252A72;
+      font-weight: 600;
+      font-size: 0.78rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 2rem;
+    }
+
+    .icon-ring {
+      width: 80px; height: 80px;
+      margin: 0 auto 1.75rem;
+      border-radius: 50%;
+      background: #E9E9FF;
+      border: 1px solid #E3E4F2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .icon-inner {
+      width: 54px; height: 54px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #252A72, #7778DD);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 25px rgba(37, 42, 114, 0.25);
+    }
+
+    .icon-inner svg {
+      width: 26px; height: 26px;
+      stroke: #FFFFFF;
+      stroke-width: 2;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    h1 {
+      font-family: 'DM Serif Display', serif;
+      font-size: 2.5rem;
+      font-weight: 400;
+      color: #20245F;
+      margin-bottom: 0.75rem;
+      line-height: 1.05;
+    }
+
+    .desc {
+      font-size: 0.98rem;
+      color: #A6A8C4;
+      line-height: 1.6;
+      margin-bottom: 2.5rem;
+      font-weight: 400;
+    }
+
+    .desc em {
+      font-family: 'DM Serif Display', serif;
+      font-style: italic;
+      color: #252A72;
+    }
+
+    .retry-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.65rem;
+      padding: 0.9rem 2.25rem;
+      border-radius: 999px;
+      background: #252A72;
+      color: #FFFFFF;
+      font-weight: 700;
+      font-size: 0.95rem;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 10px 30px rgba(37, 42, 114, 0.2);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      text-decoration: none;
+    }
+    .retry-btn:hover {
+      transform: translateY(-2px);
+      background: #0E0D38;
+      box-shadow: 0 15px 35px rgba(37, 42, 114, 0.3);
+    }
+    .retry-btn svg {
+      width: 18px; height: 18px;
+      stroke: currentColor;
+      stroke-width: 2.5;
+      fill: none;
+    }
+
+    .footer {
+      position: absolute;
+      bottom: 2rem;
+      left: 0; right: 0;
+      text-align: center;
+      font-size: 0.75rem;
+      color: #A6A8C4;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      z-index: 1;
+    }
+  </style>
+</head>
+<body>
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+
+  <div class="card">
+    <div class="pill">
+      <span>Connection Alert</span>
+    </div>
+
+    <div class="icon-ring">
+      <div class="icon-inner">
+        <svg viewBox="0 0 24 24">
+          <line x1="1" y1="1" x2="23" y2="23"></line>
+          <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path>
+          <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path>
+          <path d="M10.71 5.05A16 16 0 0 1 22.56 9"></path>
+          <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path>
+          <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+          <line x1="12" y1="20" x2="12.01" y2="20"></line>
+        </svg>
+      </div>
+    </div>
+
+    <h1>You're Offline</h1>
+    <p class="desc">
+      SmileSync requires an active connection to ensure <em>effortless clinical sync</em> across your practice.
+    </p>
+
+    <button class="retry-btn" onclick="handleReconnect()">
+      <svg viewBox="0 0 24 24">
+        <polyline points="23 4 23 10 17 10"></polyline>
+        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+      </svg>
+      Reconnect Now
+    </button>
+  </div>
+
+  <div class="footer">SmileSync Operating System</div>
+
+  <script>
+    async function checkAndRedirect() {
+      try {
+        const res = await fetch('/manifest.json?t=' + Date.now(), { cache: 'no-store' });
+        if (res.ok) {
+          window.location.href = '/dashboard';
+        }
+      } catch (e) {
+        // network genuinely unreachable
+      }
+    }
+
+    // Check on page load
+    if (navigator.onLine) {
+      checkAndRedirect();
+    }
+
+    async function handleReconnect() {
+      try {
+        const res = await fetch('/manifest.json?t=' + Date.now(), { cache: 'no-store' });
+        if (res.ok) {
+          window.location.href = '/dashboard';
+          return;
+        }
+      } catch (e) {
+        // network unreachable
+      }
+      alert('Still offline. Please check your Wi-Fi or mobile data connection.');
+    }
+
+    // Auto-redirect back as soon as network returns
+    window.addEventListener('online', checkAndRedirect);
+  </script>
+</body>
+</html>

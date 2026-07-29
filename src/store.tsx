@@ -147,7 +147,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const isReadOnly = useMemo(() => {
     if (!activeClinic) return false;
     // Super admins are never read-only
-    if (userData?.isSuperAdmin || isSuperAdminEmail(userData?.email)) return false;
+    const verifiedEmail = user?.primaryEmailAddress?.emailAddress || userData?.email;
+    if (isSuperAdminEmail(verifiedEmail)) return false;
     const status = activeClinic.subscriptionStatus;
     if (status === 'expired' || status === 'locked' || status === 'pending') return true;
     // Check if end date has passed
@@ -156,7 +157,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (daysLeft !== null && daysLeft < 0) return true;
     }
     return false;
-  }, [activeClinic, userData]);
+  }, [activeClinic, userData, user]);
 
   const subscriptionDaysLeft = useMemo(() => {
     if (!activeClinic?.subscriptionEndDate) return null;
@@ -182,26 +183,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const unsubUser = onSnapshot(doc(db, 'users', userId), async (snap) => {
       if (snap.exists()) {
         const data = snap.data() as UserData;
-        if (isSuperAdminEmail(data.email) || isSuperAdminEmail(user?.primaryEmailAddress?.emailAddress)) {
-          data.isSuperAdmin = true;
-        }
+        // Compute super admin status dynamically from verified email (NEVER trust or write database flag)
+        data.isSuperAdmin = isSuperAdminEmail(user?.primaryEmailAddress?.emailAddress) || isSuperAdminEmail(data.email);
 
         let needsUpdate = false;
+        const updatePayload: Record<string, string | null> = {};
         if (user) {
           if (!data.name && user.fullName) {
             data.name = user.fullName;
+            updatePayload.name = data.name;
             needsUpdate = true;
           }
           if (!data.phone && user.primaryPhoneNumber?.phoneNumber) {
             data.phone = user.primaryPhoneNumber.phoneNumber;
+            updatePayload.phone = data.phone;
             needsUpdate = true;
           }
         }
 
-        if (needsUpdate || data.isSuperAdmin !== (snap.data() as UserData).isSuperAdmin) {
-          const updatePayload: Record<string, string | boolean | null> = { isSuperAdmin: !!data.isSuperAdmin };
-          if (data.name !== undefined) updatePayload.name = data.name || null;
-          if (data.phone !== undefined) updatePayload.phone = data.phone || null;
+        if (needsUpdate && Object.keys(updatePayload).length > 0) {
           await updateDoc(doc(db, 'users', userId), updatePayload);
         }
         
@@ -319,6 +319,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     return () => unsubUser();
   }, [userId, user, activeClinicId, router]);
+
+  // Real-time activity heartbeat (updates lastSeenAt in Firestore)
+  useEffect(() => {
+    if (!userId) return;
+    const updateHeartbeat = async () => {
+      try {
+        await updateDoc(doc(db, 'users', userId), {
+          lastSeenAt: new Date().toISOString()
+        });
+      } catch {
+        // Ignore background errors
+      }
+    };
+    updateHeartbeat();
+    const interval = setInterval(updateHeartbeat, 60000);
+    return () => clearInterval(interval);
+  }, [userId]);
 
   // 2. Fetch Active Clinic details + auto-expire check
   useEffect(() => {
