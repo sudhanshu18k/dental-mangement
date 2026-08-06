@@ -2,15 +2,22 @@
 
 import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
+import { usePathname } from 'next/navigation';
 import { Calendar, Users, Activity, Sparkles, ShieldCheck } from 'lucide-react';
 
 export default function SplashScreen({ onFinish }: { onFinish?: () => void }) {
+  const pathname = usePathname();
   const [isVisible, setIsVisible] = useState(false);
   const [isFading, setIsFading] = useState(false);
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
-    // Show splash screen only once per browser session
+    // Bypass splash screen completely on public online booking routes (/book/*)
+    if (pathname?.startsWith('/book') || (typeof window !== 'undefined' && window.location.pathname.startsWith('/book'))) {
+      return;
+    }
+
+    // Show splash screen only once per browser session for admin app
     const hasShown = sessionStorage.getItem('smilesync_splash_shown');
     if (hasShown) {
       return;

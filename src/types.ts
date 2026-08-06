@@ -120,6 +120,12 @@ export type Clinic = {
     startHour?: number;
     endHour?: number;
     slotDuration?: number;
+    tagline?: string;
+    description?: string;
+    welcomeMessage?: string;
+    address?: string;
+    phone?: string;
+    theme?: string;
   };
   subscriptionPlanName?: string;
   subscriptionPlanCycle?: 'monthly' | 'yearly';
@@ -245,4 +251,23 @@ export type PromoCode = {
   currentUses: number;
   validUntil?: string;
   createdAt: string;
+};
+
+export type SystemErrorLog = {
+  id: string;
+  level: 'error' | 'warn' | 'info';
+  severity?: 'low' | 'medium' | 'high' | 'critical';
+  status?: 'new' | 'seen' | 'resolved';
+  message: string;
+  stack?: string;
+  componentStack?: string;
+  source?: string;
+  userId?: string;
+  userEmail?: string;
+  clinicId?: string;
+  clinicName?: string;
+  userAgent?: string;
+  url?: string;
+  metadata?: Record<string, unknown>;
+  timestamp: string;
 };

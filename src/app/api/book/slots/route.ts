@@ -108,6 +108,11 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       clinicName: clinicData.name || 'SmileSync Dental',
+      tagline: clinicData.onlineBooking?.tagline || clinicData.tagline || '',
+      description: clinicData.onlineBooking?.description || clinicData.description || '',
+      address: clinicData.onlineBooking?.address || clinicData.address || '',
+      phone: clinicData.onlineBooking?.phone || clinicData.phone || '',
+      theme: clinicData.onlineBooking?.theme || 'purple_glass',
       availableSlots: finalSlots
     });
 

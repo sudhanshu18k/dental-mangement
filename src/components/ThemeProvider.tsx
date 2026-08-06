@@ -16,10 +16,11 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
 
   useEffect(() => {
     // Determine the theme color (Clinic override or local preference)
+    const savedTheme = localStorage.getItem('smilesync_theme') || 'ocean';
     if (activeClinic?.primaryColor) {
       applyCustomBrand(activeClinic.primaryColor);
     } else {
-      applyTheme(localStorage.getItem('smilesync_theme') || 'ocean');
+      applyTheme(savedTheme);
     }
     
     // Admin Settings Dark Mode preference (per browser)
@@ -32,12 +33,10 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
       document.body.classList.remove('dark');
     }
 
-    // Listen for live theme changes in settings (if they change local generic theme)
+    // Listen for live theme changes in settings
     const themeHandler = (e: Event) => {
-      if (!activeClinic?.primaryColor) {
-        const themeId = (e as CustomEvent<string>).detail;
-        applyTheme(themeId);
-      }
+      const themeId = (e as CustomEvent<string>).detail;
+      applyTheme(themeId);
     };
     
     const darkHandler = (e: Event) => {
@@ -70,14 +69,15 @@ function hexToRgb(hex: string) {
 }
 
 function applyTheme(themeId: string) {
-  const theme = THEMES[themeId];
-  if (!theme) return;
+  const theme = THEMES[themeId] || THEMES.ocean;
   const root = document.documentElement;
   root.style.setProperty('--primary', theme.primary);
   const rgb = hexToRgb(theme.primary);
   if (rgb) root.style.setProperty('--primary-rgb', rgb);
   root.style.setProperty('--primary-container', theme.secondary);
+  root.style.setProperty('--secondary', theme.secondary);
   root.style.setProperty('--accent', theme.accent);
+  root.setAttribute('data-accent-theme', themeId);
 }
 
 function applyCustomBrand(hexColor: string) {
@@ -86,5 +86,6 @@ function applyCustomBrand(hexColor: string) {
   const rgb = hexToRgb(hexColor);
   if (rgb) root.style.setProperty('--primary-rgb', rgb);
   root.style.setProperty('--primary-container', hexColor);
+  root.style.setProperty('--secondary', hexColor);
   root.style.setProperty('--accent', hexColor);
 }

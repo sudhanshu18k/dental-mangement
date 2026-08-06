@@ -94,6 +94,11 @@ export default function SettingsPage() {
   const [obStart, setObStart] = useState('9');
   const [obEnd, setObEnd] = useState('18');
   const [obSlot, setObSlot] = useState('30');
+  const [obTagline, setObTagline] = useState('');
+  const [obDescription, setObDescription] = useState('');
+  const [obPublicAddress, setObPublicAddress] = useState('');
+  const [obPublicPhone, setObPublicPhone] = useState('');
+  const [obTheme, setObTheme] = useState<'purple_glass' | 'red_engine'>('purple_glass');
   const [obMsg, setObMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [obSaving, setObSaving] = useState(false);
 
@@ -126,6 +131,11 @@ export default function SettingsPage() {
       if (activeClinic.onlineBooking.startHour) setObStart(String(activeClinic.onlineBooking.startHour));
       if (activeClinic.onlineBooking.endHour) setObEnd(String(activeClinic.onlineBooking.endHour));
       if (activeClinic.onlineBooking.slotDuration) setObSlot(String(activeClinic.onlineBooking.slotDuration));
+      if (activeClinic.onlineBooking.tagline) setObTagline(activeClinic.onlineBooking.tagline);
+      if (activeClinic.onlineBooking.description) setObDescription(activeClinic.onlineBooking.description);
+      if (activeClinic.onlineBooking.address) setObPublicAddress(activeClinic.onlineBooking.address);
+      if (activeClinic.onlineBooking.phone) setObPublicPhone(activeClinic.onlineBooking.phone);
+      if (activeClinic.onlineBooking.theme) setObTheme((activeClinic.onlineBooking.theme as 'purple_glass' | 'red_engine') || 'purple_glass');
     }
 
     if (activeClinic?.messagingTemplates) {
@@ -260,7 +270,12 @@ export default function SettingsPage() {
           enabled: obEnabled,
           startHour: parseInt(obStart) || 9,
           endHour: parseInt(obEnd) || 18,
-          slotDuration: parseInt(obSlot) || 30
+          slotDuration: parseInt(obSlot) || 30,
+          tagline: obTagline.trim(),
+          description: obDescription.trim(),
+          address: obPublicAddress.trim(),
+          phone: obPublicPhone.trim(),
+          theme: obTheme
         }
       });
       setObMsg({ type: 'success', text: 'Online booking settings saved!' });
@@ -290,10 +305,18 @@ export default function SettingsPage() {
   };
 
   // Save theme & broadcast to ThemeProvider
-  const handleThemeSelect = (themeId: string) => {
+  const handleThemeSelect = async (themeId: string) => {
     setSelectedTheme(themeId);
     localStorage.setItem('smilesync_theme', themeId);
     window.dispatchEvent(new CustomEvent('smilesync:theme-change', { detail: themeId }));
+    if (activeClinicId) {
+      try {
+        await updateDoc(doc(db, 'clinics', activeClinicId), {
+          themeId: themeId,
+          primaryColor: null
+        });
+      } catch { /* skip */ }
+    }
   };
 
   // Toggle Dark Mode
@@ -1258,6 +1281,131 @@ export default function SettingsPage() {
                       style={{ minHeight: '80px', fontFamily: 'monospace', fontSize: '0.85rem' }}
                     />
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-light)', marginTop: '0.25rem' }}>Copy and paste this HTML code to embed the booking widget directly on your clinic&apos;s website.</span>
+                  </div>
+
+                  {/* Public Booking Page Custom Details */}
+                  <div style={{
+                    marginTop: '2rem',
+                    padding: '1.5rem',
+                    borderRadius: 'var(--radius-xl)',
+                    border: '1px solid var(--outline-variant)',
+                    background: 'var(--surface-container-lowest)'
+                  }}>
+                    <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--on-surface)', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <Globe size={18} color="var(--primary)" /> Public Booking Page Customization
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--on-surface-variant)', marginBottom: '1.25rem' }}>
+                      Customize the tagline, clinic description, welcome message, address, and contact number shown to patients on your booking page.
+                    </div>
+
+                    <div className="form-group" style={{ marginBottom: '1rem' }}>
+                      <label className="form-label">Clinic Tagline / Slogan</label>
+                      <input 
+                        className="form-input" 
+                        value={obTagline} 
+                        onChange={e => setObTagline(e.target.value)} 
+                        placeholder="e.g. Painless Modern Dental Care for Your Entire Family" 
+                      />
+                    </div>
+
+                    <div className="form-group" style={{ marginBottom: '1rem' }}>
+                      <label className="form-label">About Clinic (Description / Bio)</label>
+                      <textarea 
+                        className="form-input" 
+                        value={obDescription} 
+                        onChange={e => setObDescription(e.target.value)} 
+                        placeholder="Describe your clinic, doctor background, key specialties, and facilities..."
+                        style={{ minHeight: '90px', resize: 'vertical' }}
+                      />
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+                      <div className="form-group" style={{ flex: 1, minWidth: '200px' }}>
+                        <label className="form-label">Public Address</label>
+                        <input 
+                          className="form-input" 
+                          value={obPublicAddress} 
+                          onChange={e => setObPublicAddress(e.target.value)} 
+                          placeholder="Clinic Address shown to patients" 
+                        />
+                      </div>
+                      <div className="form-group" style={{ flex: 1, minWidth: '180px' }}>
+                        <label className="form-label">Public Phone Number</label>
+                        <input 
+                          className="form-input" 
+                          value={obPublicPhone} 
+                          onChange={e => setObPublicPhone(e.target.value)} 
+                          placeholder="+91 98765 43210" 
+                        />
+                      </div>
+                    </div>
+
+                    {/* Booking Page Design Theme Preset Selector */}
+                    <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--outline-variant)' }}>
+                      <label className="form-label" style={{ fontWeight: 700, marginBottom: '0.5rem', display: 'block' }}>
+                        Booking Page Design Preset
+                      </label>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem' }}>
+                        {/* Purple Glass Theme Card */}
+                        <div 
+                          onClick={() => setObTheme('purple_glass')}
+                          style={{
+                            padding: '1rem',
+                            borderRadius: '16px',
+                            border: `2px solid ${obTheme === 'purple_glass' ? '#7C4DFF' : 'var(--outline-variant)'}`,
+                            background: obTheme === 'purple_glass' ? 'rgba(124, 77, 255, 0.08)' : 'var(--surface-container-low)',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease',
+                            position: 'relative'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                            <div style={{ fontWeight: 700, fontSize: '0.95rem', color: obTheme === 'purple_glass' ? '#7C4DFF' : 'var(--on-surface)' }}>
+                              Stripe Purple Glass
+                            </div>
+                            <span style={{ fontSize: '0.7rem', padding: '2px 8px', borderRadius: '999px', background: '#7C4DFF', color: 'white', fontWeight: 600 }}>Apple / Linear</span>
+                          </div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--on-surface-variant)', lineHeight: 1.4, marginBottom: '0.75rem' }}>
+                            Deep purple radial gradients, Poppins typography, glassmorphism cards, and teal/orange accents.
+                          </div>
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <span style={{ width: '16px', height: '16px', borderRadius: '50%', background: '#5B21F5', display: 'inline-block' }} />
+                            <span style={{ width: '16px', height: '16px', borderRadius: '50%', background: '#7C4DFF', display: 'inline-block' }} />
+                            <span style={{ width: '16px', height: '16px', borderRadius: '50%', background: '#16C7B7', display: 'inline-block' }} />
+                            <span style={{ width: '16px', height: '16px', borderRadius: '50%', background: '#FF9F1C', display: 'inline-block' }} />
+                          </div>
+                        </div>
+
+                        {/* Dark Red Engine Theme Card */}
+                        <div 
+                          onClick={() => setObTheme('red_engine')}
+                          style={{
+                            padding: '1rem',
+                            borderRadius: '16px',
+                            border: `2px solid ${obTheme === 'red_engine' ? '#FF4D5A' : 'var(--outline-variant)'}`,
+                            background: obTheme === 'red_engine' ? 'rgba(255, 77, 90, 0.08)' : 'var(--surface-container-low)',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease',
+                            position: 'relative'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                            <div style={{ fontWeight: 700, fontSize: '0.95rem', color: obTheme === 'red_engine' ? '#FF4D5A' : 'var(--on-surface)' }}>
+                              Dark Red Engine
+                            </div>
+                            <span style={{ fontSize: '0.7rem', padding: '2px 8px', borderRadius: '999px', background: '#FF4D5A', color: 'white', fontWeight: 600 }}>Classic</span>
+                          </div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--on-surface-variant)', lineHeight: 1.4, marginBottom: '0.75rem' }}>
+                            Sleek dark background (`#050505`), red accent highlights (`#FF4D5A`), and Plus Jakarta Sans font.
+                          </div>
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <span style={{ width: '16px', height: '16px', borderRadius: '50%', background: '#FF4D5A', display: 'inline-block' }} />
+                            <span style={{ width: '16px', height: '16px', borderRadius: '50%', background: '#FF7A8A', display: 'inline-block' }} />
+                            <span style={{ width: '16px', height: '16px', borderRadius: '50%', background: '#050505', border: '1px solid rgba(255,255,255,0.3)', display: 'inline-block' }} />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}

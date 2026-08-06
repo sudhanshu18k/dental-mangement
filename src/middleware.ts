@@ -4,26 +4,14 @@ const isPublicRoute = createRouteMatcher([
   '/',
   '/sign-in(.*)',
   '/sign-up(.*)',
-  '/api(.*)',
+  '/api/book(.*)',   // Only the patient-facing booking APIs are public
   '/book(.*)',
   '/offline.html',
 ]);
 
 export default clerkMiddleware(async (auth, request) => {
-  try {
-    if (!isPublicRoute(request)) {
-      await auth.protect();
-    }
-  } catch (err: any) {
-    // Re-throw Next.js internal redirect signals so Clerk auth redirects work normally
-    if (
-      err?.digest?.includes('NEXT_HTTP_ERROR_FALLBACK') ||
-      err?.message?.includes('NEXT_HTTP_ERROR_FALLBACK') ||
-      err?.digest?.includes('NEXT_REDIRECT')
-    ) {
-      throw err;
-    }
-    console.warn('Middleware authentication network check bypassed (offline):', err);
+  if (!isPublicRoute(request)) {
+    await auth.protect();
   }
 });
 
