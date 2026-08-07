@@ -4853,8 +4853,51 @@ body:has(.signin-page) .auth-overlay-header {
 }
 
 /* ═══════════════════════════════════════
-   Mobile Layout Responsiveness
+   Mobile Layout Responsiveness & Branding
    ═══════════════════════════════════════ */
+.desktop-top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 2.5rem;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  width: 100%;
+}
+
+.mobile-top-branding {
+  display: none;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.mobile-brand-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.9rem;
+  box-shadow: 0 4px 12px rgba(var(--primary-rgb, 0, 97, 163), 0.3);
+}
+
+.mobile-brand-title {
+  font-family: 'Manrope', sans-serif;
+  font-weight: 800;
+  font-size: 1.05rem;
+  color: var(--on-surface);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 200px;
+}
+
 .mobile-menu-btn {
   display: none;
   background: transparent;
@@ -4881,8 +4924,12 @@ body:has(.signin-page) .auth-overlay-header {
   height: 100%;
 }
 
-@media (max-width: 768px) {
-  /* Layout & Sidebar */
+.main-content-panel {
+  padding: 2.5rem;
+  transition: var(--transition);
+}
+
+@media (max-width: 1024px) {
   .app-layout {
     flex-direction: column;
   }
@@ -4903,7 +4950,7 @@ body:has(.signin-page) .auth-overlay-header {
   
   .sidebar {
     width: 280px;
-    box-shadow: 10px 0 30px rgba(0, 0, 0, 0.1);
+    box-shadow: 10px 0 30px rgba(0, 0, 0, 0.15);
   }
 
   .mobile-sidebar-overlay {
@@ -4912,6 +4959,7 @@ body:has(.signin-page) .auth-overlay-header {
     inset: 0;
     background: rgba(0, 0, 0, 0.5);
     backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
     z-index: 999;
     animation: fadeIn 0.3s ease;
   }
@@ -4919,32 +4967,42 @@ body:has(.signin-page) .auth-overlay-header {
   .mobile-menu-btn {
     display: flex;
   }
-  
+
+  .mobile-top-branding {
+    display: flex;
+  }
+
+  .desktop-top-bar {
+    padding: 0.75rem 1.25rem !important;
+  }
+
+  .main-content-panel {
+    padding: 1.25rem !important;
+  }
+}
+
+@media (max-width: 768px) {
   .mobile-close-btn {
     display: flex !important;
   }
 
   .main-content-panel {
-    padding: 1rem !important;
-  }
-
-  .desktop-top-bar {
-    padding: 0.75rem 1rem !important;
+    padding: 0.85rem !important;
   }
 
   /* Typography Scaling */
-  .page-title { font-size: 2rem; }
-  .card-title { font-size: 1.25rem; }
-  .stat-value { font-size: 1.5rem; }
+  .page-title { font-size: 1.75rem; }
+  .card-title { font-size: 1.15rem; }
+  .stat-value { font-size: 1.35rem; }
   .page-subtitle { font-size: 0.8rem; }
-  .login-title { font-size: 2rem; }
+  .login-title { font-size: 1.75rem; }
 
   /* Page Headers & General Layout */
   .page-header {
     flex-direction: column;
     align-items: flex-start;
     gap: 1rem;
-    margin-bottom: 2rem;
+    margin-bottom: 1.5rem;
   }
   .page-header > div:last-child {
     width: 100%;
@@ -4954,19 +5012,41 @@ body:has(.signin-page) .auth-overlay-header {
   }
   .page-header .btn { width: 100%; justify-content: center; }
 
-  /* Cards & Modals */
-  .card { padding: 1.25rem; }
-  .stat-card { padding: 1.25rem 1rem; }
-  .modal-content { 
-    width: 95%; 
-    max-height: 90vh; 
-    padding: 1.5rem; 
-    margin: 1rem auto;
+  /* Cards & Bottom Sheet Modals */
+  .card { padding: 1rem; }
+  .stat-card { padding: 1rem; }
+
+  /* Slide-up Bottom Sheet Modals on Mobile */
+  .modal-overlay {
+    display: flex !important;
+    align-items: flex-end !important;
+    justify-content: center !important;
+    padding: 0 !important;
   }
 
-  /* Tables - Force Horizontal Scroll */
-  .table-wrapper {
-    overflow-x: auto;
+  .modal-content, 
+  .modal-container { 
+    width: 100% !important; 
+    max-width: 100% !important;
+    max-height: 90vh !important; 
+    padding: 1.25rem !important; 
+    margin: 0 !important;
+    border-radius: 1.75rem 1.75rem 0 0 !important;
+    overflow-y: auto !important;
+    animation: slideUpSheet 0.35s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  }
+
+  @keyframes slideUpSheet {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+
+  /* Tables - Force Touch Horizontal Scroll */
+  .table-wrapper,
+  .table-responsive,
+  .responsive-table-container {
+    width: 100%;
+    overflow-x: auto !important;
     -webkit-overflow-scrolling: touch;
     border-radius: var(--radius-lg);
   }
@@ -4974,13 +5054,13 @@ body:has(.signin-page) .auth-overlay-header {
     min-width: 600px;
   }
   thead th, tbody td {
-    padding: 1rem 0.75rem;
-    font-size: 0.85rem;
+    padding: 0.85rem 0.65rem;
+    font-size: 0.825rem;
   }
 
-  /* Form Elements - Prevent iOS Zoom */
-  .form-input, .form-select, .form-textarea {
-    font-size: 16px;
+  /* Form Elements - Prevent iOS Zoom & Improve Touch Targets */
+  .form-input, .form-select, .form-textarea, input, select, textarea {
+    font-size: 16px !important;
   }
 
   /* ═══════════════════════════════════════

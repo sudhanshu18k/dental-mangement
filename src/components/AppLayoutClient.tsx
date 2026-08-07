@@ -518,26 +518,25 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
           )}
 
           {/* Notification Top Bar */}
-          <div className="desktop-top-bar" style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            padding: '0.75rem 2.5rem',
-            borderBottom: '1px solid rgba(0,0,0,0.05)',
-            background: 'rgba(255,255,255,0.8)',
-            backdropFilter: 'blur(20px)',
-            WebkitBackdropFilter: 'blur(20px)',
-          }}>
-            <button className="mobile-menu-btn" onClick={() => setMobileMenuOpen(true)}>
-              <Menu size={24} />
+          <div className="desktop-top-bar">
+            <button className="mobile-menu-btn" onClick={() => setMobileMenuOpen(true)} aria-label="Open navigation menu">
+              <Menu size={22} />
             </button>
-            <div style={{ marginLeft: 'auto' }}>
+            <div className="mobile-top-branding">
+              <div className="mobile-brand-logo">
+                {activeClinic?.name?.slice(0, 1).toUpperCase() || 'S'}
+              </div>
+              <span className="mobile-brand-title">
+                {activeClinic?.name || 'SmileSync'}
+              </span>
+            </div>
+            <div className="top-nav-right" style={{ marginLeft: 'auto' }}>
               <NotificationBell />
             </div>
           </div>
         </div>
 
-        <div className={`main-content-panel ${isReadOnly ? 'read-only-mode' : ''}`} style={{ padding: '2.5rem' }}>
+        <div className={`main-content-panel ${isReadOnly ? 'read-only-mode' : ''}`}>
           {children}
         </div>
       </div>

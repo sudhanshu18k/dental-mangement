@@ -72,7 +72,12 @@ function getDominantStatus(treatments: ToothTreatment[]): ToothStatus {
 export default function ToothChart({ treatments, onToothClick, compact = false, selectedToothOverride, hideDetails = false }: ToothChartProps) {
   const [hoveredTooth, setHoveredTooth] = useState<string | null>(null);
   const [internalSelectedTooth, setInternalSelectedTooth] = useState<string | null>(null);
+  const [zoomScale, setZoomScale] = useState<number>(1);
   const selectedTooth = selectedToothOverride !== undefined ? selectedToothOverride : internalSelectedTooth;
+
+  const handleZoomIn = () => setZoomScale(prev => Math.min(prev + 0.2, 1.8));
+  const handleZoomOut = () => setZoomScale(prev => Math.max(prev - 0.2, 0.7));
+  const handleResetZoom = () => setZoomScale(1);
 
   // Map tooth numbers to their treatments
   const treatedTeeth = useMemo(() => {
@@ -164,9 +169,9 @@ export default function ToothChart({ treatments, onToothClick, compact = false, 
 
   return (
     <div className={`tooth-chart-container ${compact ? 'tooth-chart-compact' : ''}`}>
-      {/* Legend */}
+      {/* Legend & Touch Zoom Bar */}
       {!hideDetails && (
-        <div className="tooth-chart-legend">
+        <div className="tooth-chart-legend" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
           <div className="tooth-chart-title">
             🦷 Dental Chart <span className="tooth-chart-subtitle">FDI Notation</span>
           </div>
@@ -190,11 +195,39 @@ export default function ToothChart({ treatments, onToothClick, compact = false, 
               </span>
             )}
           </div>
+          
+          <div className="tooth-zoom-controls" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+            <button 
+              type="button" 
+              onClick={handleZoomOut}
+              className="tooth-zoom-btn"
+              title="Zoom Out"
+              style={{ padding: '2px 8px', borderRadius: '6px', border: '1px solid var(--outline-variant)', background: 'var(--surface)', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 'bold' }}
+            >-</button>
+            <span style={{ fontSize: '0.75rem', fontWeight: 600, minWidth: '42px', textAlign: 'center' }}>{Math.round(zoomScale * 100)}%</span>
+            <button 
+              type="button" 
+              onClick={handleZoomIn}
+              className="tooth-zoom-btn"
+              title="Zoom In"
+              style={{ padding: '2px 8px', borderRadius: '6px', border: '1px solid var(--outline-variant)', background: 'var(--surface)', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 'bold' }}
+            >+</button>
+            {zoomScale !== 1 && (
+              <button 
+                type="button" 
+                onClick={handleResetZoom}
+                className="tooth-zoom-btn"
+                title="Reset Zoom"
+                style={{ padding: '2px 6px', borderRadius: '6px', border: '1px solid var(--outline-variant)', background: 'var(--surface)', cursor: 'pointer', fontSize: '0.7rem' }}
+              >↺ Reset</button>
+            )}
+          </div>
         </div>
       )}
 
-      {/* Chart */}
-      <div className="tooth-chart">
+      {/* Touch Scroll Wrapper */}
+      <div className="tooth-chart-scroll-wrapper" style={{ width: '100%', overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: '0.5rem' }}>
+        <div className="tooth-chart" style={{ transform: `scale(${zoomScale})`, transformOrigin: 'top center', transition: 'transform 0.2s ease-out' }}>
         {/* Upper jaw */}
         <div className="jaw-section upper-jaw">
           <div className="jaw-label">Upper Jaw</div>
@@ -229,6 +262,7 @@ export default function ToothChart({ treatments, onToothClick, compact = false, 
           </div>
           <div className="jaw-label">Lower Jaw</div>
         </div>
+      </div>
       </div>
 
       {/* Hover tooltip */}
