@@ -57,16 +57,19 @@ export default function DashboardPage() {
   const sendWhatsAppReminder = (app: typeof todayAppointments[0]) => {
     const patient = patients.find(p => p.id === app.patientId);
     if (!patient?.phone) return;
-    let clinicLabel = 'SmileSync Dental';
-    let clinicAddress = '';
-    try {
-      const saved = localStorage.getItem('smilesync_clinic');
-      if (saved) { 
-        const d = JSON.parse(saved); 
-        if (d.clinicName) clinicLabel = d.clinicName; 
-        if (d.clinicAddress) clinicAddress = d.clinicAddress;
-      }
-    } catch { /* fallback */ }
+    let clinicLabel = activeClinic?.name || 'SmileSync Dental';
+    let clinicAddress = activeClinic?.address || '';
+    // Fallback: read from localStorage for backward compatibility
+    if (!activeClinic?.name) {
+      try {
+        const saved = localStorage.getItem('smilesync_clinic');
+        if (saved) { 
+          const d = JSON.parse(saved); 
+          if (d.clinicName) clinicLabel = d.clinicName; 
+          if (d.clinicAddress) clinicAddress = d.clinicAddress;
+        }
+      } catch { /* fallback */ }
+    }
     const dateObj = new Date(app.date + 'T00:00:00');
     const dateLabel = dateObj.toLocaleDateString('en-IN', { weekday: 'long', month: 'long', day: 'numeric' });
     const [h, m] = app.time.split(':');

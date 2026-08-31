@@ -3,10 +3,13 @@
 import React, { useState, useMemo } from 'react';
 import { useStore } from '@/store';
 import { CalendarDays, Plus, Edit2, Trash2, X, Stethoscope, ChevronLeft, ChevronRight, Clock, MessageCircle, Search, ChevronDown, UserPlus, FileText, Printer, Link as LinkIcon, Globe, AlertTriangle, Eye } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { Appointment, Treatment, RxItem } from '@/types';
-import ToothSelector from '@/components/ToothSelector';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+
+const ToothSelector = dynamic(() => import('@/components/ToothSelector'), {
+  loading: () => <div className="p-4 text-center text-sm text-slate-400">Loading tooth selector...</div>,
+  ssr: false,
+});
 
 /* Temp fields for the initial treatment when creating */
 interface ModalState extends Partial<Appointment> {
@@ -282,9 +285,12 @@ export default function AppointmentsPage() {
     setPrescriptionModal(null);
   };
 
-  const generatePrescriptionPDF = (appt: Appointment, theme: string, watermark: boolean) => {
+  const generatePrescriptionPDF = async (appt: Appointment, theme: string, watermark: boolean) => {
     const patient = patients.find(p => p.id === appt.patientId);
     if (!patient) return;
+
+    const { default: jsPDF } = await import('jspdf');
+    const { default: autoTable } = await import('jspdf-autotable');
 
     const doc = new jsPDF();
     const docWidth = doc.internal.pageSize.getWidth();
@@ -311,19 +317,21 @@ export default function AppointmentsPage() {
       accentColor = [14, 165, 233];
     }
 
-    // ── Clinic Branding ──
-    let clinicName = 'SmileSync Dental';
-    let clinicAddress = '';
-    let clinicPhone = '';
-    try {
-      const saved = localStorage.getItem('smilesync_clinic');
-      if (saved) {
-        const data = JSON.parse(saved);
-        if (data.clinicName) clinicName = data.clinicName;
-        if (data.clinicAddress) clinicAddress = data.clinicAddress;
-        if (data.clinicPhone) clinicPhone = data.clinicPhone;
-      }
-    } catch { /* fallback */ }
+    // ── Clinic Branding (Firestore-first, localStorage fallback) ──
+    let clinicName = activeClinic?.name || 'SmileSync Dental';
+    let clinicAddress = activeClinic?.address || '';
+    let clinicPhone = activeClinic?.phone || '';
+    if (!activeClinic?.name) {
+      try {
+        const saved = localStorage.getItem('smilesync_clinic');
+        if (saved) {
+          const data = JSON.parse(saved);
+          if (data.clinicName) clinicName = data.clinicName;
+          if (data.clinicAddress) clinicAddress = data.clinicAddress;
+          if (data.clinicPhone) clinicPhone = data.clinicPhone;
+        }
+      } catch { /* fallback */ }
+    }
 
     // ======== HEADER BACKGROUND ========
     doc.setFillColor(headerBg[0], headerBg[1], headerBg[2]);
@@ -548,17 +556,19 @@ export default function AppointmentsPage() {
       return;
     }
 
-    // Read clinic name and address from localStorage
-    let clinicLabel = 'SmileSync Dental';
-    let clinicAddress = '';
-    try {
-      const saved = localStorage.getItem('smilesync_clinic');
-      if (saved) {
-        const data = JSON.parse(saved);
-        if (data.clinicName) clinicLabel = data.clinicName;
-        if (data.clinicAddress) clinicAddress = data.clinicAddress;
-      }
-    } catch { /* fallback */ }
+    // Read clinic name and address (Firestore-first, localStorage fallback)
+    let clinicLabel = activeClinic?.name || 'SmileSync Dental';
+    let clinicAddress = activeClinic?.address || '';
+    if (!activeClinic?.name) {
+      try {
+        const saved = localStorage.getItem('smilesync_clinic');
+        if (saved) {
+          const data = JSON.parse(saved);
+          if (data.clinicName) clinicLabel = data.clinicName;
+          if (data.clinicAddress) clinicAddress = data.clinicAddress;
+        }
+      } catch { /* fallback */ }
+    }
 
     // Format date nicely
     const dateObj = new Date(appt.date + 'T00:00:00');

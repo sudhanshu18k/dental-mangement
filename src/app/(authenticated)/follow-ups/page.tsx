@@ -7,18 +7,28 @@ import {
   CalendarCheck, Stethoscope, Phone, Plus, X, Edit2, Trash2,
   Send, Filter, FileText, RefreshCw, Eye, Zap, History
 } from 'lucide-react';
+import { orderBy } from 'firebase/firestore';
 import { FollowUp, FollowUpTemplate, FollowUpType, FollowUpStatus } from '@/types';
+import { useClinicCollection } from '@/hooks/useClinicCollection';
 
 type TabFilter = 'all' | FollowUpType;
 type StatusFilter = 'all' | FollowUpStatus;
 
 export default function FollowUpsPage() {
   const {
-    patients, appointments, followUps, followUpTemplates, activeClinic,
+    patients, appointments, followUpTemplates, activeClinicId, activeClinic,
     updateFollowUp, deleteFollowUp,
     addFollowUpTemplate, updateFollowUpTemplate, deleteFollowUpTemplate,
     generateFollowUpsForAppointment,
   } = useStore();
+
+  // Load ALL follow-ups (not just pending) for the full management view
+  const { data: followUps } = useClinicCollection<FollowUp>({
+    clinicId: activeClinicId,
+    collectionName: 'followUps',
+    constraints: [orderBy('dueDate', 'desc')],
+    pageSize: 200,
+  });
 
   const [activeTab, setActiveTab] = useState<TabFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');

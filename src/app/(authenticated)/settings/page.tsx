@@ -105,7 +105,7 @@ export default function SettingsPage() {
   // Origin for widget
   const [origin, setOrigin] = useState('');
 
-  // Load clinic settings from localStorage
+  // Load clinic settings — Firestore-first, localStorage fallback
   useEffect(() => {
     if (user) {
       setDisplayName(user.fullName || user.firstName || '');
@@ -113,17 +113,24 @@ export default function SettingsPage() {
     if (userData?.phone) {
       setUserPhone(userData.phone);
     }
-    const saved = localStorage.getItem('smilesync_clinic');
-    if (saved) {
-      try {
-        const data = JSON.parse(saved);
-        setClinicName(data.clinicName || activeClinic?.name || '');
-        setClinicPhone(data.clinicPhone || '');
-        setClinicAddress(data.clinicAddress || '');
-        setClinicUPI(data.clinicUPI || '');
-      } catch { /* ignore */ }
-    } else if (activeClinic) {
-      setClinicName(activeClinic.name);
+    // Primary: Read from Firestore via activeClinic
+    if (activeClinic) {
+      setClinicName(activeClinic.name || '');
+      if (activeClinic.phone) setClinicPhone(activeClinic.phone);
+      if (activeClinic.address) setClinicAddress(activeClinic.address);
+      if (activeClinic.upi) setClinicUPI(activeClinic.upi);
+    } else {
+      // Fallback: Read from localStorage for backward compatibility
+      const saved = localStorage.getItem('smilesync_clinic');
+      if (saved) {
+        try {
+          const data = JSON.parse(saved);
+          setClinicName(data.clinicName || '');
+          setClinicPhone(data.clinicPhone || '');
+          setClinicAddress(data.clinicAddress || '');
+          setClinicUPI(data.clinicUPI || '');
+        } catch { /* ignore */ }
+      }
     }
 
     if (activeClinic?.onlineBooking) {

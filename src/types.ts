@@ -104,6 +104,9 @@ export type Clinic = {
   joinCode?: string;
   primaryColor?: string;
   logoUrl?: string;
+  phone?: string;
+  address?: string;
+  upi?: string;
   subscriptionStatus: 'manual' | 'active' | 'inactive' | 'trial' | 'expired' | 'locked' | 'pending';
   subscriptionPlan?: string;
   subscriptionPlanId?: string;

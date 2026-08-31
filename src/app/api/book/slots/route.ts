@@ -1,32 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { doc, getDoc, collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-
-// Simple in-memory rate limiter
-const rateLimitMap = new Map<string, { count: number; lastReset: number }>();
-const RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute window
-const MAX_REQUESTS = 30; // Max 30 requests per IP per window for slots
+import { checkRateLimit } from '@/lib/rateLimit';
 
 export async function GET(request: NextRequest) {
   try {
-    // Rate limiting logic
-    const ip = request.headers.get('x-forwarded-for') || 'unknown';
-    if (ip !== 'unknown') {
-      const now = Date.now();
-      const rateData = rateLimitMap.get(ip) || { count: 0, lastReset: now };
+    // Rate limit: Max 40 slot queries per IP per minute
+    const rateLimit = checkRateLimit(request, {
+      maxRequests: 40,
+      windowMs: 60 * 1000,
+    }, 'booking_slots');
 
-      if (now - rateData.lastReset > RATE_LIMIT_WINDOW) {
-        rateData.count = 1;
-        rateData.lastReset = now;
-      } else {
-        rateData.count++;
-      }
-
-      rateLimitMap.set(ip, rateData);
-
-      if (rateData.count > MAX_REQUESTS) {
-        return NextResponse.json({ error: 'Too many requests. Please try again later.' }, { status: 429 });
-      }
+    if (!rateLimit.allowed) {
+      const retryAfterSeconds = Math.ceil((rateLimit.resetTime - Date.now()) / 1000);
+      return NextResponse.json(
+        { error: 'Too many requests. Please try again in a few seconds.' },
+        {
+          status: 429,
+          headers: {
+            'Retry-After': String(retryAfterSeconds),
+            'X-RateLimit-Remaining': '0',
+          },
+        }
+      );
     }
 
     const { searchParams } = new URL(request.url);

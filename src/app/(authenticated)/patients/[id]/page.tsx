@@ -10,21 +10,42 @@ import {
   Receipt, Activity, CreditCard, Shield, StickyNote, Save,
   X, Plus, Printer, Link as LinkIcon, Edit3, MessageCircle, Trash2, ChevronDown, ChevronUp
 } from 'lucide-react';
+import { where, orderBy } from 'firebase/firestore';
 
+import dynamic from 'next/dynamic';
 import { Invoice, Appointment, RxItem, InvoiceItem, Patient } from '@/types';
-import ToothChart from '@/components/ToothChart';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
-import QRCode from 'qrcode';
+import { useClinicCollection } from '@/hooks/useClinicCollection';
+
+const ToothChart = dynamic(() => import('@/components/ToothChart'), {
+  loading: () => <div className="p-8 text-center text-sm text-slate-400">Loading dental chart...</div>,
+  ssr: false,
+});
+
 import { generateInvoicePDF, convertNumberToWords } from '@/lib/invoicePdf';
 
 export default function PatientProfilePage() {
   const params = useParams();
   const router = useRouter();
   const patientId = params.id as string;
-  const { patients, appointments, invoices, updateInvoice, updatePatient, updateAppointment } = useStore();
+  const { patients, activeClinicId, activeClinic, updateInvoice, updatePatient, updateAppointment } = useStore();
 
   const patient = patients.find(p => p.id === patientId);
+
+  // Query this patient's appointments directly from Firestore (full history, not just store's 60-day window)
+  const { data: appointments } = useClinicCollection<Appointment>({
+    clinicId: activeClinicId,
+    collectionName: 'appointments',
+    constraints: [where('patientId', '==', patientId), orderBy('date', 'desc')],
+    pageSize: 200,
+  });
+
+  // Query this patient's invoices directly from Firestore (full history)
+  const { data: invoices } = useClinicCollection<Invoice>({
+    clinicId: activeClinicId,
+    collectionName: 'invoices',
+    constraints: [where('patientId', '==', patientId), orderBy('date', 'desc')],
+    pageSize: 200,
+  });
 
   // Doctor notes local state
   const [notesText, setNotesText] = useState<string | null>(null);
@@ -219,25 +240,30 @@ export default function PatientProfilePage() {
     setPrescriptionModal(null);
   };
 
-  const generatePrescriptionPDF = (appt: Appointment) => {
+  const generatePrescriptionPDF = async (appt: Appointment) => {
     if (!patient) return;
+
+    const { default: jsPDF } = await import('jspdf');
+    const { default: autoTable } = await import('jspdf-autotable');
 
     const doc = new jsPDF();
     const docWidth = doc.internal.pageSize.getWidth();
 
-    // Clinic Branding
-    let clinicName = 'SmileSync Dental';
-    let clinicAddress = '';
-    let clinicPhone = '';
-    try {
-      const saved = localStorage.getItem('smilesync_clinic');
-      if (saved) {
-        const data = JSON.parse(saved);
-        if (data.clinicName) clinicName = data.clinicName;
-        if (data.clinicAddress) clinicAddress = data.clinicAddress;
-        if (data.clinicPhone) clinicPhone = data.clinicPhone;
-      }
-    } catch { /* fallback */ }
+    // Clinic Branding (Firestore-first, localStorage fallback)
+    let clinicName = activeClinic?.name || 'SmileSync Dental';
+    let clinicAddress = activeClinic?.address || '';
+    let clinicPhone = activeClinic?.phone || '';
+    if (!activeClinic?.name) {
+      try {
+        const saved = localStorage.getItem('smilesync_clinic');
+        if (saved) {
+          const data = JSON.parse(saved);
+          if (data.clinicName) clinicName = data.clinicName;
+          if (data.clinicAddress) clinicAddress = data.clinicAddress;
+          if (data.clinicPhone) clinicPhone = data.clinicPhone;
+        }
+      } catch { /* fallback */ }
+    }
 
     doc.setFontSize(22);
     doc.setTextColor(14, 165, 233); // primary
@@ -434,20 +460,23 @@ export default function PatientProfilePage() {
   );
 
   const getClinicSettings = () => {
-    let clinicName = 'SmileSync Dental';
-    let clinicAddress = '123 Healthcare Avenue, Medical District';
-    let clinicPhone = '+91 98765 43210';
-    let clinicUPI = 'smilesync@upi';
-    try {
-      const saved = localStorage.getItem('smilesync_clinic');
-      if (saved) {
-        const data = JSON.parse(saved);
-        if (data.clinicName) clinicName = data.clinicName;
-        if (data.clinicAddress) clinicAddress = data.clinicAddress;
-        if (data.clinicPhone) clinicPhone = data.clinicPhone;
-        if (data.clinicUPI) clinicUPI = data.clinicUPI;
-      }
-    } catch { /* fallback */ }
+    let clinicName = activeClinic?.name || 'SmileSync Dental';
+    let clinicAddress = activeClinic?.address || '123 Healthcare Avenue, Medical District';
+    let clinicPhone = activeClinic?.phone || '+91 98765 43210';
+    let clinicUPI = activeClinic?.upi || 'smilesync@upi';
+    // Fallback: read from localStorage for backward compatibility
+    if (!activeClinic?.name) {
+      try {
+        const saved = localStorage.getItem('smilesync_clinic');
+        if (saved) {
+          const data = JSON.parse(saved);
+          if (data.clinicName) clinicName = data.clinicName;
+          if (data.clinicAddress) clinicAddress = data.clinicAddress;
+          if (data.clinicPhone) clinicPhone = data.clinicPhone;
+          if (data.clinicUPI) clinicUPI = data.clinicUPI;
+        }
+      } catch { /* fallback */ }
+    }
     return { clinicName, clinicAddress, clinicPhone, clinicUPI };
   };
 

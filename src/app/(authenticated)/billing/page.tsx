@@ -10,19 +10,31 @@ import SubscriptionTab from '@/components/SubscriptionTab';
 import { generateInvoicePDF, convertNumberToWords } from '@/lib/invoicePdf';
 
 function BillingPageContent() {
-  const { patients, appointments, invoices, addPatient, updatePatient, addInvoice, updateInvoice, deleteInvoice } = useStore();
+  const { patients, appointments, invoices, activeClinic, addPatient, updatePatient, addInvoice, updateInvoice, deleteInvoice } = useStore();
   const { user } = useUser();
   const currentUserName = user?.fullName || user?.firstName || 'Staff';
   const searchParams = useSearchParams();
   const initialTab = searchParams.get('tab') === 'subscription' ? 'subscription' : 'invoices';
 
-  /* ── Clinic settings (from Settings → Clinic tab) ── */
+  /* ── Clinic settings — read from Firestore (activeClinic) with localStorage fallback ── */
   const [clinicName, setClinicName] = useState('SmileSync');
   const [clinicPhone, setClinicPhone] = useState('+91 98765 43210');
   const [clinicAddress, setClinicAddress] = useState('123 Healthcare Avenue, Medical District');
   const [clinicUPI, setClinicUPI] = useState('smilesync@upi');
 
   useEffect(() => {
+    // Primary: Read from Firestore via activeClinic
+    if (activeClinic) {
+      if (activeClinic.name) {
+        setClinicName(activeClinic.name);
+        setThankYouMessage(`Thank you for choosing ${activeClinic.name}.`);
+      }
+      if (activeClinic.phone) setClinicPhone(activeClinic.phone);
+      if (activeClinic.address) setClinicAddress(activeClinic.address);
+      if (activeClinic.upi) setClinicUPI(activeClinic.upi);
+      return; // Firestore data takes priority
+    }
+    // Fallback: Read from localStorage (for backward compatibility during migration)
     const saved = localStorage.getItem('smilesync_clinic');
     if (saved) {
       try {
@@ -36,7 +48,7 @@ function BillingPageContent() {
         if (data.clinicUPI) setClinicUPI(data.clinicUPI);
       } catch { /* ignore */ }
     }
-  }, []);
+  }, [activeClinic]);
 
   // Sync activeTab when URL search params change (e.g. user clicks "Pay Now" banner)
   useEffect(() => {

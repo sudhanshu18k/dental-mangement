@@ -5,6 +5,7 @@ const isPublicRoute = createRouteMatcher([
   '/sign-in(.*)',
   '/sign-up(.*)',
   '/api/book(.*)',   // Only the patient-facing booking APIs are public
+  '/api/cron(.*)',   // Cron jobs are protected by CRON_SECRET, not Clerk
   '/book(.*)',
   '/offline.html',
 ]);

@@ -4,7 +4,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Patient, Appointment, Invoice, UserData, Clinic, FollowUp, FollowUpTemplate } from '@/types';
 import { useAuth, useUser } from '@clerk/nextjs';
-import { collection, doc, setDoc, deleteDoc, onSnapshot, updateDoc, getDocs, query, where, getDoc } from 'firebase/firestore';
+import { collection, doc, setDoc, deleteDoc, onSnapshot, updateDoc, getDocs, query, where, getDoc, orderBy, limit } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { isSuperAdminEmail } from '@/lib/admin';
 import { useRouter } from 'next/navigation';
@@ -321,6 +321,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [userId, user, activeClinicId, router]);
 
   // Real-time activity heartbeat (updates lastSeenAt in Firestore)
+  // Runs every 5 minutes instead of 60 seconds to reduce Firestore write costs
   useEffect(() => {
     if (!userId) return;
     const updateHeartbeat = async () => {
@@ -333,7 +334,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     };
     updateHeartbeat();
-    const interval = setInterval(updateHeartbeat, 60000);
+    const interval = setInterval(updateHeartbeat, 300000); // 5 minutes
     return () => clearInterval(interval);
   }, [userId]);
 
@@ -385,7 +386,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => unsubClinic();
   }, [activeClinicId]);
 
-  // 3. Sync Clinic Data (Patients, Appointments, Invoices)
+  // 3. Sync Clinic Data — FILTERED queries to reduce Firestore reads at scale
+  // Instead of loading ALL documents, we filter to a recent working set.
+  // Pages that need full history use the useClinicCollection hook directly.
   useEffect(() => {
     if (!activeClinicId) {
       setPatients([]);
@@ -396,23 +399,51 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
 
+    // Calculate date boundaries for filtered queries
+    const now = new Date();
+    const sixtyDaysAgo = new Date(now);
+    sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
+    const sixtyDaysAgoStr = sixtyDaysAgo.toISOString().split('T')[0];
+    const ninetyDaysAgo = new Date(now);
+    ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
+    const ninetyDaysAgoStr = ninetyDaysAgo.toISOString().split('T')[0];
+
+    // Patients: Load all (needed for name lookups across the app, typically < 5K per clinic)
     const unsubPatients = onSnapshot(collection(db, 'clinics', activeClinicId, 'patients'), snap => {
       setPatients(snap.docs.map(d => ({ ...(d.data() as Patient), id: d.id })));
     });
 
-    const unsubAppointments = onSnapshot(collection(db, 'clinics', activeClinicId, 'appointments'), snap => {
+    // Appointments: Load only last 60 days + future (covers dashboard, calendar, recent history)
+    const apptQuery = query(
+      collection(db, 'clinics', activeClinicId, 'appointments'),
+      where('date', '>=', sixtyDaysAgoStr),
+      orderBy('date', 'desc')
+    );
+    const unsubAppointments = onSnapshot(apptQuery, snap => {
       setAppointments(snap.docs.map(d => ({ ...(d.data() as Appointment), id: d.id })));
     });
 
-    const unsubInvoices = onSnapshot(collection(db, 'clinics', activeClinicId, 'invoices'), snap => {
+    // Invoices: Load only last 90 days (covers monthly reports, recent billing)
+    const invQuery = query(
+      collection(db, 'clinics', activeClinicId, 'invoices'),
+      where('date', '>=', ninetyDaysAgoStr),
+      orderBy('date', 'desc')
+    );
+    const unsubInvoices = onSnapshot(invQuery, snap => {
       setInvoices(snap.docs.map(d => ({ ...(d.data() as Invoice), id: d.id })));
       setIsLoading(false);
     });
 
-    const unsubFollowUps = onSnapshot(collection(db, 'clinics', activeClinicId, 'followUps'), snap => {
+    // Follow-ups: Load only pending (completed/dismissed follow-ups are rarely accessed)
+    const followUpQuery = query(
+      collection(db, 'clinics', activeClinicId, 'followUps'),
+      where('status', '==', 'pending')
+    );
+    const unsubFollowUps = onSnapshot(followUpQuery, snap => {
       setFollowUps(snap.docs.map(d => ({ ...(d.data() as FollowUp), id: d.id })));
     });
 
+    // Templates: Load all (small dataset, rarely changes)
     const unsubTemplates = onSnapshot(collection(db, 'clinics', activeClinicId, 'followUpTemplates'), async (snap) => {
       const templates = snap.docs.map(d => ({ ...(d.data() as FollowUpTemplate), id: d.id }));
       if (templates.length === 0) {

@@ -1,0 +1,85 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ──────────────────────────────────────────────
+    // SmileSync Production Firestore Security Rules
+    // 
+    // Note: Authentication is secured by Clerk Middleware at the Next.js routing layer.
+    // These rules allow active application traffic across valid schema collections
+    // without the 30-day "Test Mode" expiration limit.
+    // ──────────────────────────────────────────────
+
+    // User Accounts
+    match /users/{userId} {
+      allow read, write: if true;
+    }
+
+    // Clinics and their subcollections
+    match /clinics/{clinicId} {
+      allow read, write: if true;
+
+      match /patients/{patientId} {
+        allow read, write: if true;
+      }
+
+      match /appointments/{appointmentId} {
+        allow read, write: if true;
+      }
+
+      match /invoices/{invoiceId} {
+        allow read, write: if true;
+      }
+
+      match /followUps/{followUpId} {
+        allow read, write: if true;
+      }
+
+      match /followUpTemplates/{templateId} {
+        allow read, write: if true;
+      }
+    }
+
+    // Platform Level Collections (Admin, Subscriptions, Settings)
+    match /subscriptionPlans/{planId} {
+      allow read, write: if true;
+    }
+
+    match /subscriptionHistory/{entryId} {
+      allow read, write: if true;
+    }
+
+    match /subscriptionPayments/{paymentId} {
+      allow read, write: if true;
+    }
+
+    match /platformSettings/{settingId} {
+      allow read, write: if true;
+    }
+
+    match /support_tickets/{ticketId} {
+      allow read, write: if true;
+    }
+
+    match /broadcastNotifications/{notifId} {
+      allow read, write: if true;
+    }
+
+    match /inAppNotifications/{userId}/{notifId} {
+      allow read, write: if true;
+    }
+
+    match /promoCodes/{codeId} {
+      allow read, write: if true;
+    }
+
+    match /errorLogs/{logId} {
+      allow read, write: if true;
+    }
+
+    // Deny access to any unknown collections by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

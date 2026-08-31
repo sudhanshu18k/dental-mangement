@@ -4,6 +4,7 @@ import './globals.css';
 import { StoreProvider } from '@/store';
 import ServiceWorkerRegistrar from '@/components/ServiceWorkerRegistrar';
 import SplashScreen from '@/components/SplashScreen';
+import ErrorBoundary from '@/components/ErrorBoundary';
 
 export const metadata: Metadata = {
   title: 'SmileSync – Owner Edition',
@@ -45,8 +46,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <SplashScreen />
         <ClerkProvider>
           <StoreProvider>
-            <ServiceWorkerRegistrar />
-            {children}
+            <ErrorBoundary>
+              <ServiceWorkerRegistrar />
+              {children}
+            </ErrorBoundary>
           </StoreProvider>
         </ClerkProvider>
       </body>
