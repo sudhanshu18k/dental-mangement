@@ -211,6 +211,33 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const validClinics = data.clinics?.filter(c => c.clinicId && c.clinicId !== 'null') || [];
 
         if (validClinics.length === 0) {
+          // SAFETY: Before creating a new clinic, check if the user has an orphaned clinic in Firestore
+          // This recovers data that was disconnected due to network glitches or other issues
+          try {
+            const orphanedQuery = query(
+              collection(db, 'clinics'),
+              where('ownerId', '==', userId),
+              limit(1)
+            );
+            const orphanedSnap = await getDocs(orphanedQuery);
+            if (!orphanedSnap.empty) {
+              // Found an orphaned clinic! Re-link it instead of creating a new one
+              const orphanedClinic = orphanedSnap.docs[0];
+              const orphanedData = orphanedClinic.data();
+              const restoredClinics = [{ clinicId: orphanedClinic.id, name: orphanedData.name || 'Restored Clinic', role: 'owner' as const }];
+              await updateDoc(doc(db, 'users', userId), { clinics: restoredClinics });
+              setUserData({ ...data, clinics: restoredClinics });
+              setActiveClinicId(orphanedClinic.id);
+              console.info(`Recovered orphaned clinic ${orphanedClinic.id} for user ${userId}`);
+              router.push('/dashboard');
+              setIsLoading(false);
+              return;
+            }
+          } catch (e) {
+            console.error('Failed to check for orphaned clinics:', e);
+          }
+
+          // No orphaned clinic found — create a new one
           // Auto create clinic with trial if trial is enabled in platform settings
           let trialDays = 7;
           let isTrialActive = true;
@@ -365,18 +392,40 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setActiveClinic({ ...data, id: snap.id });
       } else {
         setActiveClinic(null);
+        // SAFETY: Do NOT auto-remove clinic reference on snapshot miss.
+        // The clinic may be temporarily unavailable due to network issues,
+        // Firestore rule changes, or transient errors. Removing it here
+        // would trigger a chain reaction that creates a new empty clinic
+        // and permanently orphans the old clinic data.
         if (userId) {
-          import('firebase/firestore').then(async ({ getDoc, updateDoc, doc }) => {
-            const userDocRef = doc(db, 'users', userId);
-            const uSnap = await getDoc(userDocRef);
-            if (uSnap.exists()) {
-              const uData = uSnap.data();
-              if (uData.clinics) {
-                const newClinics = uData.clinics.filter((c: any) => c.clinicId !== activeClinicId);
-                await updateDoc(userDocRef, { clinics: newClinics });
+          try {
+            // Double-check with an explicit getDoc before taking any action
+            const confirmSnap = await getDoc(doc(db, 'clinics', activeClinicId));
+            if (!confirmSnap.exists()) {
+              // Clinic is truly deleted — check if user has OTHER clinics before removing
+              const userDocRef = doc(db, 'users', userId);
+              const uSnap = await getDoc(userDocRef);
+              if (uSnap.exists()) {
+                const uData = uSnap.data();
+                const otherClinics = (uData.clinics || []).filter((c: { clinicId: string }) => c.clinicId !== activeClinicId);
+                if (otherClinics.length > 0) {
+                  // User has other clinics — safe to remove the deleted one
+                  await updateDoc(userDocRef, { clinics: otherClinics });
+                  setActiveClinicId(otherClinics[0].clinicId);
+                } else {
+                  // This is the user's ONLY clinic — don't remove, just warn
+                  console.warn(`Clinic ${activeClinicId} not found but it is the user's only clinic. NOT removing to prevent data loss.`);
+                }
               }
+            } else {
+              // Clinic actually exists — the onSnapshot miss was a false alarm
+              const data = confirmSnap.data() as Clinic;
+              setActiveClinic({ ...data, id: confirmSnap.id });
             }
-          }).catch(console.error);
+          } catch (e) {
+            // On any error (network, permissions), do NOT remove the clinic reference
+            console.warn(`Could not verify clinic ${activeClinicId} existence. Keeping reference to prevent data loss.`, e);
+          }
         }
       }
     }, (error) => {

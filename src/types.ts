@@ -101,6 +101,7 @@ export type SubscriptionPlan = {
 export type Clinic = {
   id: string;
   name: string;
+  ownerId?: string;
   joinCode?: string;
   primaryColor?: string;
   logoUrl?: string;

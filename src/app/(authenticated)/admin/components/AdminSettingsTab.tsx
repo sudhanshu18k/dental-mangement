@@ -1,5 +1,6 @@
 import React from 'react';
 import { Settings, Zap, MessageCircle, Phone, AlertTriangle, CreditCard, CheckCircle, Loader2 } from 'lucide-react';
+import { AdminRecoverySection } from './AdminRecoverySection';
 
 interface AdminSettingsTabProps {
   trialEnabled: boolean;
@@ -247,6 +248,9 @@ export function AdminSettingsTab({
           </button>
         </div>
       </div>
+
+      {/* Orphaned Clinics & Data Recovery Section */}
+      <AdminRecoverySection />
     </div>
   );
 }

@@ -693,6 +693,7 @@ export default function AdminPage() {
         subscriptionPlan: `${plan.name} (${assignCycle === 'monthly' ? 'Monthly' : 'Yearly'}) (Pending Payment)`,
         subscriptionStartDate: '',
         subscriptionEndDate: '',
+        trialStartDate: '',
         paymentDetailsSubmitted: false,
       });
 
@@ -740,6 +741,7 @@ export default function AdminPage() {
         subscriptionPlan: `${stat.subscriptionPlanName || 'Plan'} (${stat.subscriptionPlanCycle === 'monthly' ? 'Monthly' : 'Yearly'})`,
         subscriptionStartDate: now.toISOString(),
         subscriptionEndDate: endDate.toISOString(),
+        trialStartDate: '',
         paymentDetailsSubmitted: false,
       });
 
