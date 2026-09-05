@@ -65,7 +65,8 @@ export default function PublicBookingPage() {
   const [clinicDescription, setClinicDescription] = useState('');
   const [clinicAddress, setClinicAddress] = useState('');
   const [clinicPhone, setClinicPhone] = useState('');
-  const [pageTheme, setPageTheme] = useState<'purple_glass' | 'red_engine'>('purple_glass');
+  const [pageTheme, setPageTheme] = useState<'purple_glass' | 'red_engine' | 'neo_brutalist' | 'grass_lime'>('purple_glass');
+  const [customMarqueeItems, setCustomMarqueeItems] = useState<string[]>([]);
 
   // Date & Time Selection
   const [dateOptions, setDateOptions] = useState<{ date: string; label: string; dayName: string; monthStr: string }[]>(generateDateOptions);
@@ -229,6 +230,9 @@ export default function PublicBookingPage() {
         if (data.address) setClinicAddress(data.address);
         if (data.phone) setClinicPhone(data.phone);
         if (data.theme) setPageTheme(data.theme);
+        if (data.marqueeItems && Array.isArray(data.marqueeItems) && data.marqueeItems.length > 0) {
+          setCustomMarqueeItems(data.marqueeItems);
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       } finally {
@@ -316,7 +320,7 @@ export default function PublicBookingPage() {
     'Orthodontic Braces/Aligners',
   ];
 
-  const marqueeText = [
+  const defaultMarqueeText = [
     'ONLINE APPOINTMENT',
     'INSTANT CONFIRMATION',
     'CERTIFIED DENTAL SPECIALISTS',
@@ -325,8 +329,36 @@ export default function PublicBookingPage() {
     'PRECISE CLINICAL CARE',
   ];
 
+  const marqueeText = customMarqueeItems.length > 0 ? customMarqueeItems : defaultMarqueeText;
+
+  const themeClass =
+    pageTheme === 'grass_lime'
+      ? 'theme-grass-lime'
+      : pageTheme === 'neo_brutalist'
+        ? 'theme-neo-brutalist'
+        : pageTheme === 'red_engine'
+          ? 'theme-red-engine'
+          : 'theme-purple-glass';
+
+  const getIconColor = (colorType: 'primary' | 'secondary' | 'accent' | 'sparkle') => {
+    if (pageTheme === 'grass_lime') {
+      return '#0A481B';
+    }
+    if (pageTheme === 'neo_brutalist') {
+      return '#000000';
+    }
+    if (pageTheme === 'red_engine') {
+      return '#FF4D5A';
+    }
+    // purple_glass
+    if (colorType === 'primary') return '#7C4DFF';
+    if (colorType === 'secondary') return '#16C7B7';
+    if (colorType === 'accent') return '#FF9F1C';
+    return '#7C4DFF';
+  };
+
   return (
-    <div className={`booking-page-root ${pageTheme === 'purple_glass' ? 'theme-purple-glass' : 'theme-red-engine'}`}>
+    <div className={`booking-page-root ${themeClass}`}>
       {/* Background Radial Glow Effects */}
       <div className="glow-bg glow-bg-top-center" />
       <div className="glow-bg glow-bg-center-right" />
@@ -444,7 +476,7 @@ export default function PublicBookingPage() {
                         <div className="step-content">
                           <div className="picker-section">
                             <label className="input-section-label">
-                              <CalendarIcon size={16} color="#FF5B6E" />
+                              <CalendarIcon size={16} color={getIconColor('primary')} />
                               <span>SELECT DATE</span>
                             </label>
 
@@ -469,7 +501,7 @@ export default function PublicBookingPage() {
 
                           <div className="picker-section">
                             <label className="input-section-label">
-                              <Clock size={16} color="#FF5B6E" />
+                              <Clock size={16} color={getIconColor('primary')} />
                               <span>AVAILABLE TIME SLOTS</span>
                             </label>
 
@@ -676,7 +708,7 @@ export default function PublicBookingPage() {
               </div>
 
               <div className="card-footer">
-                <Sparkles size={14} color={pageTheme === 'purple_glass' ? '#7C4DFF' : '#FF4D5A'} />
+                <Sparkles size={14} color={getIconColor('primary')} />
                 <span>Powered by <strong>SmileSync</strong></span>
               </div>
             </div>
@@ -686,7 +718,7 @@ export default function PublicBookingPage() {
           <div className="trust-badges-row">
             <div className="trust-badge-item">
               <div className="badge-icon-box">
-                <ShieldCheck size={20} color={pageTheme === 'purple_glass' ? '#16C7B7' : '#FF4D5A'} />
+                <ShieldCheck size={20} color={getIconColor('secondary')} />
               </div>
               <div>
                 <h4 className="badge-title">Instant Slot Reserve</h4>
@@ -696,7 +728,7 @@ export default function PublicBookingPage() {
 
             <div className="trust-badge-item">
               <div className="badge-icon-box">
-                <Stethoscope size={20} color={pageTheme === 'purple_glass' ? '#7C4DFF' : '#FF4D5A'} />
+                <Stethoscope size={20} color={getIconColor('primary')} />
               </div>
               <div>
                 <h4 className="badge-title">Certified Specialists</h4>
@@ -706,7 +738,7 @@ export default function PublicBookingPage() {
 
             <div className="trust-badge-item">
               <div className="badge-icon-box">
-                <Award size={20} color={pageTheme === 'purple_glass' ? '#FF9F1C' : '#FF4D5A'} />
+                <Award size={20} color={getIconColor('accent')} />
               </div>
               <div>
                 <h4 className="badge-title">Confidential & Secure</h4>
@@ -735,7 +767,7 @@ export default function PublicBookingPage() {
           <div className="features-grid">
             <div className="gsap-feature-card feature-card">
               <div className="feature-icon-wrapper">
-                <Clock size={24} color={pageTheme === 'purple_glass' ? '#16C7B7' : '#FF4D5A'} />
+                <Clock size={24} color={getIconColor('secondary')} />
               </div>
               <h3 className="feature-h3">24/7 Smart Booking</h3>
               <p className="feature-p">
@@ -745,7 +777,7 @@ export default function PublicBookingPage() {
 
             <div className="gsap-feature-card feature-card">
               <div className="feature-icon-wrapper">
-                <ShieldCheck size={24} color={pageTheme === 'purple_glass' ? '#7C4DFF' : '#FF4D5A'} />
+                <ShieldCheck size={24} color={getIconColor('primary')} />
               </div>
               <h3 className="feature-h3">Sterile & Safe Standard</h3>
               <p className="feature-p">
@@ -755,7 +787,7 @@ export default function PublicBookingPage() {
 
             <div className="gsap-feature-card feature-card">
               <div className="feature-icon-wrapper">
-                <Award size={24} color={pageTheme === 'purple_glass' ? '#FF9F1C' : '#FF4D5A'} />
+                <Award size={24} color={getIconColor('accent')} />
               </div>
               <h3 className="feature-h3">Experienced Doctors</h3>
               <p className="feature-p">
@@ -775,7 +807,7 @@ export default function PublicBookingPage() {
               {/* Card Header & Badge */}
               <div className="about-header-row">
                 <div className="about-badge-icon">
-                  <Building2 size={20} color={pageTheme === 'purple_glass' ? '#16C7B7' : '#FF4D5A'} />
+                  <Building2 size={20} color={getIconColor('secondary')} />
                 </div>
                 <div className="about-title-group">
                   <div className="section-label" style={{ marginBottom: '4px' }}>
@@ -799,7 +831,7 @@ export default function PublicBookingPage() {
                   {clinicAddress && (
                     <div className="about-info-pill">
                       <div className="pill-icon-wrapper teal">
-                        <MapPin size={18} color={pageTheme === 'purple_glass' ? '#16C7B7' : '#FF4D5A'} />
+                        <MapPin size={18} color={getIconColor('secondary')} />
                       </div>
                       <div className="pill-text-group">
                         <span className="pill-label">Clinic Location</span>
@@ -811,7 +843,7 @@ export default function PublicBookingPage() {
                   {clinicPhone && (
                     <div className="about-info-pill">
                       <div className="pill-icon-wrapper purple">
-                        <Phone size={18} color={pageTheme === 'purple_glass' ? '#7C4DFF' : '#FF4D5A'} />
+                        <Phone size={18} color={getIconColor('primary')} />
                       </div>
                       <div className="pill-text-group">
                         <span className="pill-label">Direct Contact</span>
@@ -839,7 +871,7 @@ export default function PublicBookingPage() {
           <div className="footer-top-content">
             <div className="footer-clinic-brand">
               <div className="footer-clinic-icon">
-                <Sparkles size={22} color="#FFFFFF" />
+                <Sparkles size={22} color={pageTheme === 'grass_lime' ? '#0A481B' : pageTheme === 'neo_brutalist' ? '#000000' : '#FFFFFF'} />
               </div>
               <h2 className="footer-clinic-name">{clinicName}</h2>
             </div>
@@ -865,7 +897,7 @@ export default function PublicBookingPage() {
 
       {/* Styles */}
       <style dangerouslySetInnerHTML={{__html: `
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Oswald:wght@500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=Poppins:wght@400;500;600;700;800&display=swap');
 
         :root {
           --color-primary: #5B21F5;
@@ -881,6 +913,40 @@ export default function PublicBookingPage() {
           --color-accent-orange: #FF9F1C;
           --color-accent-teal: #16C7B7;
           --color-bg: #0A031B;
+          --font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+        }
+
+        .theme-neo-brutalist {
+          --color-primary: #000000;
+          --color-secondary: #111111;
+          --color-accent-lime: #D9FE0B;
+          --color-bg: #FFFFFF;
+          --color-surface: #FFFFFF;
+          --color-surface-elevated: #EEEEEE;
+          --color-surface-gray: #D9D9D9;
+          --color-light-gray: #EEEEEE;
+          --color-text-primary: #080808;
+          --color-text-secondary: #4A4A4A;
+          --color-muted: #8A8A8A;
+          --color-border: #000000;
+          --color-border-gray: #BDBDBD;
+          --font-family: 'Inter', -apple-system, sans-serif;
+        }
+
+        .theme-grass-lime {
+          --color-primary: #0A481B;
+          --color-secondary: #063512;
+          --color-accent-pear: #A7E85B;
+          --color-accent-lime: #C5FF32;
+          --color-pale-green: #D9F0C4;
+          --color-bg: #F1F3EA;
+          --color-surface: #F8FAF4;
+          --color-surface-elevated: #E8EDE0;
+          --color-text-primary: #0A481B;
+          --color-text-secondary: #4A6B50;
+          --color-muted: #78907C;
+          --color-border: #0A481B;
+          --color-border-subtle: #D9F0C4;
           --font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
         }
 
@@ -1431,18 +1497,24 @@ export default function PublicBookingPage() {
         .header-container {
           max-width: 1440px;
           margin: 0 auto;
-          padding: 0 80px;
+          padding: 0 40px;
           display: flex;
           justify-content: space-between;
           align-items: center;
+          gap: 24px;
+          box-sizing: border-box;
+          width: 100%;
         }
-        @media (max-width: 1024px) { .header-container { padding: 0 48px; } }
-        @media (max-width: 640px) { .header-container { padding: 0 24px; } }
+        @media (max-width: 1024px) { .header-container { padding: 0 28px; gap: 16px; } }
+        @media (max-width: 640px) { .header-container { padding: 0 16px; gap: 12px; } }
 
         .brand-logo {
           display: flex;
           align-items: center;
           gap: 12px;
+          min-width: 0;
+          flex: 1 1 auto;
+          overflow: hidden;
         }
         .brand-title {
           font-family: var(--font-family);
@@ -1454,13 +1526,18 @@ export default function PublicBookingPage() {
           -webkit-background-clip: text;
           -webkit-text-fill-color: transparent;
           transition: transform 0.2s ease, opacity 0.2s ease;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          max-width: 100%;
         }
         .brand-title:hover {
           opacity: 0.9;
         }
 
         .header-clinic-badge {
-          display: flex;
+          flex-shrink: 0;
+          display: inline-flex;
           align-items: center;
           gap: 9px;
           background: rgba(255, 255, 255, 0.03);
@@ -1470,6 +1547,7 @@ export default function PublicBookingPage() {
           backdrop-filter: blur(12px);
           -webkit-backdrop-filter: blur(12px);
           transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+          white-space: nowrap;
         }
         .header-clinic-badge:hover {
           border-color: rgba(255, 77, 90, 0.35);
@@ -2327,6 +2405,1561 @@ export default function PublicBookingPage() {
           -webkit-user-select: none;
           white-space: nowrap;
           z-index: 0;
+        }
+
+        /* ══════════════════════════════════════════════════════════════
+           EDITORIAL NEO-BRUTALIST PRESET (POSTER & NEON LIME)
+           • Palette:
+             Primary Black: #000000 | Secondary Dark: #111111 | Background White: #FFFFFF
+             Surface Gray: #D9D9D9  | Light Gray: #EEEEEE     | Text Dark: #080808
+             Muted Gray: #8A8A8A    | Border Gray: #BDBDBD    | Accent Neon Lime: #D9FE0B
+           • Typography:
+             Hero/Display: Oswald 900 uppercase tight line-height
+             Body: Inter 400-600
+           • Layout: Editorial poster composition, 0-4px square corners, 1-2px crisp borders
+        ══════════════════════════════════════════════════════════════ */
+        .theme-neo-brutalist {
+          background-color: #FFFFFF !important;
+          color: #080808;
+          font-family: 'Inter', sans-serif;
+          background-image: radial-gradient(#000000 0.75px, transparent 0.75px);
+          background-size: 28px 28px;
+        }
+
+        .theme-neo-brutalist .glow-bg {
+          display: none !important;
+        }
+
+        .theme-neo-brutalist .content-container {
+          max-width: 1400px;
+          padding: 0 32px;
+        }
+
+        @media (max-width: 768px) {
+          .theme-neo-brutalist .content-container {
+            padding: 0 16px;
+          }
+        }
+
+        /* Editorial Header */
+        .theme-neo-brutalist .page-header {
+          background: #FFFFFF;
+          border-bottom: 2px solid #000000;
+          backdrop-filter: none;
+          -webkit-backdrop-filter: none;
+          box-shadow: 0 2px 0 #000000;
+          padding: 14px 0;
+          position: sticky;
+          top: 0;
+          z-index: 100;
+        }
+
+        .theme-neo-brutalist .header-container {
+          max-width: 1400px;
+          margin: 0 auto;
+          padding: 0 32px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 24px;
+          box-sizing: border-box;
+          width: 100%;
+        }
+
+        @media (max-width: 768px) {
+          .theme-neo-brutalist .header-container {
+            padding: 0 16px;
+            gap: 12px;
+          }
+        }
+
+        .theme-neo-brutalist .brand-logo {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          min-width: 0;
+          flex: 1 1 auto;
+          overflow: hidden;
+        }
+
+        .theme-neo-brutalist .brand-title {
+          font-family: 'Oswald', sans-serif;
+          font-size: clamp(18px, 2.8vw, 28px);
+          font-weight: 900;
+          letter-spacing: -0.02em;
+          text-transform: uppercase;
+          color: #000000;
+          background: none;
+          -webkit-background-clip: unset;
+          -webkit-text-fill-color: #000000;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          max-width: 100%;
+          line-height: 1.2;
+        }
+
+        .theme-neo-brutalist .header-clinic-badge {
+          flex-shrink: 0;
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          background: #D9FE0B;
+          border: 2px solid #000000;
+          border-radius: 2px;
+          box-shadow: 3px 3px 0px #000000;
+          padding: 6px 14px;
+          transition: all 0.15s ease;
+          white-space: nowrap;
+        }
+
+        .theme-neo-brutalist .header-clinic-badge:hover {
+          transform: translate(-2px, -2px);
+          box-shadow: 5px 5px 0px #000000;
+          background: #D9FE0B;
+        }
+
+        .theme-neo-brutalist .live-dot {
+          background-color: #000000;
+          box-shadow: none;
+          width: 8px;
+          height: 8px;
+          flex-shrink: 0;
+        }
+
+        .theme-neo-brutalist .clinic-badge-text {
+          font-family: 'Oswald', sans-serif;
+          font-weight: 800;
+          font-size: 13px;
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+          color: #000000;
+          white-space: nowrap;
+        }
+
+        /* Marquee Ribbon */
+        .theme-neo-brutalist .marquee-banner {
+          display: block;
+          background: #D9FE0B;
+          border-top: 2px solid #000000;
+          border-bottom: 2px solid #000000;
+          padding: 12px 0;
+        }
+
+        .theme-neo-brutalist .marquee-item {
+          font-family: 'Oswald', sans-serif;
+          font-weight: 900;
+          font-size: 17px;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          color: #000000;
+          gap: 16px;
+        }
+
+        .theme-neo-brutalist .marquee-star {
+          color: #000000;
+          fill: #000000;
+        }
+
+        /* Hero Section */
+        .theme-neo-brutalist .centered-hero-head {
+          max-width: 1040px;
+          margin: 70px auto 48px auto;
+          text-align: center;
+        }
+
+        .theme-neo-brutalist .section-label {
+          font-family: 'Inter', sans-serif;
+          font-size: 13px;
+          font-weight: 800;
+          letter-spacing: 0.18em;
+          text-transform: uppercase;
+          color: #080808;
+        }
+
+        .theme-neo-brutalist .label-line {
+          width: 36px;
+          height: 2px;
+          background: #000000;
+        }
+
+        .theme-neo-brutalist .hero-h1 {
+          font-family: 'Oswald', sans-serif;
+          font-size: clamp(72px, 10.5vw, 150px);
+          font-weight: 900;
+          line-height: 0.88;
+          letter-spacing: -0.04em;
+          text-transform: uppercase;
+          color: #000000;
+          margin-bottom: 24px;
+        }
+
+        .theme-neo-brutalist .highlight-text-glow {
+          background: #D9FE0B;
+          color: #000000;
+          display: inline-block;
+          padding: 2px 16px;
+          margin-top: 6px;
+          border: 2px solid #000000;
+          box-shadow: 6px 6px 0px #000000;
+          -webkit-background-clip: unset;
+          -webkit-text-fill-color: #000000;
+          text-shadow: none;
+          filter: none;
+        }
+
+        .theme-neo-brutalist .hero-body {
+          font-family: 'Inter', sans-serif;
+          font-size: 19px;
+          font-weight: 500;
+          line-height: 1.6;
+          color: #080808;
+          max-width: 700px;
+          margin: 24px auto 0 auto;
+        }
+
+        /* Centered Booking Card */
+        .theme-neo-brutalist .centered-card-wrapper {
+          max-width: 680px;
+          margin: 0 auto 70px auto;
+        }
+
+        .theme-neo-brutalist .booking-card {
+          background: #FFFFFF;
+          backdrop-filter: none;
+          -webkit-backdrop-filter: none;
+          border: 2px solid #000000;
+          border-radius: 2px;
+          box-shadow: 8px 8px 0px #000000;
+          overflow: hidden;
+        }
+
+        .theme-neo-brutalist .card-header {
+          background: #EEEEEE;
+          border-bottom: 2px solid #000000;
+          padding: 26px 32px 22px 32px;
+        }
+
+        .theme-neo-brutalist .card-title {
+          font-family: 'Oswald', sans-serif;
+          font-size: 28px;
+          font-weight: 900;
+          text-transform: uppercase;
+          letter-spacing: -0.02em;
+          color: #000000;
+        }
+
+        .theme-neo-brutalist .card-subtitle {
+          font-family: 'Inter', sans-serif;
+          font-size: 14px;
+          font-weight: 500;
+          color: #4A4A4A;
+        }
+
+        .theme-neo-brutalist .step-pill {
+          width: 32px;
+          height: 32px;
+          border-radius: 2px;
+          background: #FFFFFF;
+          border: 2px solid #000000;
+          color: #000000;
+          font-family: 'Oswald', sans-serif;
+          font-weight: 900;
+          font-size: 15px;
+          box-shadow: 2px 2px 0px #000000;
+        }
+
+        .theme-neo-brutalist .step-pill.active {
+          background: #D9FE0B;
+          color: #000000;
+          border-color: #000000;
+          box-shadow: 3px 3px 0px #000000;
+        }
+
+        .theme-neo-brutalist .step-pill.completed {
+          background: #000000;
+          color: #D9FE0B;
+          border-color: #000000;
+        }
+
+        .theme-neo-brutalist .step-connector {
+          width: 20px;
+          height: 2px;
+          background: #000000;
+        }
+
+        .theme-neo-brutalist .card-body {
+          padding: 32px;
+          background: #FFFFFF;
+        }
+
+        /* Section Picker Labels */
+        .theme-neo-brutalist .input-section-label {
+          font-family: 'Oswald', sans-serif;
+          font-size: 15px;
+          font-weight: 900;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          color: #000000;
+        }
+
+        /* Date picker chips */
+        .theme-neo-brutalist .date-card-btn {
+          width: 76px;
+          padding: 14px 0;
+          background: #EEEEEE;
+          border: 1.5px solid #000000;
+          border-radius: 2px;
+          color: #080808;
+          box-shadow: 2px 2px 0px #000000;
+          transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .theme-neo-brutalist .date-card-btn:hover {
+          background: #D9D9D9;
+          transform: translate(-2px, -2px);
+          box-shadow: 4px 4px 0px #000000;
+        }
+
+        .theme-neo-brutalist .date-card-btn.selected {
+          background: #D9FE0B;
+          color: #000000;
+          border: 2px solid #000000;
+          box-shadow: 4px 4px 0px #000000;
+          transform: translate(-2px, -2px);
+        }
+
+        .theme-neo-brutalist .date-day-name {
+          font-family: 'Inter', sans-serif;
+          font-size: 11px;
+          font-weight: 800;
+          text-transform: uppercase;
+          color: #080808;
+        }
+
+        .theme-neo-brutalist .date-num {
+          font-family: 'Oswald', sans-serif;
+          font-size: 24px;
+          font-weight: 900;
+          color: #000000;
+          line-height: 1;
+          margin: 4px 0;
+        }
+
+        .theme-neo-brutalist .date-month {
+          font-family: 'Inter', sans-serif;
+          font-size: 11px;
+          font-weight: 700;
+          text-transform: uppercase;
+          color: #4A4A4A;
+        }
+
+        /* Time slot buttons */
+        .theme-neo-brutalist .slot-card-btn {
+          padding: 12px 14px;
+          background: #FFFFFF;
+          border: 1.5px solid #000000;
+          border-radius: 2px;
+          color: #080808;
+          font-family: 'Oswald', sans-serif;
+          font-size: 16px;
+          font-weight: 700;
+          box-shadow: 2px 2px 0px #000000;
+          transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .theme-neo-brutalist .slot-card-btn:hover {
+          background: #EEEEEE;
+          transform: translate(-2px, -2px);
+          box-shadow: 4px 4px 0px #000000;
+        }
+
+        .theme-neo-brutalist .slot-card-btn.selected {
+          background: #000000;
+          color: #D9FE0B;
+          border: 2px solid #000000;
+          box-shadow: 4px 4px 0px #D9FE0B;
+          transform: translate(-2px, -2px);
+        }
+
+        .theme-neo-brutalist .slot-check-icon {
+          color: #D9FE0B;
+        }
+
+        /* Form Inputs */
+        .theme-neo-brutalist .field-label {
+          font-family: 'Inter', sans-serif;
+          font-size: 13px;
+          font-weight: 800;
+          text-transform: uppercase;
+          letter-spacing: 0.05em;
+          color: #080808;
+        }
+
+        .theme-neo-brutalist .custom-input {
+          background: #FFFFFF;
+          border: 1.5px solid #000000;
+          border-radius: 2px;
+          color: #080808;
+          font-family: 'Inter', sans-serif;
+          font-size: 15px;
+          font-weight: 500;
+          box-shadow: 2px 2px 0px #000000;
+        }
+
+        .theme-neo-brutalist .custom-input:focus {
+          border-color: #000000;
+          box-shadow: 4px 4px 0px #D9FE0B;
+          outline: none;
+        }
+
+        .theme-neo-brutalist .select-option {
+          background: #FFFFFF;
+          color: #080808;
+        }
+
+        .theme-neo-brutalist .slot-recap-banner {
+          background: #D9FE0B;
+          border: 2px solid #000000;
+          border-radius: 2px;
+          padding: 14px 18px;
+          box-shadow: 4px 4px 0px #000000;
+        }
+
+        .theme-neo-brutalist .recap-label {
+          font-family: 'Oswald', sans-serif;
+          font-size: 12px;
+          font-weight: 800;
+          letter-spacing: 0.1em;
+          text-transform: uppercase;
+          color: #000000;
+        }
+
+        .theme-neo-brutalist .recap-value {
+          font-family: 'Oswald', sans-serif;
+          font-size: 18px;
+          font-weight: 900;
+          color: #000000;
+        }
+
+        .theme-neo-brutalist .recap-tag {
+          font-family: 'Oswald', sans-serif;
+          font-weight: 900;
+          font-size: 12px;
+          background: #000000;
+          color: #D9FE0B;
+          border-radius: 2px;
+          padding: 4px 10px;
+          border: 1px solid #000000;
+          text-transform: uppercase;
+        }
+
+        .theme-neo-brutalist .back-btn {
+          font-family: 'Inter', sans-serif;
+          font-weight: 700;
+          color: #080808;
+          text-transform: uppercase;
+          letter-spacing: 0.05em;
+        }
+
+        .theme-neo-brutalist .back-btn:hover {
+          color: #000000;
+          text-decoration: underline;
+        }
+
+        /* Buttons */
+        .theme-neo-brutalist .btn-pill.btn-primary {
+          background: #000000;
+          color: #D9FE0B;
+          border: 2px solid #000000;
+          border-radius: 2px;
+          font-family: 'Oswald', sans-serif;
+          font-size: 18px;
+          font-weight: 900;
+          text-transform: uppercase;
+          letter-spacing: 0.05em;
+          padding: 18px;
+          box-shadow: 4px 4px 0px #D9FE0B;
+          transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .theme-neo-brutalist .btn-pill.btn-primary:hover:not(.disabled) {
+          background: #D9FE0B;
+          color: #000000;
+          box-shadow: 6px 6px 0px #000000;
+          transform: translate(-3px, -3px);
+        }
+
+        .theme-neo-brutalist .btn-pill.btn-primary.disabled {
+          background: #EEEEEE;
+          color: #8A8A8A;
+          border: 1.5px solid #BDBDBD;
+          box-shadow: none;
+        }
+
+        .theme-neo-brutalist .card-footer {
+          background: #EEEEEE;
+          border-top: 2px solid #000000;
+          color: #000000;
+          font-family: 'Inter', sans-serif;
+          font-weight: 600;
+        }
+
+        /* Success & Expiration States */
+        .theme-neo-brutalist .success-icon-bloom {
+          background: #D9FE0B;
+          border: 2px solid #000000;
+          border-radius: 2px;
+          box-shadow: 5px 5px 0px #000000;
+        }
+
+        .theme-neo-brutalist .success-headline {
+          font-family: 'Oswald', sans-serif;
+          font-size: 36px;
+          font-weight: 900;
+          text-transform: uppercase;
+          color: #000000;
+        }
+
+        .theme-neo-brutalist .receipt-card {
+          background: #EEEEEE;
+          border: 2px solid #000000;
+          border-radius: 2px;
+          box-shadow: 5px 5px 0px #000000;
+        }
+
+        .theme-neo-brutalist .receipt-key {
+          font-family: 'Inter', sans-serif;
+          font-weight: 700;
+          color: #4A4A4A;
+          text-transform: uppercase;
+          font-size: 12px;
+        }
+
+        .theme-neo-brutalist .receipt-val {
+          font-family: 'Oswald', sans-serif;
+          font-weight: 800;
+          font-size: 16px;
+          color: #000000;
+        }
+
+        .theme-neo-brutalist .receipt-val.highlight-val {
+          color: #000000;
+          background: #D9FE0B;
+          padding: 2px 8px;
+          border: 1px solid #000000;
+        }
+
+        .theme-neo-brutalist .btn-pill.btn-secondary {
+          background: #FFFFFF;
+          color: #000000;
+          border: 2px solid #000000;
+          border-radius: 2px;
+          font-family: 'Oswald', sans-serif;
+          font-weight: 900;
+          font-size: 16px;
+          text-transform: uppercase;
+          box-shadow: 4px 4px 0px #000000;
+        }
+
+        .theme-neo-brutalist .btn-pill.btn-secondary:hover {
+          background: #EEEEEE;
+          transform: translate(-2px, -2px);
+          box-shadow: 6px 6px 0px #000000;
+        }
+
+        /* Trust Badges Row */
+        .theme-neo-brutalist .trust-badge-item {
+          background: #FFFFFF;
+          border: 2px solid #000000;
+          border-radius: 2px;
+          box-shadow: 4px 4px 0px #000000;
+          padding: 18px 22px;
+          transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .theme-neo-brutalist .trust-badge-item:hover {
+          transform: translate(-2px, -2px);
+          box-shadow: 6px 6px 0px #000000;
+        }
+
+        .theme-neo-brutalist .badge-icon-box {
+          background: #D9FE0B;
+          border: 1.5px solid #000000;
+          border-radius: 2px;
+          color: #000000;
+        }
+
+        .theme-neo-brutalist .badge-title {
+          font-family: 'Oswald', sans-serif;
+          font-size: 18px;
+          font-weight: 900;
+          text-transform: uppercase;
+          color: #000000;
+        }
+
+        .theme-neo-brutalist .badge-desc {
+          font-family: 'Inter', sans-serif;
+          font-size: 13px;
+          font-weight: 500;
+          color: #4A4A4A;
+        }
+
+        /* Features Section */
+        .theme-neo-brutalist .features-section {
+          background: #EEEEEE;
+          border-top: 2px solid #000000;
+          border-bottom: 2px solid #000000;
+          padding: 120px 0;
+        }
+
+        .theme-neo-brutalist .section-h2 {
+          font-family: 'Oswald', sans-serif;
+          font-size: clamp(48px, 7vw, 92px);
+          font-weight: 900;
+          line-height: 0.92;
+          letter-spacing: -0.03em;
+          text-transform: uppercase;
+          color: #000000;
+        }
+
+        .theme-neo-brutalist .feature-card {
+          background: #FFFFFF;
+          border: 2px solid #000000;
+          border-radius: 2px;
+          box-shadow: 6px 6px 0px #000000;
+          padding: 36px 30px;
+          transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .theme-neo-brutalist .feature-card:hover {
+          transform: translate(-3px, -3px);
+          box-shadow: 9px 9px 0px #000000;
+          border-color: #000000;
+        }
+
+        .theme-neo-brutalist .feature-icon-wrapper {
+          width: 52px;
+          height: 52px;
+          background: #D9FE0B;
+          border: 2px solid #000000;
+          border-radius: 2px;
+          margin-bottom: 20px;
+          color: #000000;
+        }
+
+        .theme-neo-brutalist .feature-h3 {
+          font-family: 'Oswald', sans-serif;
+          font-size: 24px;
+          font-weight: 900;
+          text-transform: uppercase;
+          color: #000000;
+          margin: 0 0 12px 0;
+        }
+
+        .theme-neo-brutalist .feature-p {
+          font-family: 'Inter', sans-serif;
+          font-size: 15px;
+          font-weight: 400;
+          color: #4A4A4A;
+          line-height: 1.6;
+        }
+
+        /* About Clinic Section */
+        .theme-neo-brutalist .about-clinic-section {
+          padding: 100px 0;
+        }
+
+        .theme-neo-brutalist .about-clinic-card {
+          background: #FFFFFF;
+          border: 2px solid #000000;
+          border-radius: 2px;
+          box-shadow: 8px 8px 0px #000000;
+          padding: 48px;
+        }
+
+        .theme-neo-brutalist .about-badge-icon {
+          background: #D9FE0B;
+          border: 2px solid #000000;
+          border-radius: 2px;
+          color: #000000;
+        }
+
+        .theme-neo-brutalist .about-h3 {
+          font-family: 'Oswald', sans-serif;
+          font-size: clamp(28px, 4vw, 44px);
+          font-weight: 900;
+          text-transform: uppercase;
+          color: #000000;
+        }
+
+        .theme-neo-brutalist .about-description {
+          font-family: 'Inter', sans-serif;
+          font-size: 17px;
+          font-weight: 400;
+          color: #080808;
+          line-height: 1.7;
+        }
+
+        .theme-neo-brutalist .about-info-pill {
+          background: #EEEEEE;
+          border: 1.5px solid #000000;
+          border-radius: 2px;
+          box-shadow: 3px 3px 0px #000000;
+        }
+
+        .theme-neo-brutalist .about-info-pill .pill-icon-wrapper {
+          background: #D9FE0B;
+          border: 1.5px solid #000000;
+          border-radius: 2px;
+          color: #000000;
+        }
+
+        .theme-neo-brutalist .pill-label {
+          font-family: 'Inter', sans-serif;
+          font-size: 11px;
+          font-weight: 800;
+          text-transform: uppercase;
+          color: #4A4A4A;
+          letter-spacing: 0.08em;
+        }
+
+        .theme-neo-brutalist .pill-value {
+          font-family: 'Oswald', sans-serif;
+          font-size: 16px;
+          font-weight: 700;
+          color: #000000;
+        }
+
+        /* Footer */
+        .theme-neo-brutalist .stripe-booking-footer {
+          background: #000000;
+          border-top: 2px solid #000000;
+          color: #FFFFFF;
+        }
+
+        .theme-neo-brutalist .footer-clinic-icon {
+          background: #D9FE0B;
+          border: 2px solid #000000;
+          border-radius: 2px;
+          color: #000000;
+        }
+
+        .theme-neo-brutalist .footer-clinic-name {
+          font-family: 'Oswald', sans-serif;
+          font-size: 38px;
+          font-weight: 900;
+          text-transform: uppercase;
+          letter-spacing: -0.02em;
+          color: #FFFFFF;
+        }
+
+        .theme-neo-brutalist .footer-description {
+          font-family: 'Inter', sans-serif;
+          font-size: 16px;
+          font-weight: 400;
+          color: #D9D9D9;
+        }
+
+        .theme-neo-brutalist .footer-divider {
+          background: #333333;
+        }
+
+        .theme-neo-brutalist .footer-copyright {
+          font-family: 'Inter', sans-serif;
+          font-size: 14px;
+          color: #8A8A8A;
+        }
+
+        .theme-neo-brutalist .footer-legal-links {
+          font-family: 'Inter', sans-serif;
+          font-size: 14px;
+          color: #8A8A8A;
+        }
+
+        .theme-neo-brutalist .footer-link {
+          color: #D9FE0B;
+          text-transform: uppercase;
+          font-weight: 700;
+          letter-spacing: 0.05em;
+        }
+
+        .theme-neo-brutalist .footer-link:hover {
+          color: #FFFFFF;
+        }
+
+        .theme-neo-brutalist .footer-bg-text {
+          font-family: 'Oswald', sans-serif;
+          font-weight: 900;
+          font-size: clamp(90px, 16vw, 240px);
+          line-height: 0.75;
+          letter-spacing: -0.04em;
+          color: #FFFFFF;
+          opacity: 0.07;
+        }
+
+        /* ══════════════════════════════════════════════════════════════
+           GRASS & PEAR EDITORIAL PRESET (FINTECH / BOTANICAL LIME)
+           • Palette:
+             Primary / Grass: #0A481B | Deep Green: #063512 | Secondary / Pear: #A7E85B
+             Lime: #C5FF32           | Pale Green: #D9F0C4 | Background / Cloud: #F1F3EA
+             Surface: #F8FAF4        | Text: #0A481B       | Muted Text: #78907C
+             Border: #0A481B
+           • Typography: Plus Jakarta Sans (500–700 weights, geometric & clean)
+           • Radii: 999px pills, 20-32px floating device cards, 1.5-2px borders
+        ══════════════════════════════════════════════════════════════ */
+        .theme-grass-lime {
+          background-color: #F1F3EA !important;
+          color: #0A481B;
+          font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+          background-image: radial-gradient(rgba(10, 72, 27, 0.08) 1px, transparent 1px);
+          background-size: 32px 32px;
+        }
+
+        .theme-grass-lime .glow-bg {
+          display: none !important;
+        }
+
+        .theme-grass-lime .content-container {
+          max-width: 1400px;
+          padding: 0 40px;
+        }
+
+        @media (max-width: 768px) {
+          .theme-grass-lime .content-container {
+            padding: 0 20px;
+          }
+        }
+
+        /* Editorial Header */
+        .theme-grass-lime .page-header {
+          background: rgba(241, 243, 234, 0.94);
+          border-bottom: 1.5px solid #0A481B;
+          backdrop-filter: blur(16px);
+          -webkit-backdrop-filter: blur(16px);
+          padding: 14px 0;
+          position: sticky;
+          top: 0;
+          z-index: 100;
+        }
+
+        .theme-grass-lime .header-container {
+          max-width: 1400px;
+          margin: 0 auto;
+          padding: 0 40px;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 24px;
+          box-sizing: border-box;
+          width: 100%;
+        }
+
+        @media (max-width: 768px) {
+          .theme-grass-lime .header-container {
+            padding: 0 20px;
+            gap: 12px;
+          }
+        }
+
+        .theme-grass-lime .brand-logo {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          min-width: 0;
+          flex: 1 1 auto;
+          overflow: hidden;
+        }
+
+        .theme-grass-lime .brand-title {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: clamp(20px, 2.5vw, 26px);
+          font-weight: 700;
+          letter-spacing: -0.03em;
+          color: #0A481B;
+          background: none;
+          -webkit-background-clip: unset;
+          -webkit-text-fill-color: #0A481B;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          max-width: 100%;
+          line-height: 1.2;
+        }
+
+        .theme-grass-lime .header-clinic-badge {
+          flex-shrink: 0;
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          background: #C5FF32;
+          border: 1.5px solid #0A481B;
+          border-radius: 999px;
+          padding: 8px 18px;
+          transition: all 0.2s ease;
+          white-space: nowrap;
+          box-shadow: 0 2px 8px rgba(10, 72, 27, 0.08);
+        }
+
+        .theme-grass-lime .header-clinic-badge:hover {
+          background: #A7E85B;
+          transform: scale(1.02);
+        }
+
+        .theme-grass-lime .live-dot {
+          background-color: #0A481B;
+          box-shadow: 0 0 8px #0A481B;
+          width: 8px;
+          height: 8px;
+          flex-shrink: 0;
+        }
+
+        .theme-grass-lime .clinic-badge-text {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-weight: 700;
+          font-size: 13px;
+          letter-spacing: 0.04em;
+          color: #0A481B;
+          text-transform: uppercase;
+          white-space: nowrap;
+        }
+
+        /* Marquee Ribbon */
+        .theme-grass-lime .marquee-banner {
+          display: block;
+          background: #C5FF32;
+          border-top: 1.5px solid #0A481B;
+          border-bottom: 1.5px solid #0A481B;
+          padding: 12px 0;
+        }
+
+        .theme-grass-lime .marquee-item {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-weight: 700;
+          font-size: 15px;
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+          color: #0A481B;
+          gap: 16px;
+        }
+
+        .theme-grass-lime .marquee-star {
+          color: #0A481B;
+          fill: #0A481B;
+        }
+
+        /* Hero Head */
+        .theme-grass-lime .centered-hero-head {
+          max-width: 960px;
+          margin: 70px auto 48px auto;
+          text-align: center;
+        }
+
+        .theme-grass-lime .section-label {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 13px;
+          font-weight: 700;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .label-line {
+          width: 32px;
+          height: 2px;
+          background: #0A481B;
+        }
+
+        .theme-grass-lime .hero-h1 {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: clamp(48px, 6.5vw, 84px);
+          font-weight: 600;
+          line-height: 1.02;
+          letter-spacing: -0.04em;
+          color: #0A481B;
+          margin-bottom: 24px;
+        }
+
+        .theme-grass-lime .highlight-text-glow {
+          background: #C5FF32;
+          color: #0A481B;
+          display: inline-block;
+          padding: 4px 22px;
+          margin-top: 4px;
+          border: 1.5px solid #0A481B;
+          border-radius: 999px;
+          -webkit-background-clip: unset;
+          -webkit-text-fill-color: #0A481B;
+          text-shadow: none;
+          filter: none;
+          box-shadow: 0 4px 16px rgba(10, 72, 27, 0.08);
+        }
+
+        .theme-grass-lime .hero-body {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 19px;
+          font-weight: 400;
+          line-height: 1.6;
+          color: #4A6B50;
+          max-width: 680px;
+          margin: 24px auto 0 auto;
+        }
+
+        /* Booking Device Card */
+        .theme-grass-lime .centered-card-wrapper {
+          max-width: 680px;
+          margin: 0 auto 70px auto;
+        }
+
+        .theme-grass-lime .booking-card {
+          background: #F8FAF4;
+          border: 2px solid #0A481B;
+          border-radius: 32px;
+          box-shadow: 0 25px 60px rgba(10, 72, 27, 0.09), 0 2px 10px rgba(10, 72, 27, 0.04);
+          overflow: hidden;
+        }
+
+        .theme-grass-lime .card-header {
+          background: #F1F3EA;
+          border-bottom: 1.5px solid #0A481B;
+          padding: 26px 32px 22px 32px;
+        }
+
+        .theme-grass-lime .card-title {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 24px;
+          font-weight: 700;
+          letter-spacing: -0.02em;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .card-subtitle {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 14px;
+          color: #78907C;
+          margin-top: 4px;
+        }
+
+        .theme-grass-lime .step-pill {
+          width: 32px;
+          height: 32px;
+          border-radius: 999px;
+          background: #F8FAF4;
+          border: 1.5px solid #0A481B;
+          color: #0A481B;
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-weight: 700;
+          font-size: 14px;
+        }
+
+        .theme-grass-lime .step-pill.active {
+          background: #C5FF32;
+          color: #0A481B;
+          border-color: #0A481B;
+          box-shadow: 0 2px 10px rgba(10, 72, 27, 0.12);
+        }
+
+        .theme-grass-lime .step-pill.completed {
+          background: #0A481B;
+          color: #C5FF32;
+          border-color: #0A481B;
+        }
+
+        .theme-grass-lime .step-connector {
+          width: 20px;
+          height: 2px;
+          background: #0A481B;
+        }
+
+        .theme-grass-lime .card-body {
+          padding: 32px;
+          background: #F8FAF4;
+        }
+
+        /* Section Picker Labels */
+        .theme-grass-lime .input-section-label {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 13px;
+          font-weight: 700;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          color: #0A481B;
+        }
+
+        /* Date picker chips */
+        .theme-grass-lime .date-card-btn {
+          width: 76px;
+          padding: 16px 0;
+          background: #F1F3EA;
+          border: 1.5px solid #0A481B;
+          border-radius: 22px;
+          color: #0A481B;
+          transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .theme-grass-lime .date-card-btn:hover {
+          background: #D9F0C4;
+          transform: translateY(-2px);
+        }
+
+        .theme-grass-lime .date-card-btn.selected {
+          background: #C5FF32;
+          color: #0A481B;
+          font-weight: 700;
+          border: 2px solid #0A481B;
+          box-shadow: 0 4px 14px rgba(10, 72, 27, 0.15);
+          transform: translateY(-2px) scale(1.03);
+        }
+
+        .theme-grass-lime .date-day-name {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 12px;
+          font-weight: 700;
+          text-transform: uppercase;
+          color: #78907C;
+        }
+
+        .theme-grass-lime .date-card-btn.selected .date-day-name {
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .date-num {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 22px;
+          font-weight: 700;
+          color: #0A481B;
+          margin: 3px 0;
+        }
+
+        .theme-grass-lime .date-month {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 11px;
+          font-weight: 600;
+          text-transform: uppercase;
+          color: #78907C;
+        }
+
+        .theme-grass-lime .date-card-btn.selected .date-month {
+          color: #0A481B;
+        }
+
+        /* Time slot buttons */
+        .theme-grass-lime .slot-card-btn {
+          padding: 14px 18px;
+          background: #F1F3EA;
+          border: 1.5px solid #0A481B;
+          border-radius: 999px;
+          color: #0A481B;
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 14px;
+          font-weight: 600;
+          transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .theme-grass-lime .slot-card-btn:hover {
+          background: #D9F0C4;
+          transform: translateY(-2px);
+        }
+
+        .theme-grass-lime .slot-card-btn.selected {
+          background: #0A481B;
+          color: #C5FF32;
+          border: 1.5px solid #0A481B;
+          box-shadow: 0 4px 14px rgba(10, 72, 27, 0.18);
+          transform: translateY(-2px);
+        }
+
+        .theme-grass-lime .slot-check-icon {
+          color: #C5FF32;
+        }
+
+        /* Form Inputs */
+        .theme-grass-lime .field-label {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 13px;
+          font-weight: 700;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .custom-input {
+          background: #F1F3EA;
+          border: 1.5px solid #0A481B;
+          border-radius: 18px;
+          color: #0A481B;
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 15px;
+          font-weight: 500;
+        }
+
+        .theme-grass-lime .custom-input:focus {
+          border-color: #0A481B;
+          box-shadow: 0 0 0 3px rgba(197, 255, 50, 0.45);
+          outline: none;
+        }
+
+        .theme-grass-lime .select-option {
+          background: #F8FAF4;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .slot-recap-banner {
+          background: #D9F0C4;
+          border: 1.5px solid #0A481B;
+          border-radius: 20px;
+          padding: 14px 18px;
+        }
+
+        .theme-grass-lime .recap-label {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 11px;
+          font-weight: 700;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .recap-value {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 16px;
+          font-weight: 700;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .recap-tag {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-weight: 700;
+          font-size: 12px;
+          background: #0A481B;
+          color: #C5FF32;
+          border-radius: 999px;
+          padding: 4px 12px;
+          text-transform: uppercase;
+        }
+
+        .theme-grass-lime .back-btn {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-weight: 700;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .back-btn:hover {
+          color: #063512;
+          text-decoration: underline;
+        }
+
+        /* Buttons */
+        .theme-grass-lime .btn-pill.btn-primary {
+          background: #0A481B;
+          color: #C5FF32;
+          border: 1.5px solid #0A481B;
+          border-radius: 999px;
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 16px;
+          font-weight: 700;
+          letter-spacing: 0.02em;
+          padding: 18px;
+          box-shadow: 0 4px 16px rgba(10, 72, 27, 0.2);
+          transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .theme-grass-lime .btn-pill.btn-primary:hover:not(.disabled) {
+          background: #063512;
+          color: #C5FF32;
+          transform: scale(1.02);
+          box-shadow: 0 6px 20px rgba(10, 72, 27, 0.28);
+        }
+
+        .theme-grass-lime .btn-pill.btn-primary.disabled {
+          background: #E8EDE0;
+          color: #78907C;
+          border: 1.5px solid #D9F0C4;
+          box-shadow: none;
+        }
+
+        .theme-grass-lime .card-footer {
+          background: #F1F3EA;
+          border-top: 1.5px solid #0A481B;
+          color: #0A481B;
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-weight: 600;
+        }
+
+        /* Success & Expiration States */
+        .theme-grass-lime .success-icon-bloom {
+          background: #C5FF32;
+          border: 1.5px solid #0A481B;
+          border-radius: 50%;
+          box-shadow: 0 10px 25px rgba(10, 72, 27, 0.12);
+        }
+
+        .theme-grass-lime .success-headline {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 28px;
+          font-weight: 700;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .receipt-card {
+          background: #F1F3EA;
+          border: 1.5px solid #0A481B;
+          border-radius: 24px;
+        }
+
+        .theme-grass-lime .receipt-key {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-weight: 600;
+          color: #78907C;
+          font-size: 13px;
+        }
+
+        .theme-grass-lime .receipt-val {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-weight: 700;
+          font-size: 15px;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .receipt-val.highlight-val {
+          color: #0A481B;
+          background: #C5FF32;
+          padding: 2px 10px;
+          border-radius: 999px;
+          border: 1px solid #0A481B;
+        }
+
+        .theme-grass-lime .btn-pill.btn-secondary {
+          background: #F8FAF4;
+          color: #0A481B;
+          border: 1.5px solid #0A481B;
+          border-radius: 999px;
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-weight: 700;
+          font-size: 15px;
+        }
+
+        .theme-grass-lime .btn-pill.btn-secondary:hover {
+          background: #D9F0C4;
+          transform: scale(1.02);
+        }
+
+        /* Trust Badges Row */
+        .theme-grass-lime .trust-badge-item {
+          background: #F8FAF4;
+          border: 1.5px solid #0A481B;
+          border-radius: 22px;
+          box-shadow: 0 8px 24px rgba(10, 72, 27, 0.05);
+          padding: 18px 22px;
+          transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .theme-grass-lime .trust-badge-item:hover {
+          transform: translateY(-3px);
+          box-shadow: 0 12px 30px rgba(10, 72, 27, 0.09);
+        }
+
+        .theme-grass-lime .badge-icon-box {
+          background: #C5FF32;
+          border: 1.5px solid #0A481B;
+          border-radius: 50%;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .badge-title {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 15px;
+          font-weight: 700;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .badge-desc {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 13px;
+          color: #78907C;
+        }
+
+        /* Features Section */
+        .theme-grass-lime .features-section {
+          background: #F1F3EA;
+          border-top: 1.5px solid #0A481B;
+          border-bottom: 1.5px solid #0A481B;
+          padding: 120px 0;
+        }
+
+        .theme-grass-lime .section-h2 {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: clamp(40px, 5.5vw, 68px);
+          font-weight: 600;
+          line-height: 1.04;
+          letter-spacing: -0.03em;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .feature-card {
+          background: #F8FAF4;
+          border: 1.5px solid #0A481B;
+          border-radius: 24px;
+          box-shadow: 0 8px 24px rgba(10, 72, 27, 0.05);
+          padding: 36px 30px;
+          transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .theme-grass-lime .feature-card:hover {
+          transform: translateY(-4px) scale(1.02);
+          box-shadow: 0 16px 40px rgba(10, 72, 27, 0.1);
+        }
+
+        .theme-grass-lime .feature-icon-wrapper {
+          width: 52px;
+          height: 52px;
+          background: #C5FF32;
+          border: 1.5px solid #0A481B;
+          border-radius: 50%;
+          margin-bottom: 20px;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .feature-h3 {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 20px;
+          font-weight: 700;
+          color: #0A481B;
+          margin: 0 0 10px 0;
+        }
+
+        .theme-grass-lime .feature-p {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 15px;
+          font-weight: 400;
+          color: #78907C;
+          line-height: 1.6;
+        }
+
+        /* About Clinic Section */
+        .theme-grass-lime .about-clinic-section {
+          padding: 100px 0;
+        }
+
+        .theme-grass-lime .about-clinic-card {
+          background: #F8FAF4;
+          border: 2px solid #0A481B;
+          border-radius: 32px;
+          box-shadow: 0 15px 45px rgba(10, 72, 27, 0.07);
+          padding: 48px;
+        }
+
+        .theme-grass-lime .about-badge-icon {
+          background: #C5FF32;
+          border: 1.5px solid #0A481B;
+          border-radius: 50%;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .about-h3 {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: clamp(24px, 3.5vw, 36px);
+          font-weight: 700;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .about-description {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 17px;
+          font-weight: 400;
+          color: #0A481B;
+          line-height: 1.7;
+        }
+
+        .theme-grass-lime .about-info-pill {
+          background: #F1F3EA;
+          border: 1.5px solid #0A481B;
+          border-radius: 999px;
+          padding: 10px 20px;
+        }
+
+        .theme-grass-lime .about-info-pill .pill-icon-wrapper {
+          background: #C5FF32;
+          border: 1.5px solid #0A481B;
+          border-radius: 50%;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .pill-label {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 11px;
+          font-weight: 700;
+          text-transform: uppercase;
+          color: #78907C;
+        }
+
+        .theme-grass-lime .pill-value {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 15px;
+          font-weight: 600;
+          color: #0A481B;
+        }
+
+        /* Footer */
+        .theme-grass-lime .stripe-booking-footer {
+          background: #0A481B;
+          border-top: 2px solid #0A481B;
+          color: #FFFFFF;
+        }
+
+        .theme-grass-lime .footer-clinic-icon {
+          background: #C5FF32;
+          border: 1.5px solid #0A481B;
+          border-radius: 50%;
+          color: #0A481B;
+        }
+
+        .theme-grass-lime .footer-clinic-name {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 32px;
+          font-weight: 700;
+          letter-spacing: -0.02em;
+          color: #FFFFFF;
+        }
+
+        .theme-grass-lime .footer-description {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 16px;
+          font-weight: 400;
+          color: #D9F0C4;
+        }
+
+        .theme-grass-lime .footer-divider {
+          background: rgba(217, 240, 196, 0.2);
+        }
+
+        .theme-grass-lime .footer-copyright {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 14px;
+          color: #D9F0C4;
+        }
+
+        .theme-grass-lime .footer-legal-links {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-size: 14px;
+          color: #D9F0C4;
+        }
+
+        .theme-grass-lime .footer-link {
+          color: #C5FF32;
+          font-weight: 600;
+        }
+
+        .theme-grass-lime .footer-link:hover {
+          color: #FFFFFF;
+        }
+
+        .theme-grass-lime .footer-bg-text {
+          font-family: 'Plus Jakarta Sans', sans-serif;
+          font-weight: 900;
+          font-size: clamp(80px, 15vw, 200px);
+          line-height: 0.75;
+          letter-spacing: -0.04em;
+          color: #FFFFFF;
+          opacity: 0.05;
         }
       `}} />
     </div>

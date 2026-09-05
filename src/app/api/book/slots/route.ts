@@ -109,6 +109,7 @@ export async function GET(request: NextRequest) {
       address: clinicData.onlineBooking?.address || clinicData.address || '',
       phone: clinicData.onlineBooking?.phone || clinicData.phone || '',
       theme: clinicData.onlineBooking?.theme || 'purple_glass',
+      marqueeItems: clinicData.onlineBooking?.marqueeItems || [],
       availableSlots: finalSlots
     });
 

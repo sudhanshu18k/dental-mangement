@@ -129,6 +129,7 @@ export type Clinic = {
     address?: string;
     phone?: string;
     theme?: string;
+    marqueeItems?: string[];
   };
   subscriptionPlanName?: string;
   subscriptionPlanCycle?: 'monthly' | 'yearly';

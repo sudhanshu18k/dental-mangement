@@ -98,7 +98,9 @@ export default function SettingsPage() {
   const [obDescription, setObDescription] = useState('');
   const [obPublicAddress, setObPublicAddress] = useState('');
   const [obPublicPhone, setObPublicPhone] = useState('');
-  const [obTheme, setObTheme] = useState<'purple_glass' | 'red_engine'>('purple_glass');
+  const [obTheme, setObTheme] = useState<'purple_glass' | 'red_engine' | 'neo_brutalist' | 'grass_lime'>('purple_glass');
+  const [obMarqueeItems, setObMarqueeItems] = useState<string[]>([]);
+  const [obMarqueeInput, setObMarqueeInput] = useState('');
   const [obMsg, setObMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [obSaving, setObSaving] = useState(false);
 
@@ -142,7 +144,10 @@ export default function SettingsPage() {
       if (activeClinic.onlineBooking.description) setObDescription(activeClinic.onlineBooking.description);
       if (activeClinic.onlineBooking.address) setObPublicAddress(activeClinic.onlineBooking.address);
       if (activeClinic.onlineBooking.phone) setObPublicPhone(activeClinic.onlineBooking.phone);
-      if (activeClinic.onlineBooking.theme) setObTheme((activeClinic.onlineBooking.theme as 'purple_glass' | 'red_engine') || 'purple_glass');
+      if (activeClinic.onlineBooking.theme) setObTheme((activeClinic.onlineBooking.theme as 'purple_glass' | 'red_engine' | 'neo_brutalist' | 'grass_lime') || 'purple_glass');
+      if (activeClinic.onlineBooking.marqueeItems && Array.isArray(activeClinic.onlineBooking.marqueeItems)) {
+        setObMarqueeItems(activeClinic.onlineBooking.marqueeItems);
+      }
     }
 
     if (activeClinic?.messagingTemplates) {
@@ -282,7 +287,8 @@ export default function SettingsPage() {
           description: obDescription.trim(),
           address: obPublicAddress.trim(),
           phone: obPublicPhone.trim(),
-          theme: obTheme
+          theme: obTheme,
+          marqueeItems: obMarqueeItems.filter(item => item.trim().length > 0)
         }
       });
       setObMsg({ type: 'success', text: 'Online booking settings saved!' });
@@ -1347,6 +1353,107 @@ export default function SettingsPage() {
                       </div>
                     </div>
 
+                    {/* Custom Marquee Ticker Announcements */}
+                    <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--outline-variant)' }}>
+                      <label className="form-label" style={{ fontWeight: 700, marginBottom: '0.25rem', display: 'block' }}>
+                        📢 Marquee Ticker Announcements
+                      </label>
+                      <p style={{ fontSize: '0.78rem', color: 'var(--on-surface-variant)', lineHeight: 1.4, marginBottom: '0.75rem' }}>
+                        Customize the scrolling announcement bar on your booking page. Add promotions, notices, or highlight services. If left empty, default announcements will be shown.
+                      </p>
+
+                      {/* Current Marquee Items */}
+                      {obMarqueeItems.length > 0 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '0.75rem' }}>
+                          {obMarqueeItems.map((item, idx) => (
+                            <div key={idx} style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '8px',
+                              background: 'var(--surface-container-low)',
+                              border: '1px solid var(--outline-variant)',
+                              borderRadius: '10px',
+                              padding: '8px 12px',
+                              fontSize: '0.85rem',
+                              color: 'var(--on-surface)'
+                            }}>
+                              <span style={{ color: 'var(--on-surface-variant)', fontSize: '0.7rem', fontWeight: 700, minWidth: '20px' }}>{idx + 1}.</span>
+                              <span style={{ flex: 1, wordBreak: 'break-word' }}>{item}</span>
+                              <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
+                                {idx > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const copy = [...obMarqueeItems];
+                                      [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                                      setObMarqueeItems(copy);
+                                    }}
+                                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: 'var(--on-surface-variant)', fontSize: '16px', lineHeight: 1 }}
+                                    title="Move up"
+                                  >↑</button>
+                                )}
+                                {idx < obMarqueeItems.length - 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const copy = [...obMarqueeItems];
+                                      [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
+                                      setObMarqueeItems(copy);
+                                    }}
+                                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: 'var(--on-surface-variant)', fontSize: '16px', lineHeight: 1 }}
+                                    title="Move down"
+                                  >↓</button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setObMarqueeItems(obMarqueeItems.filter((_, i) => i !== idx))}
+                                  style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px', color: '#FF4D5A', fontSize: '16px', lineHeight: 1 }}
+                                  title="Remove"
+                                >✕</button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Add New Marquee Item */}
+                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                        <input
+                          className="form-input"
+                          value={obMarqueeInput}
+                          onChange={e => setObMarqueeInput(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter' && obMarqueeInput.trim()) {
+                              e.preventDefault();
+                              setObMarqueeItems([...obMarqueeItems, obMarqueeInput.trim().toUpperCase()]);
+                              setObMarqueeInput('');
+                            }
+                          }}
+                          placeholder="e.g. 🎉 20% Off Dental Cleaning This Month"
+                          style={{ flex: 1 }}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          disabled={!obMarqueeInput.trim()}
+                          onClick={() => {
+                            if (obMarqueeInput.trim()) {
+                              setObMarqueeItems([...obMarqueeItems, obMarqueeInput.trim().toUpperCase()]);
+                              setObMarqueeInput('');
+                            }
+                          }}
+                          style={{ padding: '0.5rem 1rem', whiteSpace: 'nowrap', fontSize: '0.85rem' }}
+                        >
+                          + Add
+                        </button>
+                      </div>
+                      {obMarqueeItems.length === 0 && (
+                        <p style={{ fontSize: '0.75rem', color: 'var(--on-surface-variant)', marginTop: '6px', fontStyle: 'italic' }}>
+                          No custom announcements added. Default items like &quot;ONLINE APPOINTMENT&quot;, &quot;INSTANT CONFIRMATION&quot; etc. will be shown.
+                        </p>
+                      )}
+                    </div>
+
                     {/* Booking Page Design Theme Preset Selector */}
                     <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--outline-variant)' }}>
                       <label className="form-label" style={{ fontWeight: 700, marginBottom: '0.5rem', display: 'block' }}>
@@ -1409,6 +1516,66 @@ export default function SettingsPage() {
                             <span style={{ width: '16px', height: '16px', borderRadius: '50%', background: '#FF4D5A', display: 'inline-block' }} />
                             <span style={{ width: '16px', height: '16px', borderRadius: '50%', background: '#FF7A8A', display: 'inline-block' }} />
                             <span style={{ width: '16px', height: '16px', borderRadius: '50%', background: '#050505', border: '1px solid rgba(255,255,255,0.3)', display: 'inline-block' }} />
+                          </div>
+                        </div>
+
+                        {/* Editorial Neo-Brutalist Theme Card */}
+                        <div 
+                          onClick={() => setObTheme('neo_brutalist')}
+                          style={{
+                            padding: '1rem',
+                            borderRadius: '16px',
+                            border: `2px solid ${obTheme === 'neo_brutalist' ? '#000000' : 'var(--outline-variant)'}`,
+                            background: obTheme === 'neo_brutalist' ? 'rgba(217, 254, 11, 0.18)' : 'var(--surface-container-low)',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease',
+                            position: 'relative'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                            <div style={{ fontWeight: 800, fontSize: '0.95rem', color: obTheme === 'neo_brutalist' ? '#000000' : 'var(--on-surface)' }}>
+                              Editorial Neo-Brutalist
+                            </div>
+                            <span style={{ fontSize: '0.7rem', padding: '2px 8px', borderRadius: '4px', background: '#000000', color: '#D9FE0B', fontWeight: 800, border: '1px solid #D9FE0B' }}>Poster</span>
+                          </div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--on-surface-variant)', lineHeight: 1.4, marginBottom: '0.75rem' }}>
+                            High-contrast editorial canvas, bold Oswald 900 typography, square corners, and vibrant neon lime (#D9FE0B) accents.
+                          </div>
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <span style={{ width: '16px', height: '16px', borderRadius: '2px', background: '#000000', border: '1px solid #333', display: 'inline-block' }} />
+                            <span style={{ width: '16px', height: '16px', borderRadius: '2px', background: '#D9FE0B', border: '1px solid #000', display: 'inline-block' }} />
+                            <span style={{ width: '16px', height: '16px', borderRadius: '2px', background: '#FFFFFF', border: '1px solid #BDBDBD', display: 'inline-block' }} />
+                            <span style={{ width: '16px', height: '16px', borderRadius: '2px', background: '#D9D9D9', display: 'inline-block' }} />
+                          </div>
+                        </div>
+
+                        {/* Grass & Pear Editorial Theme Card */}
+                        <div 
+                          onClick={() => setObTheme('grass_lime')}
+                          style={{
+                            padding: '1rem',
+                            borderRadius: '16px',
+                            border: `2px solid ${obTheme === 'grass_lime' ? '#0A481B' : 'var(--outline-variant)'}`,
+                            background: obTheme === 'grass_lime' ? 'rgba(167, 232, 91, 0.25)' : 'var(--surface-container-low)',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease',
+                            position: 'relative'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                            <div style={{ fontWeight: 800, fontSize: '0.95rem', color: obTheme === 'grass_lime' ? '#0A481B' : 'var(--on-surface)' }}>
+                              Grass & Pear Editorial
+                            </div>
+                            <span style={{ fontSize: '0.7rem', padding: '2px 8px', borderRadius: '999px', background: '#0A481B', color: '#C5FF32', fontWeight: 800 }}>NEW</span>
+                          </div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--on-surface-variant)', lineHeight: 1.4, marginBottom: '0.75rem' }}>
+                            Minimalist cloud canvas (`#F1F3EA`), deep grass green (`#0A481B`), pear/lime pills (`#C5FF32`), and sleek device-style UI.
+                          </div>
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <span style={{ width: '16px', height: '16px', borderRadius: '50%', background: '#0A481B', display: 'inline-block' }} />
+                            <span style={{ width: '16px', height: '16px', borderRadius: '50%', background: '#A7E85B', display: 'inline-block' }} />
+                            <span style={{ width: '16px', height: '16px', borderRadius: '50%', background: '#C5FF32', display: 'inline-block' }} />
+                            <span style={{ width: '16px', height: '16px', borderRadius: '50%', background: '#F1F3EA', border: '1px solid #78907C', display: 'inline-block' }} />
                           </div>
                         </div>
                       </div>
