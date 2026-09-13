@@ -8,8 +8,12 @@ import { useClinicStore } from './useClinicStore';
 export interface FollowUpsState {
   followUps: FollowUp[];
   followUpTemplates: FollowUpTemplate[];
+  isLoading: boolean;
+  lastSyncedClinicId: string | null;
   setFollowUps: (followUps: FollowUp[]) => void;
   setFollowUpTemplates: (templates: FollowUpTemplate[]) => void;
+  setIsLoading: (isLoading: boolean) => void;
+  clearStaleData: (newClinicId: string | null) => void;
   addFollowUp: (f: FollowUp) => void;
   updateFollowUp: (id: string, f: Partial<FollowUp>) => void;
   deleteFollowUp: (id: string) => void;
@@ -22,12 +26,20 @@ export interface FollowUpsState {
 const initialState = {
   followUps: [] as FollowUp[],
   followUpTemplates: [] as FollowUpTemplate[],
+  isLoading: false,
+  lastSyncedClinicId: null as string | null,
 };
 
-export const useFollowUpsStore = create<FollowUpsState>((set) => ({
+export const useFollowUpsStore = create<FollowUpsState>((set, get) => ({
   ...initialState,
-  setFollowUps: (followUps) => set({ followUps }),
+  setFollowUps: (followUps) => set({ followUps, isLoading: false }),
   setFollowUpTemplates: (followUpTemplates) => set({ followUpTemplates }),
+  setIsLoading: (isLoading) => set({ isLoading }),
+  clearStaleData: (newClinicId) => {
+    if (get().lastSyncedClinicId !== newClinicId) {
+      set({ followUps: [], followUpTemplates: [], lastSyncedClinicId: newClinicId, isLoading: true });
+    }
+  },
   addFollowUp: (f: FollowUp) => {
     const { activeClinicId, isReadOnly, showReadOnlyToast } = useClinicStore.getState();
     if (!activeClinicId) return;

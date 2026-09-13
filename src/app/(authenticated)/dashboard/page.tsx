@@ -2,23 +2,62 @@
 
 import { useUser } from '@clerk/nextjs';
 import { usePatientsStore, useAppointmentsStore, useInvoicesStore, useFollowUpsStore, useClinicStore } from '@/store';
+import { useSyncAppointments, useSyncInvoices, useSyncFollowUps } from '@/hooks/data';
+import { collection, doc, getDoc, getCountFromServer } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { Patient } from '@/types';
 import { Users, CalendarDays, IndianRupee, Clock, Plus, Send, MessageCircle, Bell, Globe, X } from 'lucide-react';
 import Link from 'next/link';
-import React, { useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 
 export default function DashboardPage() {
   const { user } = useUser();
-  const patients = usePatientsStore((s) => s.patients);
+  const cachedPatients = usePatientsStore((s) => s.patients);
   const appointments = useAppointmentsStore((s) => s.appointments);
   const invoices = useInvoicesStore((s) => s.invoices);
   const followUps = useFollowUpsStore((s) => s.followUps);
   const activeClinic = useClinicStore((s) => s.activeClinic);
+  const activeClinicId = useClinicStore((s) => s.activeClinicId);
+
+  const now = new Date();
+  const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const startOfMonth = useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+  }, []);
+
+  // Scoped real-time syncs
+  useSyncAppointments(activeClinicId, { startDate: localToday });
+  useSyncInvoices(activeClinicId, { startDate: startOfMonth });
+  useSyncFollowUps(activeClinicId, { status: 'pending', syncTemplates: false });
+
+  // Lightweight patient count (0 doc downloads)
+  const [patientCount, setPatientCount] = useState<number>(0);
+  useEffect(() => {
+    if (!activeClinicId) return;
+    let cancelled = false;
+    getCountFromServer(collection(db, 'clinics', activeClinicId, 'patients'))
+      .then((snap) => {
+        if (!cancelled) setPatientCount(snap.data().count);
+      })
+      .catch((err) => console.error('Error fetching patient count:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [activeClinicId]);
+
+  // On-demand fetch for patient details needed in dashboard cards
+  const [extraPatients, setExtraPatients] = useState<Record<string, Patient>>({});
+  const getPatient = useCallback((id?: string) => {
+    if (!id) return undefined;
+    const fromCache = cachedPatients.find((p) => p.id === id);
+    if (fromCache) return fromCache;
+    return extraPatients[id];
+  }, [cachedPatients, extraPatients]);
 
   const [quickViewAppt, setQuickViewAppt] = React.useState<typeof todayAppointments[0] | null>(null);
 
-  const totalPatients = patients.length;
-  const now = new Date();
-  const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const totalPatients = cachedPatients.length || patientCount;
   
   const todayAppointments = appointments.filter(a => a.date === localToday);
   const upcomingAppointments = useMemo(() => {
@@ -48,6 +87,39 @@ export default function DashboardPage() {
 
   const totalPendingFollowUps = followUps.filter(f => f.status === 'pending').length;
 
+  // On-demand fetch of missing patient names/phones for displayed cards
+  useEffect(() => {
+    if (!activeClinicId) return;
+    const neededIds = new Set<string>();
+    upcomingAppointments.slice(0, 5).forEach((a) => a.patientId && neededIds.add(a.patientId));
+    pendingFollowUps.slice(0, 5).forEach((f) => f.patientId && neededIds.add(f.patientId));
+    if (quickViewAppt?.patientId) neededIds.add(quickViewAppt.patientId);
+
+    const missingIds = Array.from(neededIds).filter(
+      (id) => !cachedPatients.some((p) => p.id === id) && !extraPatients[id]
+    );
+
+    if (missingIds.length === 0) return;
+
+    let cancelled = false;
+    Promise.all(
+      missingIds.map((id) => getDoc(doc(db, 'clinics', activeClinicId, 'patients', id)))
+    ).then((docs) => {
+      if (cancelled) return;
+      const newExtras: Record<string, Patient> = {};
+      docs.forEach((d) => {
+        if (d.exists()) {
+          newExtras[d.id] = { ...(d.data() as Patient), id: d.id };
+        }
+      });
+      setExtraPatients((prev) => ({ ...prev, ...newExtras }));
+    }).catch((e) => console.error('Error fetching dashboard patient docs:', e));
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeClinicId, upcomingAppointments, pendingFollowUps, quickViewAppt, cachedPatients, extraPatients]);
+
   const stats = [
     { title: 'Total Patients', value: totalPatients, icon: Users },
     { title: "Today's Appointments", value: todayAppointments.length, icon: CalendarDays },
@@ -59,7 +131,7 @@ export default function DashboardPage() {
 
   /* ── WhatsApp Reminder ── */
   const sendWhatsAppReminder = (app: typeof todayAppointments[0]) => {
-    const patient = patients.find(p => p.id === app.patientId);
+    const patient = getPatient(app.patientId);
     if (!patient?.phone) return;
     let clinicLabel = activeClinic?.name || 'SmileSync Dental';
     let clinicAddress = activeClinic?.address || '';
@@ -185,7 +257,7 @@ export default function DashboardPage() {
               </div>
             ) : (
               upcomingAppointments.slice(0, 5).map(app => {
-                const patient = patients.find(p => p.id === app.patientId);
+                const patient = getPatient(app.patientId);
                 return (
                   <div key={app.id} className="schedule-item hover-scale cursor-pointer" onClick={() => setQuickViewAppt(app)} style={{ cursor: 'pointer', position: 'relative' }}>
                     <div className="flex gap-4 items-center">
@@ -255,7 +327,7 @@ export default function DashboardPage() {
               </div>
             ) : (
               pendingFollowUps.map((fu) => {
-                const patient = patients.find(p => p.id === fu.patientId);
+                const patient = getPatient(fu.patientId);
                 const tl = typeLabels[fu.type] || { label: fu.type, color: '#6b7280', bg: '#f3f4f6' };
                 const isOverdue = fu.dueDate < today;
                 return (
@@ -316,7 +388,7 @@ export default function DashboardPage() {
                 </div>
                 <div>
                   <h3 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0, letterSpacing: '-0.02em', textShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>
-                    {patients.find(p => p.id === quickViewAppt.patientId)?.name || 'Unknown Patient'}
+                    {getPatient(quickViewAppt.patientId)?.name || 'Unknown Patient'}
                   </h3>
                   <div style={{ fontSize: '0.85rem', opacity: 0.9, display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.35rem', fontWeight: 600 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}><CalendarDays size={14} /> {new Date(quickViewAppt.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</div>

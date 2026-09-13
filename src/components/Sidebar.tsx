@@ -9,6 +9,9 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import { useClinicStore, useAuthStore, useFollowUpsStore } from '@/store';
 import { isSuperAdminEmail } from '@/lib/admin';
 
+import { collection, query, where, getCountFromServer } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+
 const navItems = [
   { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
   { name: 'Patients', path: '/patients', icon: Users },
@@ -24,20 +27,57 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const { user } = useUser();
   const { signOut } = useClerk();
   const activeClinic = useClinicStore((s) => s.activeClinic);
+  const activeClinicId = useClinicStore((s) => s.activeClinicId);
   const isReadOnly = useClinicStore((s) => s.isReadOnly);
   const subscriptionDaysLeft = useClinicStore((s) => s.subscriptionDaysLeft);
   const userData = useAuthStore((s) => s.userData);
   const followUps = useFollowUpsStore((s) => s.followUps);
 
   const [mounted, setMounted] = useState(false);
+  const [serverPendingCount, setServerPendingCount] = useState<number>(0);
+
   useEffect(() => setMounted(true), []);
+
+  // Lightweight count query for pending follow-ups badge (0 doc reads/downloads)
+  useEffect(() => {
+    if (!activeClinicId || !mounted) return;
+    let cancelled = false;
+
+    const fetchCount = async () => {
+      try {
+        const now = new Date();
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const q = query(
+          collection(db, 'clinics', activeClinicId, 'followUps'),
+          where('status', '==', 'pending'),
+          where('dueDate', '<=', today)
+        );
+        const snapshot = await getCountFromServer(q);
+        if (!cancelled) {
+          setServerPendingCount(snapshot.data().count);
+        }
+      } catch (err) {
+        console.error('Error fetching pending follow-ups count:', err);
+      }
+    };
+
+    fetchCount();
+    const interval = setInterval(fetchCount, 120000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [activeClinicId, mounted]);
 
   const pendingFollowUpCount = useMemo(() => {
     if (!mounted) return 0;
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    return followUps.filter(f => f.status === 'pending' && f.dueDate <= today).length;
-  }, [followUps, mounted]);
+    if (followUps && followUps.length > 0) {
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      return followUps.filter(f => f.status === 'pending' && f.dueDate <= today).length;
+    }
+    return serverPendingCount;
+  }, [followUps, serverPendingCount, mounted]);
   
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);

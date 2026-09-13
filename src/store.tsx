@@ -213,6 +213,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           if (!currentActive || currentActive === 'null') {
             useClinicStore.getState().setActiveClinicId(validClinics[0].clinicId);
           }
+          useAuthStore.getState().setIsLoading(false);
         }
       } else {
         // New user - auto create a default clinic
@@ -328,7 +329,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => unsubClinic();
   }, [activeClinicId, userId]);
 
-  // 3. Sync Clinic Data with filtered queries and explicit cleanup
+  // 3. Clinic-switching cache management
   useEffect(() => {
     if (!activeClinicId) {
       usePatientsStore.getState().reset();
@@ -338,92 +339,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
 
-    const now = new Date();
-    const sixtyDaysAgo = new Date(now);
-    sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
-    const sixtyDaysAgoStr = sixtyDaysAgo.toISOString().split('T')[0];
-    const ninetyDaysAgo = new Date(now);
-    ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
-    const ninetyDaysAgoStr = ninetyDaysAgo.toISOString().split('T')[0];
-
-    // Patients
-    const unsubPatients = onSnapshot(collection(db, 'clinics', activeClinicId, 'patients'), (snap) => {
-      usePatientsStore.getState().setPatients(snap.docs.map((d) => ({ ...(d.data() as Patient), id: d.id })));
-    });
-
-    // Appointments (last 60 days + future)
-    const apptQuery = query(
-      collection(db, 'clinics', activeClinicId, 'appointments'),
-      where('date', '>=', sixtyDaysAgoStr),
-      orderBy('date', 'desc')
-    );
-    const unsubAppointments = onSnapshot(apptQuery, (snap) => {
-      useAppointmentsStore.getState().setAppointments(snap.docs.map((d) => ({ ...(d.data() as Appointment), id: d.id })));
-    });
-
-    // Invoices (last 90 days)
-    const invQuery = query(
-      collection(db, 'clinics', activeClinicId, 'invoices'),
-      where('date', '>=', ninetyDaysAgoStr),
-      orderBy('date', 'desc')
-    );
-    const unsubInvoices = onSnapshot(invQuery, (snap) => {
-      useInvoicesStore.getState().setInvoices(snap.docs.map((d) => ({ ...(d.data() as Invoice), id: d.id })));
-      useAuthStore.getState().setIsLoading(false);
-    });
-
-    // Follow-ups (pending)
-    const followUpQuery = query(
-      collection(db, 'clinics', activeClinicId, 'followUps'),
-      where('status', '==', 'pending')
-    );
-    const unsubFollowUps = onSnapshot(followUpQuery, (snap) => {
-      useFollowUpsStore.getState().setFollowUps(snap.docs.map((d) => ({ ...(d.data() as FollowUp), id: d.id })));
-    });
-
-    // Templates
-    const unsubTemplates = onSnapshot(collection(db, 'clinics', activeClinicId, 'followUpTemplates'), async (snap) => {
-      const templates = snap.docs.map((d) => ({ ...(d.data() as FollowUpTemplate), id: d.id }));
-      if (templates.length === 0) {
-        const defaults: Omit<FollowUpTemplate, 'id'>[] = [
-          {
-            name: 'Post Treatment Follow-up',
-            type: 'post_treatment',
-            message: "Hello {{patientName}}, this is a follow-up from *{{clinicName}}*. It's been *{{timeSinceVisit}}* since your *{{treatmentType}}*. How are you feeling? Please let us know if you have any pain or concerns.\n\n📅 *Your next visit is scheduled for:* {{followUpDate}}\n\nPlease reply to confirm or reschedule. 🙏",
-            isDefault: true,
-            createdAt: new Date().toISOString(),
-          },
-          {
-            name: 'Routine Checkup Reminder',
-            type: 'routine_checkup',
-            message: "Hello {{patientName}}, it's been *{{timeSinceVisit}}* since your last visit at *{{clinicName}}*. Time for your routine dental checkup! 😊\n\n📅 *Suggested visit date:* {{followUpDate}}\n\nRegular checkups help keep your smile healthy. Please reply to book your appointment!",
-            isDefault: true,
-            createdAt: new Date().toISOString(),
-          },
-          {
-            name: 'Missed Appointment',
-            type: 'missed_appointment',
-            message: "Hello {{patientName}}, we noticed you missed your appointment at *{{clinicName}}* on *{{appointmentDate}}*. It's been *{{timeSinceVisit}}* — we'd love to reschedule at your convenience!\n\n📅 *We suggest visiting on:* {{followUpDate}}\n\nPlease reply or call us to confirm. 📞",
-            isDefault: true,
-            createdAt: new Date().toISOString(),
-          },
-        ];
-        for (const t of defaults) {
-          const ref = doc(collection(db, 'clinics', activeClinicId, 'followUpTemplates'));
-          await setDoc(ref, { ...t, id: ref.id });
-        }
-      } else {
-        useFollowUpsStore.getState().setFollowUpTemplates(templates);
-      }
-    });
-
-    return () => {
-      unsubPatients();
-      unsubAppointments();
-      unsubInvoices();
-      unsubFollowUps();
-      unsubTemplates();
-    };
+    // Isolate stores: reset if clinic switched
+    usePatientsStore.getState().clearStaleData(activeClinicId);
+    useAppointmentsStore.getState().clearStaleData(activeClinicId);
+    useInvoicesStore.getState().clearStaleData(activeClinicId);
+    useFollowUpsStore.getState().clearStaleData(activeClinicId);
   }, [activeClinicId]);
 
   return (

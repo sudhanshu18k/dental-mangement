@@ -7,7 +7,11 @@ import { useClinicStore } from './useClinicStore';
 
 export interface AppointmentsState {
   appointments: Appointment[];
+  isLoading: boolean;
+  lastSyncedClinicId: string | null;
   setAppointments: (appointments: Appointment[]) => void;
+  setIsLoading: (isLoading: boolean) => void;
+  clearStaleData: (newClinicId: string | null) => void;
   addAppointment: (a: Appointment) => void;
   updateAppointment: (id: string, a: Partial<Appointment>) => void;
   deleteAppointment: (id: string) => void;
@@ -17,11 +21,19 @@ export interface AppointmentsState {
 
 const initialState = {
   appointments: [] as Appointment[],
+  isLoading: false,
+  lastSyncedClinicId: null as string | null,
 };
 
-export const useAppointmentsStore = create<AppointmentsState>((set) => ({
+export const useAppointmentsStore = create<AppointmentsState>((set, get) => ({
   ...initialState,
-  setAppointments: (appointments) => set({ appointments }),
+  setAppointments: (appointments) => set({ appointments, isLoading: false }),
+  setIsLoading: (isLoading) => set({ isLoading }),
+  clearStaleData: (newClinicId) => {
+    if (get().lastSyncedClinicId !== newClinicId) {
+      set({ appointments: [], lastSyncedClinicId: newClinicId, isLoading: true });
+    }
+  },
   addAppointment: (a: Appointment) => {
     const { activeClinicId, isReadOnly, showReadOnlyToast } = useClinicStore.getState();
     if (!activeClinicId) return;

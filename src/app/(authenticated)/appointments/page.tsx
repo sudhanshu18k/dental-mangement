@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { usePatientsStore, useAppointmentsStore, useInvoicesStore, useClinicStore } from '@/store';
+import { useSyncPatients, useSyncAppointments, useSyncInvoices } from '@/hooks/data';
 import { CalendarDays, Clock, FileText, Plus } from 'lucide-react';
 import { Appointment, Treatment, RxItem } from '@/types';
 
@@ -18,10 +19,28 @@ import { PrescriptionPdfModal } from './components/PrescriptionPdfModal';
 import { QuickViewAppointmentModal } from './components/QuickViewAppointmentModal';
 
 export default function AppointmentsPage() {
+  const activeClinic = useClinicStore((s) => s.activeClinic);
+  const activeClinicId = useClinicStore((s) => s.activeClinicId);
+
+  /* ── Scoped Real-time Data Sync ── */
+  const sixtyDaysAgoStr = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 60);
+    return d.toISOString().split('T')[0];
+  }, []);
+  const ninetyDaysAgoStr = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 90);
+    return d.toISOString().split('T')[0];
+  }, []);
+
+  useSyncPatients(activeClinicId);
+  useSyncAppointments(activeClinicId, { startDate: sixtyDaysAgoStr });
+  useSyncInvoices(activeClinicId, { startDate: ninetyDaysAgoStr });
+
   const patients = usePatientsStore((s) => s.patients);
   const appointments = useAppointmentsStore((s) => s.appointments);
   const invoices = useInvoicesStore((s) => s.invoices);
-  const activeClinic = useClinicStore((s) => s.activeClinic);
 
   const addPatient = usePatientsStore((s) => s.addPatient);
   const addAppointment = useAppointmentsStore((s) => s.addAppointment);

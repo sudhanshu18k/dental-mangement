@@ -18,8 +18,20 @@ import { InvoiceFormModal } from './components/InvoiceFormModal';
 import QuickPaymentModal from './components/QuickPaymentModal';
 import InvoicePreviewModal from './components/InvoicePreviewModal';
 import PdfDownloadModal from './components/PdfDownloadModal';
+import { useSyncInvoices, useSyncPatients } from '@/hooks/data';
 
 export default function BillingPage() {
+  const activeClinicId = useClinicStore(state => state.activeClinicId);
+  const ninetyDaysAgoStr = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 90);
+    return d.toISOString().split('T')[0];
+  }, []);
+
+  /* ── Scoped Real-time Data Sync ── */
+  useSyncInvoices(activeClinicId, { startDate: ninetyDaysAgoStr });
+  useSyncPatients(activeClinicId);
+
   /* ── Zustand Global Stores ── */
   const invoices = useInvoicesStore(state => state.invoices);
   const patients = usePatientsStore(state => state.patients);

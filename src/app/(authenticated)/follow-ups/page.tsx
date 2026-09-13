@@ -2,38 +2,36 @@
 
 import React, { useState, useMemo } from 'react';
 import { usePatientsStore, useAppointmentsStore, useFollowUpsStore, useClinicStore } from '@/store';
+import { useSyncFollowUps, useSyncPatients, useSyncAppointments } from '@/hooks/data';
 import {
   Bell, CheckCircle, XCircle, MessageCircle, Clock, AlertTriangle,
   CalendarCheck, Stethoscope, Phone, Plus, X, Edit2, Trash2,
   Send, Filter, FileText, RefreshCw, Eye, Zap, History
 } from 'lucide-react';
-import { orderBy } from 'firebase/firestore';
 import { FollowUp, FollowUpTemplate, FollowUpType, FollowUpStatus } from '@/types';
-import { useClinicCollection } from '@/hooks/useClinicCollection';
 
 type TabFilter = 'all' | FollowUpType;
 type StatusFilter = 'all' | FollowUpStatus;
 
 export default function FollowUpsPage() {
+  const activeClinicId = useClinicStore((s) => s.activeClinicId);
+  const activeClinic = useClinicStore((s) => s.activeClinic);
+
+  /* ── Scoped Real-time Data Sync ── */
+  useSyncFollowUps(activeClinicId, { status: 'all', syncTemplates: true });
+  useSyncPatients(activeClinicId);
+  useSyncAppointments(activeClinicId);
+
   const patients = usePatientsStore((s) => s.patients);
   const appointments = useAppointmentsStore((s) => s.appointments);
+  const followUps = useFollowUpsStore((s) => s.followUps);
   const followUpTemplates = useFollowUpsStore((s) => s.followUpTemplates);
   const updateFollowUp = useFollowUpsStore((s) => s.updateFollowUp);
   const deleteFollowUp = useFollowUpsStore((s) => s.deleteFollowUp);
   const addFollowUpTemplate = useFollowUpsStore((s) => s.addFollowUpTemplate);
   const updateFollowUpTemplate = useFollowUpsStore((s) => s.updateFollowUpTemplate);
   const deleteFollowUpTemplate = useFollowUpsStore((s) => s.deleteFollowUpTemplate);
-  const activeClinicId = useClinicStore((s) => s.activeClinicId);
-  const activeClinic = useClinicStore((s) => s.activeClinic);
   const generateFollowUpsForAppointment = useAppointmentsStore((s) => s.generateFollowUpsForAppointment);
-
-  // Load ALL follow-ups (not just pending) for the full management view
-  const { data: followUps } = useClinicCollection<FollowUp>({
-    clinicId: activeClinicId,
-    collectionName: 'followUps',
-    constraints: [orderBy('dueDate', 'desc')],
-    pageSize: 200,
-  });
 
   const [activeTab, setActiveTab] = useState<TabFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');

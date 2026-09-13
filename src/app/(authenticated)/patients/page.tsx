@@ -2,12 +2,20 @@
 
 import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { usePatientsStore, useAppointmentsStore, useInvoicesStore } from '@/store';
+import { usePatientsStore, useAppointmentsStore, useInvoicesStore, useClinicStore } from '@/store';
+import { useSyncPatients, useSyncAppointments, useSyncInvoices } from '@/hooks/data';
 import { Search, UserPlus, Edit2, Trash2, FileText, X, Phone, Mail, CalendarDays, IndianRupee, Clock, Stethoscope, TrendingUp, AlertCircle, ArrowRight, ExternalLink, CalendarPlus, Download, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Patient, Appointment } from '@/types';
 import ToothChart from '@/components/ToothChart';
 
 export default function PatientsPage() {
+  const activeClinicId = useClinicStore((s) => s.activeClinicId);
+
+  /* ── Scoped Real-time Data Sync ── */
+  useSyncPatients(activeClinicId);
+  useSyncAppointments(activeClinicId);
+  useSyncInvoices(activeClinicId);
+
   const patients = usePatientsStore((s) => s.patients);
   const addPatient = usePatientsStore((s) => s.addPatient);
   const updatePatient = usePatientsStore((s) => s.updatePatient);

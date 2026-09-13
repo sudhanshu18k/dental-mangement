@@ -7,7 +7,11 @@ import { useClinicStore } from './useClinicStore';
 
 export interface PatientsState {
   patients: Patient[];
+  isLoading: boolean;
+  lastSyncedClinicId: string | null;
   setPatients: (patients: Patient[]) => void;
+  setIsLoading: (isLoading: boolean) => void;
+  clearStaleData: (newClinicId: string | null) => void;
   addPatient: (p: Patient) => void;
   updatePatient: (id: string, p: Partial<Patient>) => void;
   deletePatient: (id: string) => void;
@@ -16,11 +20,19 @@ export interface PatientsState {
 
 const initialState = {
   patients: [] as Patient[],
+  isLoading: false,
+  lastSyncedClinicId: null as string | null,
 };
 
-export const usePatientsStore = create<PatientsState>((set) => ({
+export const usePatientsStore = create<PatientsState>((set, get) => ({
   ...initialState,
-  setPatients: (patients) => set({ patients }),
+  setPatients: (patients) => set({ patients, isLoading: false }),
+  setIsLoading: (isLoading) => set({ isLoading }),
+  clearStaleData: (newClinicId) => {
+    if (get().lastSyncedClinicId !== newClinicId) {
+      set({ patients: [], lastSyncedClinicId: newClinicId, isLoading: true });
+    }
+  },
   addPatient: (p: Patient) => {
     const { activeClinicId, isReadOnly, showReadOnlyToast } = useClinicStore.getState();
     if (!activeClinicId) return;
