@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { useStore } from '@/store';
+import { usePatientsStore, useClinicStore, useInvoicesStore, useAppointmentsStore } from '@/store';
 import {
   ArrowLeft, Phone, Mail, MapPin, Calendar, User, AlertCircle,
   FileText, IndianRupee, CalendarDays, Clock, Stethoscope,
@@ -27,7 +27,12 @@ export default function PatientProfilePage() {
   const params = useParams();
   const router = useRouter();
   const patientId = params.id as string;
-  const { patients, activeClinicId, activeClinic, updateInvoice, updatePatient, updateAppointment } = useStore();
+  const patients = usePatientsStore((s) => s.patients);
+  const updatePatient = usePatientsStore((s) => s.updatePatient);
+  const activeClinicId = useClinicStore((s) => s.activeClinicId);
+  const activeClinic = useClinicStore((s) => s.activeClinic);
+  const updateInvoice = useInvoicesStore((s) => s.updateInvoice);
+  const updateAppointment = useAppointmentsStore((s) => s.updateAppointment);
 
   const patient = patients.find(p => p.id === patientId);
 
@@ -463,7 +468,7 @@ export default function PatientProfilePage() {
     let clinicName = activeClinic?.name || 'SmileSync Dental';
     let clinicAddress = activeClinic?.address || '123 Healthcare Avenue, Medical District';
     let clinicPhone = activeClinic?.phone || '+91 98765 43210';
-    let clinicUPI = activeClinic?.upi || 'smilesync@upi';
+    let clinicUPI = activeClinic?.upi || '';
     // Fallback: read from localStorage for backward compatibility
     if (!activeClinic?.name) {
       try {
@@ -485,15 +490,97 @@ export default function PatientProfilePage() {
       alert("No patient phone number found for sending WhatsApp reminder.");
       return;
     }
-    const { clinicName } = getClinicSettings();
-    const cleanPhone = patient.phone.replace(/\D/g, '');
-    const phoneStr = cleanPhone.startsWith('91') && cleanPhone.length > 10 ? cleanPhone : '91' + cleanPhone;
-    
-    const displayDueVal = inv.status === 'Paid' ? 0 : inv.status === 'Pending' ? inv.finalAmount : Math.max(0, inv.finalAmount - (inv.amountPaid || 0));
-    
-    const message = `Hello ${patient.name}, this is a payment reminder for your invoice #INV-${inv.id.slice(-6).toUpperCase()} from ${clinicName}. Total Amount: Rs. ${inv.finalAmount.toLocaleString('en-IN')}, Outstanding Balance: Rs. ${displayDueVal.toLocaleString('en-IN')}. Please click here to make payment. Thank you!`;
-    const encodedMessage = encodeURIComponent(message);
-    const url = `https://wa.me/${phoneStr}?text=${encodedMessage}`;
+    const { clinicName, clinicUPI } = getClinicSettings();
+    const cleanClinic = clinicName || 'SmileSync Dental Clinic';
+
+    const paidAmount = inv.status === 'Paid' 
+      ? Number(inv.finalAmount || 0) 
+      : inv.status === 'Pending' 
+        ? 0 
+        : Number((inv.amountPaid !== undefined ? inv.amountPaid : (inv as any).paidAmount) ?? (inv.payments?.reduce((s, p) => s + (p.amount || 0), 0)) ?? 0);
+    const dueAmount = Math.max(0, Number(inv.finalAmount || 0) - Number(paidAmount || 0));
+
+    const totalBill = Number(inv.finalAmount || 0);
+    const invoiceNo = inv.id.slice(-6).toUpperCase();
+
+    let formattedDate = inv.date;
+    try {
+      if (inv.date) {
+        const d = new Date(inv.date);
+        if (!isNaN(d.getTime())) {
+          formattedDate = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        }
+      } else {
+        formattedDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+    } catch {
+      formattedDate = inv.date || new Date().toISOString().split('T')[0];
+    }
+
+    let phoneStr = patient.phone.replace(/[^0-9]/g, '');
+    if (phoneStr.length === 10) {
+      phoneStr = '91' + phoneStr;
+    }
+
+    if (dueAmount <= 0) {
+      const receiptMsg = 
+`🦷 ${cleanClinic}
+
+Hello ${patient.name},
+
+Thank you for your visit to ${cleanClinic}!
+
+Invoice: #${invoiceNo}
+Date: ${formattedDate}
+
+Total Bill: ₹${totalBill.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+Paid: ₹${totalBill.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+Outstanding Due: ₹0.00
+
+🧾 Payment Status: FULLY PAID
+
+Thank you!
+${cleanClinic}`;
+      const url = `https://wa.me/${phoneStr}?text=${encodeURIComponent(receiptMsg)}`;
+      window.open(url, '_blank');
+      return;
+    }
+
+    const rawUPI = (clinicUPI || '').trim();
+    const isUPIConfigured = Boolean(rawUPI && rawUPI.toLowerCase() !== 'smilesync@upi' && rawUPI.includes('@'));
+
+    if (!isUPIConfigured) {
+      alert("⚠️ Clinic UPI ID is not configured. Add it in Clinic Settings to enable 1-tap payment reminders.\n\nA reminder message will be sent without the direct UPI link.");
+    }
+
+    const upiDeepLink = isUPIConfigured
+      ? `upi://pay?pa=${encodeURIComponent(rawUPI)}&pn=${encodeURIComponent(cleanClinic)}&am=${dueAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Invoice #${invoiceNo}`)}`
+      : '';
+
+    const paymentSection = isUPIConfigured
+      ? `💳 Pay instantly via UPI:\n${upiDeepLink}\n\nClinic UPI ID:\n${rawUPI}`
+      : `💳 Payment Modes:\nCash, Card, or UPI at the clinic reception.`;
+
+    const reminderMsg = 
+`🦷 ${cleanClinic}
+
+Hello ${patient.name},
+
+This is a friendly reminder regarding your pending dental bill.
+
+Invoice: #${invoiceNo}
+Date: ${formattedDate}
+
+Total Bill: ₹${totalBill.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+Paid: ₹${paidAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+Outstanding Due: ₹${dueAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+
+${paymentSection}
+
+Thank you!
+${cleanClinic}`;
+
+    const url = `https://wa.me/${phoneStr}?text=${encodeURIComponent(reminderMsg)}`;
     window.open(url, '_blank');
   };
 

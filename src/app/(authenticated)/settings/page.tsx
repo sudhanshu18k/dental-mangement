@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useUser } from '@clerk/nextjs';
-import { useStore } from '@/store';
+import { useClinicStore, useAuthStore, usePatientsStore, useAppointmentsStore, useInvoicesStore } from '@/store';
 import { db } from '@/lib/firebase';
 import { doc, updateDoc } from 'firebase/firestore';
 import {
@@ -38,7 +38,17 @@ const THEMES = [
 
 export default function SettingsPage() {
   const { user } = useUser();
-  const { activeClinicId, activeClinic, userData, patients, appointments, invoices, addPatient, addAppointment, addInvoice, subscriptionDaysLeft, isReadOnly } = useStore();
+  const activeClinicId = useClinicStore((s) => s.activeClinicId);
+  const activeClinic = useClinicStore((s) => s.activeClinic);
+  const subscriptionDaysLeft = useClinicStore((s) => s.subscriptionDaysLeft);
+  const isReadOnly = useClinicStore((s) => s.isReadOnly);
+  const userData = useAuthStore((s) => s.userData);
+  const patients = usePatientsStore((s) => s.patients);
+  const addPatient = usePatientsStore((s) => s.addPatient);
+  const appointments = useAppointmentsStore((s) => s.appointments);
+  const addAppointment = useAppointmentsStore((s) => s.addAppointment);
+  const invoices = useInvoicesStore((s) => s.invoices);
+  const addInvoice = useInvoicesStore((s) => s.addInvoice);
   const [activeTab, setActiveTab] = useState<TabId>('profile');
   const { canInstall, isInstalled, promptInstall } = usePWAInstall();
   

@@ -4,11 +4,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Bell, X, Megaphone, Check, CheckCheck, Trash2 } from 'lucide-react';
 import { collection, onSnapshot, updateDoc, doc, deleteDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { useStore } from '@/store';
+import { useClinicStore } from '@/store';
 import { InAppNotification } from '@/types';
 
 export default function NotificationBell() {
-  const { activeClinicId } = useStore();
+  const activeClinicId = useClinicStore((s) => s.activeClinicId);
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());

@@ -353,44 +353,63 @@ const drawNexoraTemplate = async (
   doc.text('Balance Due:', docWidth - 75, currentY);
   doc.text(`Rs. ${pdfDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
 
-  // QR Code (Left)
+  // QR Code (Left) - Only if clinic has configured their own UPI ID
   let leftY = finalY;
-  const upiId = clinicUPI || 'smilesync@upi';
-  const upiName = clinicName;
-  const upiAmount = pdfDue > 0 ? pdfDue.toFixed(2) : inv.finalAmount.toFixed(2);
+  const rawUPI = (clinicUPI || '').trim();
+  const isUPIConfigured = Boolean(rawUPI && rawUPI.toLowerCase() !== 'smilesync@upi' && rawUPI.includes('@'));
 
-  const upiTxnNote = `INV-${inv.id.slice(-6).toUpperCase()}`;
-  const upiUrl = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&am=${upiAmount}&cu=INR&tn=${encodeURIComponent(upiTxnNote)}`;
+  if (isUPIConfigured) {
+    const upiId = rawUPI;
+    const upiName = clinicName;
+    const upiAmount = pdfDue > 0 ? pdfDue.toFixed(2) : inv.finalAmount.toFixed(2);
+    const upiTxnNote = `INV-${inv.id.slice(-6).toUpperCase()}`;
+    const upiUrl = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&am=${upiAmount}&cu=INR&tn=${encodeURIComponent(upiTxnNote)}`;
 
-  try {
-    const qrDataUrl = await QRCode.toDataURL(upiUrl, {
-      width: 150,
-      margin: 0,
-      color: { dark: '#0f172a', light: '#ffffff' },
-      errorCorrectionLevel: 'M',
-    });
+    try {
+      const qrDataUrl = await QRCode.toDataURL(upiUrl, {
+        width: 150,
+        margin: 0,
+        color: { dark: '#0f172a', light: '#ffffff' },
+        errorCorrectionLevel: 'M',
+      });
 
-    doc.setFillColor(247, 248, 252); // Background Color
+      doc.setFillColor(247, 248, 252); // Background Color
+      doc.setDrawColor(borderGrey[0], borderGrey[1], borderGrey[2]);
+      doc.roundedRect(15, leftY, 90, 36, 2, 2, 'FD');
+
+      doc.addImage(qrDataUrl, 'PNG', 20, leftY + 5, 26, 26);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
+      doc.text('Scan to Pay via UPI', 52, leftY + 12);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
+      doc.text(`UPI ID: ${upiId}`, 52, leftY + 18);
+      doc.text('GPay, PhonePe, Paytm accepted.', 52, leftY + 24);
+    } catch (err) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
+      doc.text(`Pay via UPI ID: ${upiId}`, 15, leftY + 10);
+    }
+  } else {
+    doc.setFillColor(247, 248, 252);
     doc.setDrawColor(borderGrey[0], borderGrey[1], borderGrey[2]);
-    doc.roundedRect(15, leftY, 90, 36, 2, 2, 'FD');
-
-    doc.addImage(qrDataUrl, 'PNG', 20, leftY + 5, 26, 26);
+    doc.roundedRect(15, leftY, 90, 32, 2, 2, 'FD');
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
     doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-    doc.text('Scan to Pay via UPI', 52, leftY + 12);
+    doc.text('Payment Methods', 20, leftY + 11);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
-    doc.text(`UPI ID: ${upiId}`, 52, leftY + 18);
-    doc.text('GPay, PhonePe, Paytm accepted.', 52, leftY + 24);
-  } catch (err) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-    doc.text(`Pay via UPI ID: ${upiId}`, 15, leftY + 10);
+    doc.text('Accepted: Cash, Card, or UPI at Clinic Reception', 20, leftY + 18);
+    doc.text(`Contact: ${clinicPhone || 'Reception Desk'}`, 20, leftY + 24);
   }
 
   // Thank you message
@@ -667,44 +686,63 @@ const drawNovaTechTemplate = async (
   doc.text('Balance Due:', docWidth - 75, currentY);
   doc.text(`Rs. ${pdfDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
 
-  // QR Code (Left)
+  // QR Code (Left) - Only if clinic has configured their own UPI ID
   let leftY = finalY;
-  const upiId = clinicUPI || 'smilesync@upi';
-  const upiName = clinicName;
-  const upiAmount = pdfDue > 0 ? pdfDue.toFixed(2) : inv.finalAmount.toFixed(2);
+  const rawUPI = (clinicUPI || '').trim();
+  const isUPIConfigured = Boolean(rawUPI && rawUPI.toLowerCase() !== 'smilesync@upi' && rawUPI.includes('@'));
 
-  const upiTxnNote = `INV-${inv.id.slice(-6).toUpperCase()}`;
-  const upiUrl = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&am=${upiAmount}&cu=INR&tn=${encodeURIComponent(upiTxnNote)}`;
+  if (isUPIConfigured) {
+    const upiId = rawUPI;
+    const upiName = clinicName;
+    const upiAmount = pdfDue > 0 ? pdfDue.toFixed(2) : inv.finalAmount.toFixed(2);
+    const upiTxnNote = `INV-${inv.id.slice(-6).toUpperCase()}`;
+    const upiUrl = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&am=${upiAmount}&cu=INR&tn=${encodeURIComponent(upiTxnNote)}`;
 
-  try {
-    const qrDataUrl = await QRCode.toDataURL(upiUrl, {
-      width: 150,
-      margin: 0,
-      color: { dark: '#0f172a', light: '#ffffff' },
-      errorCorrectionLevel: 'M',
-    });
+    try {
+      const qrDataUrl = await QRCode.toDataURL(upiUrl, {
+        width: 150,
+        margin: 0,
+        color: { dark: '#0f172a', light: '#ffffff' },
+        errorCorrectionLevel: 'M',
+      });
 
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(borderGrey[0], borderGrey[1], borderGrey[2]);
+      doc.roundedRect(15, leftY, 90, 32, 1.5, 1.5, 'FD');
+
+      doc.addImage(qrDataUrl, 'PNG', 18, leftY + 3.5, 25, 25);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
+      doc.text('Scan to Pay via UPI', 48, leftY + 10);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
+      doc.text(`UPI ID: ${upiId}`, 48, leftY + 16);
+      doc.text('GPay, PhonePe, Paytm accepted.', 48, leftY + 22);
+    } catch (err) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
+      doc.text(`Pay via UPI ID: ${upiId}`, 15, leftY + 10);
+    }
+  } else {
     doc.setFillColor(255, 255, 255);
     doc.setDrawColor(borderGrey[0], borderGrey[1], borderGrey[2]);
     doc.roundedRect(15, leftY, 90, 32, 1.5, 1.5, 'FD');
 
-    doc.addImage(qrDataUrl, 'PNG', 18, leftY + 3.5, 25, 25);
-
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-    doc.text('Scan to Pay via UPI', 48, leftY + 10);
+    doc.text('Payment Methods', 20, leftY + 10);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
-    doc.text(`UPI ID: ${upiId}`, 48, leftY + 16);
-    doc.text('GPay, PhonePe, Paytm accepted.', 48, leftY + 22);
-  } catch (err) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-    doc.text(`Pay via UPI ID: ${upiId}`, 15, leftY + 10);
+    doc.text('Accepted: Cash, Card, or UPI at Clinic Reception', 20, leftY + 16);
+    doc.text(`Contact: ${clinicPhone || 'Reception Desk'}`, 20, leftY + 22);
   }
 
   // Footer bottom stripe

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useStore } from '@/store';
+import { useClinicStore } from '@/store';
 
 const THEMES: Record<string, { primary: string; secondary: string; accent: string }> = {
   ocean:   { primary: '#0ea5e9', secondary: '#a855f7', accent: '#ec4899' },
@@ -12,7 +12,7 @@ const THEMES: Record<string, { primary: string; secondary: string; accent: strin
 };
 
 export default function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const { activeClinic } = useStore();
+  const activeClinic = useClinicStore((s) => s.activeClinic);
 
   useEffect(() => {
     // Determine the theme color (Clinic override or local preference)

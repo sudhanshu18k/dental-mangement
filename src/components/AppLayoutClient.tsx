@@ -5,7 +5,7 @@ import Sidebar from './Sidebar';
 import NotificationBell from './NotificationBell';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { useStore } from '@/store';
+import { useClinicStore, useAuthStore } from '@/store';
 import { AlertTriangle, Lock, Clock, MessageCircle, Wrench, Menu, CreditCard } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -20,7 +20,10 @@ function normalizePhone(raw: string): string {
 export default function AppLayoutClient({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, isLoaded: clerkLoaded } = useUser();
-  const { activeClinic, isReadOnly, subscriptionDaysLeft, userData } = useStore();
+  const activeClinic = useClinicStore((s) => s.activeClinic);
+  const isReadOnly = useClinicStore((s) => s.isReadOnly);
+  const subscriptionDaysLeft = useClinicStore((s) => s.subscriptionDaysLeft);
+  const userData = useAuthStore((s) => s.userData);
   const isOnboarding = pathname === '/onboarding';
   const isSuperAdmin = isSuperAdminEmail(user?.primaryEmailAddress?.emailAddress) || isSuperAdminEmail(userData?.email);
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, MessageCircle, Shield, Zap, CheckCircle, Unlock, Lock, X, Trash2, Users, CalendarDays, ChevronLeft, ChevronRight, MoreHorizontal, Mail, Phone, Search, Building } from 'lucide-react';
+import { ChevronDown, MessageCircle, Shield, Zap, CheckCircle, Unlock, Lock, X, Trash2, Users, CalendarDays, ChevronLeft, ChevronRight, MoreHorizontal, Mail, Phone, Search, Building, Send, Copy, ExternalLink, Edit3, Clock, Sparkles } from 'lucide-react';
 import { AdminStats } from '../types';
 
 interface AdminUsersTabProps {
@@ -17,6 +17,7 @@ interface AdminUsersTabProps {
   formatDate: (d: string) => string;
   getStatusColor: (status: string) => { bg: string, text: string };
   fetchCountsForClinics: (clinicIds: string[]) => void;
+  waPhone?: string;
 }
 
 export function getUserActivityStatus(lastSeenAt?: string) {
@@ -30,6 +31,358 @@ export function getUserActivityStatus(lastSeenAt?: string) {
   if (diffHours < 24) return { isOnline: false, label: `${diffHours}h ago` };
   const diffDays = Math.floor(diffHours / 24);
   return { isOnline: false, label: `${diffDays}d ago` };
+}
+
+// ─── WhatsApp Template Helpers ───
+
+interface WhatsAppTemplate {
+  id: string;
+  label: string;
+  emoji: string;
+  color: string;
+  bg: string;
+  buildMessage: (user: AdminStats) => string;
+}
+
+function getDaysUntilExpiry(endDate: string): number {
+  if (!endDate || endDate === '-') return -1;
+  const diff = new Date(endDate).getTime() - Date.now();
+  if (isNaN(diff)) return -1;
+  return Math.ceil(diff / (1000 * 60 * 60 * 24));
+}
+
+function getWhatsAppTemplates(user: AdminStats): WhatsAppTemplate[] {
+  const name = user.name || user.clinicName || 'Doctor';
+  const daysLeft = getDaysUntilExpiry(user.subEndDate);
+  const daysLeftStr = daysLeft > 0 ? `${daysLeft} day${daysLeft !== 1 ? 's' : ''}` : 'soon';
+
+  return [
+    {
+      id: 'trial_expiring',
+      label: 'Trial Expiring Reminder',
+      emoji: '⏰',
+      color: '#f59e0b',
+      bg: 'rgba(245,158,11,0.08)',
+      buildMessage: () =>
+        `Hi ${name}! ⏰\n\nYour SmileSync free trial expires in *${daysLeftStr}*. Don't lose your clinic data — upgrade now to keep managing patients, appointments, and invoices seamlessly.\n\n💳 Upgrade today and get full access to all premium features!\n\nNeed help choosing a plan? Just reply here and we'll guide you.`,
+    },
+    {
+      id: 'payment_approved',
+      label: 'Payment Approved Welcome',
+      emoji: '🎉',
+      color: '#10b981',
+      bg: 'rgba(16,185,129,0.08)',
+      buildMessage: () =>
+        `Hi ${name}! 🎉\n\nGreat news — your payment has been confirmed and your SmileSync subscription is now *active*!\n\nHere's what you can do now:\n✅ Add unlimited patients\n✅ Schedule appointments\n✅ Generate professional invoices\n✅ Track follow-ups\n\nIf you need any help, just send us a message. Welcome aboard! 🚀`,
+    },
+    {
+      id: 'feature_release',
+      label: 'Feature Release Announcement',
+      emoji: '✨',
+      color: '#8b5cf6',
+      bg: 'rgba(139,92,246,0.08)',
+      buildMessage: () =>
+        `Hi ${name}! ✨\n\nWe've just released exciting new features on SmileSync:\n\n🆕 *Smart Follow-Up Reminders* — Automatic patient follow-up tracking\n📊 *Enhanced Dashboard* — New analytics to grow your practice\n📱 *Improved Mobile Experience* — Faster and smoother on all devices\n\nLog in now to explore these updates. We'd love to hear your feedback!`,
+    },
+    {
+      id: 'inactivity_checkin',
+      label: 'Inactivity Check-in',
+      emoji: '👋',
+      color: '#0ea5e9',
+      bg: 'rgba(14,165,233,0.08)',
+      buildMessage: () =>
+        `Hi ${name}! 👋\n\nWe noticed you haven't logged into SmileSync recently. Do you need help setting up your clinic?\n\nWe can:\n🎯 Walk you through adding your first patient\n📅 Help you set up appointment scheduling\n💰 Show you how to generate invoices\n\nJust reply "Help" and we'll get you started in under 2 minutes! 😊`,
+    },
+  ];
+}
+
+function buildWhatsAppUrl(phone: string, message: string): string {
+  const cleanPhone = phone.replace(/[^0-9+]/g, '');
+  return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
+}
+
+// ─── WhatsApp Outreach Drawer Component ───
+
+function WhatsAppOutreachSection({ user, waPhone }: { user: AdminStats; waPhone?: string }) {
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [editedMessage, setEditedMessage] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+
+  const templates = getWhatsAppTemplates(user);
+  const phone = user.phone || waPhone || '';
+
+  const handleSelectTemplate = (tmpl: WhatsAppTemplate) => {
+    if (selectedTemplateId === tmpl.id) {
+      setSelectedTemplateId(null);
+      setEditedMessage('');
+      setIsEditing(false);
+    } else {
+      setSelectedTemplateId(tmpl.id);
+      setEditedMessage(tmpl.buildMessage(user));
+      setIsEditing(false);
+      setCopied(false);
+    }
+  };
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(editedMessage);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Fallback
+      const ta = document.createElement('textarea');
+      ta.value = editedMessage;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  const selectedTemplate = templates.find(t => t.id === selectedTemplateId);
+
+  return (
+    <div>
+      <h4 style={{ fontSize: '0.7rem', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+        <MessageCircle size={14} /> WhatsApp Outreach
+      </h4>
+
+      {/* Template Buttons */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: selectedTemplateId ? '1rem' : '0' }}>
+        {templates.map(tmpl => {
+          const isActive = selectedTemplateId === tmpl.id;
+          return (
+            <button
+              key={tmpl.id}
+              onClick={() => handleSelectTemplate(tmpl)}
+              style={{
+                background: isActive ? tmpl.bg : '#f8fafc',
+                border: isActive ? `2px solid ${tmpl.color}` : '2px solid transparent',
+                borderRadius: '0.85rem',
+                padding: '0.75rem 0.85rem',
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                textAlign: 'left',
+              }}
+              onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = '#f1f5f9'; }}
+              onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = '#f8fafc'; }}
+            >
+              <span style={{ fontSize: '1.1rem' }}>{tmpl.emoji}</span>
+              <div>
+                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: isActive ? tmpl.color : '#475569', lineHeight: 1.3 }}>
+                  {tmpl.label}
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Expanded Template Editor */}
+      {selectedTemplate && (
+        <div style={{
+          background: '#ffffff',
+          border: `1px solid ${selectedTemplate.color}20`,
+          borderRadius: '1rem',
+          overflow: 'hidden',
+          animation: 'fadeIn 0.3s ease',
+          boxShadow: `0 4px 20px ${selectedTemplate.color}10`
+        }}>
+          {/* Template header */}
+          <div style={{
+            padding: '0.85rem 1rem',
+            background: selectedTemplate.bg,
+            borderBottom: `1px solid ${selectedTemplate.color}15`,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <span style={{ fontSize: '1rem' }}>{selectedTemplate.emoji}</span>
+              <span style={{ fontSize: '0.8rem', fontWeight: 800, color: selectedTemplate.color }}>
+                {selectedTemplate.label}
+              </span>
+            </div>
+            <button
+              onClick={() => setIsEditing(!isEditing)}
+              style={{
+                background: 'rgba(255,255,255,0.8)',
+                border: 'none',
+                borderRadius: '0.5rem',
+                padding: '0.3rem 0.6rem',
+                fontSize: '0.68rem',
+                fontWeight: 700,
+                color: '#64748b',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                transition: 'all 0.15s'
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.color = '#0f172a'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.8)'; e.currentTarget.style.color = '#64748b'; }}
+            >
+              <Edit3 size={11} />
+              {isEditing ? 'Preview' : 'Edit'}
+            </button>
+          </div>
+
+          {/* Message content */}
+          <div style={{ padding: '1rem' }}>
+            {isEditing ? (
+              <textarea
+                value={editedMessage}
+                onChange={(e) => setEditedMessage(e.target.value)}
+                style={{
+                  width: '100%',
+                  minHeight: '160px',
+                  padding: '0.85rem',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '0.75rem',
+                  fontSize: '0.82rem',
+                  fontWeight: 500,
+                  color: 'var(--on-surface)',
+                  lineHeight: 1.6,
+                  resize: 'vertical',
+                  outline: 'none',
+                  fontFamily: 'inherit',
+                  background: '#fafafa'
+                }}
+                onFocus={(e) => { e.currentTarget.style.borderColor = selectedTemplate.color; e.currentTarget.style.boxShadow = `0 0 0 3px ${selectedTemplate.color}15`; }}
+                onBlur={(e) => { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.boxShadow = 'none'; }}
+              />
+            ) : (
+              <div style={{
+                fontSize: '0.82rem',
+                color: '#475569',
+                lineHeight: 1.7,
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+                background: '#f8fafc',
+                padding: '0.85rem',
+                borderRadius: '0.75rem',
+                border: '1px solid #f1f5f9',
+                maxHeight: '200px',
+                overflowY: 'auto'
+              }}>
+                {editedMessage}
+              </div>
+            )}
+          </div>
+
+          {/* Action buttons */}
+          <div style={{
+            padding: '0.75rem 1rem 1rem',
+            display: 'flex',
+            gap: '0.5rem'
+          }}>
+            {/* Send via WhatsApp */}
+            {phone ? (
+              <a
+                href={buildWhatsAppUrl(phone, editedMessage)}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  flex: 2,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.5rem',
+                  background: '#25D366',
+                  color: '#ffffff',
+                  border: 'none',
+                  padding: '0.75rem 1rem',
+                  borderRadius: '0.75rem',
+                  fontSize: '0.82rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  textDecoration: 'none',
+                  transition: 'all 0.2s',
+                  boxShadow: '0 4px 15px rgba(37,211,102,0.25)'
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-1px)'; e.currentTarget.style.boxShadow = '0 6px 20px rgba(37,211,102,0.35)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = '0 4px 15px rgba(37,211,102,0.25)'; }}
+              >
+                <Send size={15} />
+                Send via WhatsApp
+                <ExternalLink size={12} style={{ opacity: 0.6 }} />
+              </a>
+            ) : (
+              <div style={{
+                flex: 2,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.4rem',
+                background: '#f8fafc',
+                color: '#94a3b8',
+                padding: '0.75rem',
+                borderRadius: '0.75rem',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                border: '1px dashed #e2e8f0'
+              }}>
+                <Phone size={14} />
+                No phone number
+              </div>
+            )}
+
+            {/* Copy button */}
+            <button
+              onClick={handleCopy}
+              style={{
+                flex: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.4rem',
+                background: copied ? '#d1fae5' : '#f8fafc',
+                color: copied ? '#059669' : '#475569',
+                border: `1px solid ${copied ? '#bbf7d0' : '#e2e8f0'}`,
+                padding: '0.75rem',
+                borderRadius: '0.75rem',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                transition: 'all 0.2s'
+              }}
+              onMouseEnter={(e) => { if (!copied) { e.currentTarget.style.background = '#f1f5f9'; e.currentTarget.style.color = '#0f172a'; } }}
+              onMouseLeave={(e) => { if (!copied) { e.currentTarget.style.background = '#f8fafc'; e.currentTarget.style.color = '#475569'; } }}
+            >
+              {copied ? <><CheckCircle size={14} /> Copied!</> : <><Copy size={14} /> Copy</>}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* No phone warning */}
+      {!phone && (
+        <div style={{
+          marginTop: '0.75rem',
+          padding: '0.6rem 0.85rem',
+          background: '#fffbeb',
+          border: '1px solid #fef3c7',
+          borderRadius: '0.75rem',
+          fontSize: '0.72rem',
+          color: '#92400e',
+          fontWeight: 600,
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.4rem'
+        }}>
+          <Clock size={13} />
+          No phone number on file. You can still copy the message and send manually.
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function AdminUsersTab({
@@ -46,7 +399,8 @@ export function AdminUsersTab({
   handleDeleteUserClinic,
   formatDate,
   getStatusColor,
-  fetchCountsForClinics
+  fetchCountsForClinics,
+  waPhone
 }: AdminUsersTabProps) {
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedUserClinicId, setSelectedUserClinicId] = useState<string | null>(null);
@@ -263,18 +617,34 @@ export function AdminUsersTab({
                       </div>
                     </td>
                     <td style={{ padding: '1.25rem 1.5rem', textAlign: 'right' }}>
-                      <button 
-                        style={{ 
-                          background: '#f1f5f9', border: 'none', color: '#475569', padding: '0.5rem 1rem', 
-                          borderRadius: '2rem', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer',
-                          display: 'inline-flex', alignItems: 'center', gap: '0.4rem', transition: 'all 0.2s'
-                        }}
-                        onMouseEnter={(e) => { e.currentTarget.style.background = '#e2e8f0'; e.currentTarget.style.color = '#0f172a'; }}
-                        onMouseLeave={(e) => { e.currentTarget.style.background = '#f1f5f9'; e.currentTarget.style.color = '#475569'; }}
-                        onClick={(e) => { e.stopPropagation(); setSelectedUserClinicId(stat.clinicId); }}
-                      >
-                        Details <ChevronRight size={14} />
-                      </button>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', justifyContent: 'flex-end' }}>
+                        <button 
+                          title="Open WhatsApp Outreach"
+                          style={{ 
+                            background: '#dcfce7', border: '1px solid #bbf7d0', color: '#16a34a', padding: '0.45rem 0.8rem', 
+                            borderRadius: '2rem', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
+                            display: 'inline-flex', alignItems: 'center', gap: '0.35rem', transition: 'all 0.2s',
+                            boxShadow: '0 2px 6px rgba(22,163,74,0.1)'
+                          }}
+                          onMouseEnter={(e) => { e.currentTarget.style.background = '#bbf7d0'; e.currentTarget.style.transform = 'translateY(-1px)'; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.background = '#dcfce7'; e.currentTarget.style.transform = 'translateY(0)'; }}
+                          onClick={(e) => { e.stopPropagation(); setSelectedUserClinicId(stat.clinicId); }}
+                        >
+                          <MessageCircle size={13} /> Outreach
+                        </button>
+                        <button 
+                          style={{ 
+                            background: '#f1f5f9', border: 'none', color: '#475569', padding: '0.45rem 0.9rem', 
+                            borderRadius: '2rem', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
+                            display: 'inline-flex', alignItems: 'center', gap: '0.4rem', transition: 'all 0.2s'
+                          }}
+                          onMouseEnter={(e) => { e.currentTarget.style.background = '#e2e8f0'; e.currentTarget.style.color = '#0f172a'; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.background = '#f1f5f9'; e.currentTarget.style.color = '#475569'; }}
+                          onClick={(e) => { e.stopPropagation(); setSelectedUserClinicId(stat.clinicId); }}
+                        >
+                          Details <ChevronRight size={14} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -398,6 +768,9 @@ export function AdminUsersTab({
                   )}
                 </div>
               </div>
+
+              {/* WhatsApp Outreach Templates */}
+              <WhatsAppOutreachSection user={selectedUser} waPhone={waPhone} />
 
               {/* Clinic Data */}
               <div>

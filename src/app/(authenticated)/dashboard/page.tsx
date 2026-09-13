@@ -1,14 +1,18 @@
 'use client';
 
 import { useUser } from '@clerk/nextjs';
-import { useStore } from '@/store';
+import { usePatientsStore, useAppointmentsStore, useInvoicesStore, useFollowUpsStore, useClinicStore } from '@/store';
 import { Users, CalendarDays, IndianRupee, Clock, Plus, Send, MessageCircle, Bell, Globe, X } from 'lucide-react';
 import Link from 'next/link';
 import React, { useMemo } from 'react';
 
 export default function DashboardPage() {
   const { user } = useUser();
-  const { patients, appointments, invoices, followUps, activeClinic } = useStore();
+  const patients = usePatientsStore((s) => s.patients);
+  const appointments = useAppointmentsStore((s) => s.appointments);
+  const invoices = useInvoicesStore((s) => s.invoices);
+  const followUps = useFollowUpsStore((s) => s.followUps);
+  const activeClinic = useClinicStore((s) => s.activeClinic);
 
   const [quickViewAppt, setQuickViewAppt] = React.useState<typeof todayAppointments[0] | null>(null);
 

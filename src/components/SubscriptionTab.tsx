@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useStore } from '@/store';
+import { useClinicStore, useAuthStore } from '@/store';
 import { collection, onSnapshot, doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { SubscriptionPlan, SupportTicket, PromoCode } from '@/types';
@@ -10,7 +10,10 @@ import { QRCodeSVG } from 'qrcode.react';
 import PaymentVerificationView from './PaymentVerificationView';
 
 export default function SubscriptionTab() {
-  const { activeClinic, activeClinicId, userData, subscriptionDaysLeft } = useStore();
+  const activeClinic = useClinicStore((s) => s.activeClinic);
+  const activeClinicId = useClinicStore((s) => s.activeClinicId);
+  const subscriptionDaysLeft = useClinicStore((s) => s.subscriptionDaysLeft);
+  const userData = useAuthStore((s) => s.userData);
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');

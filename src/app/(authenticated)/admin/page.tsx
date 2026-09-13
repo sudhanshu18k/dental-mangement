@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { useStore } from '@/store';
+import { useAuthStore } from '@/store';
 import { collection, getDocs, doc, deleteDoc, getCountFromServer, getDoc, setDoc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
@@ -48,10 +48,12 @@ import { AdminUsersTab, getUserActivityStatus } from './components/AdminUsersTab
 import { AdminExpiringTab } from './components/AdminExpiringTab';
 import { AdminPlansTab } from './components/AdminPlansTab';
 import { AdminSettingsTab } from './components/AdminSettingsTab';
+import { AdminEngagementTab } from './components/AdminEngagementTab';
 
 export default function AdminPage() {
   const { user } = useUser();
-  const { userData, isLoading } = useStore();
+  const userData = useAuthStore((s) => s.userData);
+  const isLoading = useAuthStore((s) => s.isLoading);
   const router = useRouter();
   const [stats, setStats] = useState<AdminStats[]>([]);
   const [loadingData, setLoadingData] = useState(true);
@@ -331,6 +333,8 @@ export default function AdminPage() {
             let subscriptionPlanName = '';
             let subscriptionPlanCycle: 'monthly' | 'yearly' = 'monthly';
             let subscriptionPlanPrice = 0;
+            let clinicCreatedAt = '';
+            let subStartDate = '';
 
             try {
               // Run clinic doc + counts in parallel
@@ -357,6 +361,8 @@ export default function AdminPage() {
                 subscriptionPlanName = cData.subscriptionPlanName || '';
                 subscriptionPlanCycle = cData.subscriptionPlanCycle || 'monthly';
                 subscriptionPlanPrice = cData.subscriptionPlanPrice || 0;
+                clinicCreatedAt = cData.createdAt || '';
+                subStartDate = cData.subscriptionStartDate || '';
               }
               pCount = pSnap?.data().count ?? 0;
               aCount = aSnap?.data().count ?? 0;
@@ -390,14 +396,32 @@ export default function AdminPage() {
               subscriptionPlanName,
               subscriptionPlanCycle,
               subscriptionPlanPrice,
-              lastSeenAt: uData.lastSeenAt
+              lastSeenAt: uData.lastSeenAt,
+              clinicCreatedAt,
+              subStartDate
             };
           })());
         }
       }
 
       const results = await Promise.all(tasks);
-      setStats(results.filter((r): r is AdminStats => r !== null));
+      const validResults = results.filter((r): r is AdminStats => r !== null);
+
+      // Deduplicate by email: if a user owns multiple clinics, keep only the one with the most data
+      const emailMap = new Map<string, AdminStats>();
+      for (const stat of validResults) {
+        const existing = emailMap.get(stat.email);
+        if (!existing) {
+          emailMap.set(stat.email, stat);
+        } else {
+          const existingTotal = existing.patientCount + existing.appointmentCount + existing.invoiceCount;
+          const currentTotal = stat.patientCount + stat.appointmentCount + stat.invoiceCount;
+          if (currentTotal > existingTotal) {
+            emailMap.set(stat.email, stat);
+          }
+        }
+      }
+      setStats(Array.from(emailMap.values()));
     } catch (error) {
       console.error("Error fetching admin stats:", error);
     } finally {
@@ -936,6 +960,7 @@ export default function AdminPage() {
       }}>
         <TabItem icon={<Users size={18} />} label={`Users (${stats.length})`} active={activeTab === 'users'} onClick={() => setActiveTab('users')} />
         <TabItem icon={<BarChart3 size={18} />} label="Clinic Analytics" active={activeTab === 'analytics'} onClick={() => setActiveTab('analytics')} />
+        <TabItem icon={<Activity size={18} />} label="Engagement" active={activeTab === 'engagement'} onClick={() => setActiveTab('engagement')} />
         <TabItem icon={<AlertTriangle size={18} />} label="Expiring Soon" active={activeTab === 'expiring'} onClick={() => setActiveTab('expiring')} />
         <TabItem icon={<CalendarDays size={18} />} label="Calendar" active={activeTab === 'calendar'} onClick={() => setActiveTab('calendar')} />
         <TabItem icon={<MessageCircle size={18} />} label="Broadcasts" active={activeTab === 'broadcasts'} onClick={() => setActiveTab('broadcasts')} />
@@ -966,6 +991,7 @@ export default function AdminPage() {
           formatDate={formatDate}
           getStatusColor={getStatusColor}
           fetchCountsForClinics={fetchCountsForClinics}
+          waPhone={waPhone}
         />
       )}
 
@@ -974,6 +1000,13 @@ export default function AdminPage() {
          ═══════════════════════════════════ */}
       {activeTab === 'analytics' && (
         <ClinicAnalyticsTab stats={stats} />
+      )}
+
+      {/* ═══════════════════════════════════
+          TAB: ENGAGEMENT RADAR
+         ═══════════════════════════════════ */}
+      {activeTab === 'engagement' && (
+        <AdminEngagementTab stats={stats} waPhone={waPhone} />
       )}
 
       {/* ═══════════════════════════════════

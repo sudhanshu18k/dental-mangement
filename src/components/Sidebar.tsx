@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { LayoutDashboard, Users, CalendarDays, Receipt, Shield, Settings, LogOut, Clock, AlertTriangle, Lock, CheckCircle, Bell } from 'lucide-react';
 import { useUser, useClerk } from '@clerk/nextjs';
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { useStore } from '@/store';
+import { useClinicStore, useAuthStore, useFollowUpsStore } from '@/store';
 import { isSuperAdminEmail } from '@/lib/admin';
 
 const navItems = [
@@ -23,7 +23,11 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const router = useRouter();
   const { user } = useUser();
   const { signOut } = useClerk();
-  const { activeClinic, userData, isReadOnly, subscriptionDaysLeft, followUps } = useStore();
+  const activeClinic = useClinicStore((s) => s.activeClinic);
+  const isReadOnly = useClinicStore((s) => s.isReadOnly);
+  const subscriptionDaysLeft = useClinicStore((s) => s.subscriptionDaysLeft);
+  const userData = useAuthStore((s) => s.userData);
+  const followUps = useFollowUpsStore((s) => s.followUps);
 
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);

@@ -1,16 +1,24 @@
 'use client';
-
+// SmileSync Billing & Invoices Management Module
 import React, { useState, useMemo, useEffect, useCallback, Suspense } from 'react';
-import { useStore } from '@/store';
+import { usePatientsStore, useAppointmentsStore, useInvoicesStore, useClinicStore } from '@/store';
 import { useUser } from '@clerk/nextjs';
 import { useSearchParams } from 'next/navigation';
-import { IndianRupee, FileDown, Plus, X, Receipt, Trash2, Edit3, Search, SlidersHorizontal, ArrowDown, ArrowUp, ChevronDown, UserPlus, MessageCircle, AlertTriangle, Calendar, Info } from 'lucide-react';
+import { IndianRupee, FileDown, Plus, X, Receipt, Trash2, Edit3, Search, SlidersHorizontal, ArrowDown, ArrowUp, ChevronDown, UserPlus, MessageCircle, AlertTriangle, Calendar, Info, CheckCircle2, CreditCard, Wallet, Landmark, QrCode, Sparkles, Check, Phone, Eye } from 'lucide-react';
 import { Invoice, InvoiceItem, Patient, PaymentTransaction } from '@/types';
 import SubscriptionTab from '@/components/SubscriptionTab';
 import { generateInvoicePDF, convertNumberToWords } from '@/lib/invoicePdf';
 
 function BillingPageContent() {
-  const { patients, appointments, invoices, activeClinic, addPatient, updatePatient, addInvoice, updateInvoice, deleteInvoice } = useStore();
+  const patients = usePatientsStore((s) => s.patients);
+  const appointments = useAppointmentsStore((s) => s.appointments);
+  const invoices = useInvoicesStore((s) => s.invoices);
+  const activeClinic = useClinicStore((s) => s.activeClinic);
+  const addPatient = usePatientsStore((s) => s.addPatient);
+  const updatePatient = usePatientsStore((s) => s.updatePatient);
+  const addInvoice = useInvoicesStore((s) => s.addInvoice);
+  const updateInvoice = useInvoicesStore((s) => s.updateInvoice);
+  const deleteInvoice = useInvoicesStore((s) => s.deleteInvoice);
   const { user } = useUser();
   const currentUserName = user?.fullName || user?.firstName || 'Staff';
   const searchParams = useSearchParams();
@@ -20,7 +28,7 @@ function BillingPageContent() {
   const [clinicName, setClinicName] = useState('SmileSync');
   const [clinicPhone, setClinicPhone] = useState('+91 98765 43210');
   const [clinicAddress, setClinicAddress] = useState('123 Healthcare Avenue, Medical District');
-  const [clinicUPI, setClinicUPI] = useState('smilesync@upi');
+  const [clinicUPI, setClinicUPI] = useState('');
 
   useEffect(() => {
     // Primary: Read from Firestore via activeClinic
@@ -31,7 +39,7 @@ function BillingPageContent() {
       }
       if (activeClinic.phone) setClinicPhone(activeClinic.phone);
       if (activeClinic.address) setClinicAddress(activeClinic.address);
-      if (activeClinic.upi) setClinicUPI(activeClinic.upi);
+      setClinicUPI(activeClinic.upi || '');
       return; // Firestore data takes priority
     }
     // Fallback: Read from localStorage (for backward compatibility during migration)
@@ -60,13 +68,23 @@ function BillingPageContent() {
 
   /* ── Search, Filter, Sort state ── */
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'All' | 'Paid' | 'Pending'>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Paid' | 'Partially Paid' | 'Pending'>('All');
   const [sortBy, setSortBy] = useState<'date' | 'amount'>('date');
   const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
 
   const [activeTab, setActiveTab] = useState<'invoices' | 'payments' | 'subscription'>(initialTab as any);
   const [paymentPeriodFilter, setPaymentPeriodFilter] = useState<'All Time' | 'This Week' | 'Today'>('All Time');
   const [paymentSearchQuery, setPaymentSearchQuery] = useState('');
+
+  /* ── 1-Click Quick Payment Modal state ── */
+  const [quickPayInvoice, setQuickPayInvoice] = useState<Invoice | null>(null);
+  const [quickPayAmount, setQuickPayAmount] = useState<number | ''>('');
+  const [quickPayMethod, setQuickPayMethod] = useState<'UPI' | 'Cash' | 'Card' | 'Bank Transfer'>('UPI');
+  const [quickPayRef, setQuickPayRef] = useState<string>('');
+  const [quickPayReceiptNo, setQuickPayReceiptNo] = useState<string>('');
+  const [quickPayNotes, setQuickPayNotes] = useState<string>('');
+  const [sendWhatsAppReceipt, setSendWhatsAppReceipt] = useState<boolean>(true);
+  const [isSubmittingQuickPay, setIsSubmittingQuickPay] = useState<boolean>(false);
 
   /* ── Tab state inside the invoice modal (Details vs Payment History) ── */
   const [invoiceModalTab, setInvoiceModalTab] = useState<'details' | 'history'>('details');
@@ -545,6 +563,103 @@ function BillingPageContent() {
     });
   };
 
+  /* ── 1-Click Quick Payment Handlers ── */
+  const openQuickPay = (inv: Invoice) => {
+    const paid = inv.status === 'Paid' ? inv.finalAmount : inv.status === 'Pending' ? 0 : (inv.amountPaid || 0);
+    const due = Math.max(0, inv.finalAmount - paid);
+    setQuickPayInvoice(inv);
+    setQuickPayAmount(due);
+    setQuickPayMethod('UPI');
+    setQuickPayRef('');
+    setQuickPayReceiptNo(`REC-${Date.now().toString().slice(-6)}`);
+    setQuickPayNotes('');
+    setSendWhatsAppReceipt(true);
+  };
+
+  const handleConfirmQuickPayment = async () => {
+    if (!quickPayInvoice) return;
+    const amt = Number(quickPayAmount);
+    if (!amt || amt <= 0) {
+      alert("Please enter a valid payment amount.");
+      return;
+    }
+
+    const currentPaid = quickPayInvoice.status === 'Paid' 
+      ? quickPayInvoice.finalAmount 
+      : quickPayInvoice.status === 'Pending' 
+        ? 0 
+        : (quickPayInvoice.amountPaid || 0);
+    const currentDue = Math.max(0, quickPayInvoice.finalAmount - currentPaid);
+
+    if (amt > currentDue) {
+      if (!window.confirm(`Payment amount (₹${amt}) exceeds the remaining balance (₹${currentDue}). Do you still want to proceed?`)) {
+        return;
+      }
+    }
+
+    setIsSubmittingQuickPay(true);
+    try {
+      const receiptNo = quickPayReceiptNo.trim() || `REC-${Date.now().toString().slice(-6)}`;
+      const newPayment: PaymentTransaction = {
+        id: `PAY-${Date.now().toString().slice(-6)}`,
+        amount: amt,
+        date: new Date().toISOString().split('T')[0],
+        method: quickPayMethod as any,
+        refNo: quickPayRef.trim() || '',
+        notes: quickPayNotes.trim() || '',
+        receiptNo: receiptNo,
+        collectedBy: currentUserName || 'Staff'
+      };
+
+      const updatedPayments = [...(quickPayInvoice.payments || []), newPayment];
+      updatedPayments.sort((a, b) => a.date.localeCompare(b.date));
+
+      const totalPaid = updatedPayments.reduce((sum, p) => sum + p.amount, 0);
+      const finalAmt = quickPayInvoice.finalAmount;
+      const newStatus: Invoice['status'] = totalPaid >= finalAmt 
+        ? 'Paid' 
+        : totalPaid > 0 
+          ? 'Partially Paid' 
+          : 'Pending';
+
+      const remainingDue = Math.max(0, finalAmt - totalPaid);
+
+      updateInvoice(quickPayInvoice.id, {
+        payments: updatedPayments,
+        amountPaid: totalPaid,
+        status: newStatus
+      });
+
+      // Send WhatsApp receipt if toggled
+      if (sendWhatsAppReceipt) {
+        const patient = patients.find(p => p.id === quickPayInvoice.patientId);
+        if (patient?.phone) {
+          const cleanClinic = clinicName || 'SmileSync Dental';
+          const dateStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+          const message = `*PAYMENT RECEIPT — ${cleanClinic.toUpperCase()}* 🧾\n\nDear *${patient.name}*,\n\nWe have successfully received your payment:\n\n` +
+            `✅ *Amount Paid:* ₹${amt.toLocaleString('en-IN')}\n` +
+            `💳 *Payment Mode:* ${quickPayMethod}\n` +
+            `🧾 *Receipt No:* ${receiptNo}\n` +
+            `📄 *Invoice No:* #INV-${quickPayInvoice.id.slice(-6).toUpperCase()}\n` +
+            `📅 *Date:* ${dateStr}\n` +
+            (remainingDue > 0 ? `⚠️ *Remaining Due:* ₹${remainingDue.toLocaleString('en-IN')}\n` : `🎉 *Payment Status:* FULLY PAID\n`) +
+            `\nThank you for choosing ${cleanClinic}! 😊`;
+
+          let phoneStr = patient.phone.replace(/[^0-9]/g, '');
+          if (phoneStr.length === 10) phoneStr = '91' + phoneStr;
+          const url = `https://wa.me/${phoneStr}?text=${encodeURIComponent(message)}`;
+          window.open(url, '_blank');
+        }
+      }
+
+      setQuickPayInvoice(null);
+    } catch (err) {
+      console.error(err);
+      alert("Failed to record payment. Please try again.");
+    } finally {
+      setIsSubmittingQuickPay(false);
+    }
+  };
 
   /* ── PDF Download (shared) ── */
   const handleDownloadPDF = async (inv: Invoice, template: 'nexora' | 'novatech', watermark: boolean) => {
@@ -787,43 +902,61 @@ function BillingPageContent() {
       leftY += 10;
     }
 
-    const upiId = clinicUPI || 'smilesync@upi';
-    const upiName = clinicName || 'Clinic';
-    const upiAmount = inv.finalAmount.toFixed(2);
-    const upiTxnNote = `INV-${inv.id.slice(-6).toUpperCase()}`;
-    const upiUrl = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&am=${upiAmount}&cu=INR&tn=${encodeURIComponent(upiTxnNote)}`;
+    const rawUPI = (clinicUPI || '').trim();
+    const isUPIConfigured = Boolean(rawUPI && rawUPI.toLowerCase() !== 'smilesync@upi' && rawUPI.includes('@'));
 
-    try {
-      const qrDataUrl = await QRCode.toDataURL(upiUrl, {
-        width: 150,
-        margin: 0,
-        color: { dark: '#0f172a', light: '#ffffff' },
-        errorCorrectionLevel: 'M',
-      });
+    if (isUPIConfigured) {
+      const upiId = rawUPI;
+      const upiName = clinicName || 'Clinic';
+      const upiAmount = inv.finalAmount.toFixed(2);
+      const upiTxnNote = `INV-${inv.id.slice(-6).toUpperCase()}`;
+      const upiUrl = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&am=${upiAmount}&cu=INR&tn=${encodeURIComponent(upiTxnNote)}`;
 
+      try {
+        const qrDataUrl = await QRCode.toDataURL(upiUrl, {
+          width: 150,
+          margin: 0,
+          color: { dark: '#0f172a', light: '#ffffff' },
+          errorCorrectionLevel: 'M',
+        });
+
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(226, 232, 240);
+        doc.roundedRect(15, leftY, 90, 35, 2, 2, 'FD');
+        
+        doc.addImage(qrDataUrl, 'PNG', 20, leftY + 5, 25, 25);
+        
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9);
+        doc.setTextColor(15, 23, 42);
+        doc.text('Scan to Pay via UPI', 50, leftY + 12);
+        
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.setTextColor(100, 116, 139);
+        doc.text(`UPI ID: ${upiId}`, 50, leftY + 18);
+        doc.text('GPay, PhonePe, Paytm accepted.', 50, leftY + 24);
+      } catch (err) {
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10);
+        doc.setTextColor(15, 23, 42);
+        doc.text(`Pay via UPI: ${upiId}`, 15, leftY + 10);
+      }
+    } else {
       doc.setFillColor(248, 250, 252);
       doc.setDrawColor(226, 232, 240);
-      doc.roundedRect(15, leftY, 90, 35, 2, 2, 'FD');
-      
-      doc.addImage(qrDataUrl, 'PNG', 20, leftY + 5, 25, 25);
+      doc.roundedRect(15, leftY, 90, 30, 2, 2, 'FD');
       
       doc.setFont("helvetica", "bold");
       doc.setFontSize(9);
       doc.setTextColor(15, 23, 42);
-      doc.text('Scan to Pay via UPI', 50, leftY + 12);
+      doc.text('Payment Methods', 20, leftY + 11);
       
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
       doc.setTextColor(100, 116, 139);
-      doc.text(`UPI ID: ${upiId}`, 50, leftY + 18);
-      doc.text('GPay, PhonePe, Paytm accepted.', 50, leftY + 24);
-      
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    } catch (err) {
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(10);
-      doc.setTextColor(15, 23, 42);
-      doc.text(`Pay via UPI: ${upiId}`, 15, leftY + 10);
+      doc.text('Cash, Card, or UPI at Clinic Reception', 20, leftY + 18);
+      doc.text(`Contact: ${clinicPhone || 'Reception Desk'}`, 20, leftY + 24);
     }
     
     // ======== FOOTER ========
@@ -836,32 +969,159 @@ function BillingPageContent() {
     doc.save(`${(clinicName || 'Clinic').replace(/\s+/g, '_')}_Invoice_${inv.id.slice(-6).toUpperCase()}.pdf`);
   };
 
-  // Summary stats
-  const handleSendWhatsApp = (inv: Invoice) => {
+  // ── WhatsApp Due Payment Reminder with Dynamic 1-Tap UPI Link ──
+  const handleSendWhatsAppReminder = (inv: Invoice) => {
+    const patient = patients.find(p => p.id === inv.patientId);
+    if (!patient || !patient.phone) {
+      alert("Patient phone number not found. Please update the patient's phone number.");
+      return;
+    }
+
+    const paidAmount = inv.status === 'Paid' 
+      ? Number(inv.finalAmount || 0) 
+      : inv.status === 'Pending' 
+        ? 0 
+        : Number((inv.amountPaid !== undefined ? inv.amountPaid : (inv as any).paidAmount) ?? (inv.payments?.reduce((s, p) => s + (p.amount || 0), 0)) ?? 0);
+    const dueAmount = Math.max(0, Number(inv.finalAmount || 0) - Number(paidAmount || 0));
+
+    if (dueAmount <= 0) {
+      handleSendWhatsAppReceipt(inv);
+      return;
+    }
+
+    const totalBill = Number(inv.finalAmount || 0);
+    const invoiceNo = inv.id.slice(-6).toUpperCase();
+    const cleanClinic = clinicName || 'SmileSync Dental Clinic';
+
+    let formattedDate = inv.date;
+    try {
+      if (inv.date) {
+        const d = new Date(inv.date);
+        if (!isNaN(d.getTime())) {
+          formattedDate = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        }
+      } else {
+        formattedDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+    } catch {
+      formattedDate = inv.date || new Date().toISOString().split('T')[0];
+    }
+
+    // Verify if clinic has a real configured UPI ID (exclude empty string, smilesync placeholder, or invalid format)
+    const rawUPI = (clinicUPI || activeClinic?.upi || '').trim();
+    const isUPIConfigured = Boolean(
+      rawUPI && 
+      rawUPI.toLowerCase() !== 'smilesync@upi' && 
+      rawUPI.includes('@')
+    );
+
+    if (!isUPIConfigured) {
+      alert("⚠️ Clinic UPI ID is not configured. Add it in Clinic Settings to enable 1-tap payment reminders.\n\nA reminder message will be sent without the direct UPI link.");
+    }
+
+    const upiDeepLink = isUPIConfigured
+      ? `upi://pay?pa=${encodeURIComponent(rawUPI)}&pn=${encodeURIComponent(cleanClinic)}&am=${dueAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Invoice #${invoiceNo}`)}`
+      : '';
+
+    const paymentSection = isUPIConfigured
+      ? `💳 Pay instantly via UPI:\n${upiDeepLink}\n\nClinic UPI ID:\n${rawUPI}`
+      : `💳 Payment Modes:\nCash, Card, or UPI at the clinic reception.`;
+
+    const message = 
+`🦷 ${cleanClinic}
+
+Hello ${patient.name},
+
+This is a friendly reminder regarding your pending dental bill.
+
+Invoice: #${invoiceNo}
+Date: ${formattedDate}
+
+Total Bill: ₹${totalBill.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+Paid: ₹${paidAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+Outstanding Due: ₹${dueAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+
+${paymentSection}
+
+Thank you!
+${cleanClinic}`;
+
+    let phoneStr = patient.phone.replace(/[^0-9]/g, '');
+    if (phoneStr.length === 10) {
+      phoneStr = '91' + phoneStr;
+    }
+
+    const encodedMessage = encodeURIComponent(message);
+    const url = `https://wa.me/${phoneStr}?text=${encodedMessage}`;
+    window.open(url, '_blank');
+  };
+
+  const handleSendWhatsAppReceipt = (inv: Invoice) => {
     const patient = patients.find(p => p.id === inv.patientId);
     if (!patient || !patient.phone) {
       alert("Patient phone number not found.");
       return;
     }
-    
-    // Clean phone number (remove spaces, plus, etc.)
+
     let phoneStr = patient.phone.replace(/[^0-9]/g, '');
     if (phoneStr.length === 10) {
-      phoneStr = '91' + phoneStr; // Assuming India as default if 10 digits
+      phoneStr = '91' + phoneStr;
     }
 
-    const message = `Hello ${patient.name},
+    const cleanClinic = clinicName || 'SmileSync Dental Clinic';
+    const totalBill = Number(inv.finalAmount || 0);
+    const invoiceNo = inv.id.slice(-6).toUpperCase();
 
-This is regarding your recent visit to ${clinicName}.
-Invoice No: #INV-${inv.id.slice(-6).toUpperCase()}
-Amount: ₹${inv.finalAmount.toLocaleString('en-IN')}
-Status: ${inv.status}
+    let formattedDate = inv.date;
+    try {
+      if (inv.date) {
+        const d = new Date(inv.date);
+        if (!isNaN(d.getTime())) {
+          formattedDate = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        }
+      } else {
+        formattedDate = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+    } catch {
+      formattedDate = inv.date || new Date().toISOString().split('T')[0];
+    }
 
-Thank you for choosing ${clinicName}!`;
+    const message = 
+`🦷 ${cleanClinic}
+
+Hello ${patient.name},
+
+Thank you for your visit to ${cleanClinic}!
+
+Invoice: #${invoiceNo}
+Date: ${formattedDate}
+
+Total Bill: ₹${totalBill.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+Paid: ₹${totalBill.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+Outstanding Due: ₹0.00
+
+🧾 Payment Status: FULLY PAID
+
+Thank you!
+${cleanClinic}`;
 
     const encodedMessage = encodeURIComponent(message);
     const url = `https://wa.me/${phoneStr}?text=${encodedMessage}`;
     window.open(url, '_blank');
+  };
+
+  const handleSendWhatsApp = (inv: Invoice) => {
+    const paidAmount = inv.status === 'Paid' 
+      ? Number(inv.finalAmount || 0) 
+      : inv.status === 'Pending' 
+        ? 0 
+        : Number((inv.amountPaid !== undefined ? inv.amountPaid : (inv as any).paidAmount) ?? (inv.payments?.reduce((s, p) => s + (p.amount || 0), 0)) ?? 0);
+    const dueAmount = Math.max(0, Number(inv.finalAmount || 0) - Number(paidAmount || 0));
+    if (dueAmount > 0) {
+      handleSendWhatsAppReminder(inv);
+    } else {
+      handleSendWhatsAppReceipt(inv);
+    }
   };
   const totalRevenue = invoices.reduce((a, i) => {
     const paid = i.status === 'Paid' ? i.finalAmount : i.status === 'Pending' ? 0 : (i.amountPaid || 0);
@@ -871,6 +1131,35 @@ Thank you for choosing ${clinicName}!`;
     const due = i.status === 'Paid' ? 0 : i.status === 'Pending' ? i.finalAmount : Math.max(0, i.finalAmount - (i.amountPaid || 0));
     return a + due;
   }, 0);
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const todayPayments = useMemo(() => {
+    return allPayments.filter(p => p.date === todayStr);
+  }, [allPayments, todayStr]);
+
+  const todayRevenue = useMemo(() => {
+    return todayPayments.reduce((sum, p) => sum + p.amount, 0);
+  }, [todayPayments]);
+
+  const todayCash = useMemo(() => {
+    return todayPayments.filter(p => p.method === 'Cash').reduce((sum, p) => sum + p.amount, 0);
+  }, [todayPayments]);
+
+  const todayUPI = useMemo(() => {
+    return todayPayments.filter(p => p.method === 'UPI').reduce((sum, p) => sum + p.amount, 0);
+  }, [todayPayments]);
+
+  const partiallyPaidCount = useMemo(() => {
+    return invoices.filter(i => i.status === 'Partially Paid').length;
+  }, [invoices]);
+
+  const paidCount = useMemo(() => {
+    return invoices.filter(i => i.status === 'Paid').length;
+  }, [invoices]);
+
+  const unpaidCount = useMemo(() => {
+    return invoices.filter(i => i.status === 'Pending' || i.status === 'Partially Paid').length;
+  }, [invoices]);
 
   /* ── Filtered & sorted invoices ── */
   const filteredInvoices = useMemo(() => {
@@ -907,14 +1196,58 @@ Thank you for choosing ${clinicName}!`;
 
   return (
     <div style={{ padding: '0.25rem 0.5rem' }}>
-      <div className="page-header" style={{ marginBottom: '2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+      {/* ── Modern Executive Header ── */}
+      <div style={{
+        marginBottom: '1.75rem',
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'flex-start',
+        flexWrap: 'wrap',
+        gap: '1.25rem'
+      }}>
         <div>
-          <h1 className="page-title" style={{ fontSize: '2.25rem', fontWeight: 800, letterSpacing: '-0.03em', marginBottom: '0.5rem', color: 'var(--on-surface)' }}>Billing & Invoices</h1>
-          <p className="page-subtitle" style={{ fontSize: '1rem', color: 'var(--on-surface-variant)', opacity: 0.8 }}>
-            {activeTab === 'invoices' ? `${clinicName} — ${invoices.length} total records` : 'Manage your clinic subscription'}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem' }}>
+            <span style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              fontSize: '0.7rem',
+              fontWeight: 800,
+              textTransform: 'uppercase',
+              letterSpacing: '0.08em',
+              color: '#0369a1',
+              background: '#e0f2fe',
+              padding: '0.2rem 0.65rem',
+              borderRadius: '2rem'
+            }}>
+              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#0284c7', display: 'inline-block' }} />
+              Financial Terminal
+            </span>
+            <span style={{ fontSize: '0.78rem', color: '#cbd5e1' }}>•</span>
+            <span style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 600 }}>
+              {clinicName}
+            </span>
+          </div>
+          <h1 style={{
+            fontSize: '2rem',
+            fontWeight: 900,
+            letterSpacing: '-0.03em',
+            margin: '0 0 0.35rem 0',
+            color: '#0f172a'
+          }}>
+            Billing & Invoices
+          </h1>
+          <p style={{ fontSize: '0.88rem', color: '#64748b', margin: 0, fontWeight: 500 }}>
+            {activeTab === 'invoices' 
+              ? `Real-time revenue tracking, invoice generation, and automated WhatsApp receipts.` 
+              : activeTab === 'payments' 
+                ? `Consolidated chronological ledger of all received transactions.`
+                : 'Manage your clinic subscription tier and cloud licensing.'}
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '1rem' }}>
+
+        {/* Header Action Buttons */}
+        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
           {activeTab === 'invoices' && (
             <>
               <button 
@@ -956,107 +1289,347 @@ Thank you for choosing ${clinicName}!`;
         </div>
       </div>
 
-      {/* ── Tab Switcher ── */}
+      {/* ── Modern Segmented Tab Switcher ── */}
       <div style={{
-        display: 'flex',
-        gap: '0.5rem',
-        marginBottom: '2rem',
-        borderBottom: '1px solid var(--outline-variant)',
-        paddingBottom: '0.5rem'
+        display: 'inline-flex',
+        alignItems: 'center',
+        padding: '0.3rem',
+        background: '#f1f5f9',
+        borderRadius: '1.25rem',
+        gap: '0.25rem',
+        marginBottom: '1.75rem',
+        border: '1px solid #e2e8f0',
+        maxWidth: '100%',
+        overflowX: 'auto'
       }}>
         <button
+          type="button"
           onClick={() => setActiveTab('invoices')}
           style={{
-            background: 'transparent',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            padding: '0.55rem 1.15rem',
+            borderRadius: '1rem',
             border: 'none',
-            padding: '0.5rem 1rem',
-            fontSize: '1rem',
+            fontSize: '0.85rem',
             fontWeight: activeTab === 'invoices' ? 800 : 600,
-            color: activeTab === 'invoices' ? 'var(--primary)' : 'var(--on-surface-variant)',
-            borderBottom: activeTab === 'invoices' ? '2px solid var(--primary)' : '2px solid transparent',
+            background: activeTab === 'invoices' ? '#ffffff' : 'transparent',
+            color: activeTab === 'invoices' ? '#0f172a' : '#64748b',
+            boxShadow: activeTab === 'invoices' ? '0 2px 8px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)' : 'none',
             cursor: 'pointer',
-            transition: 'all 0.2s'
+            transition: 'all 0.15s ease',
+            whiteSpace: 'nowrap'
           }}
         >
-          Patient Invoices
+          <Receipt size={16} strokeWidth={activeTab === 'invoices' ? 2.5 : 2} style={{ color: activeTab === 'invoices' ? '#0284c7' : '#94a3b8' }} />
+          <span>Patient Invoices</span>
+          <span style={{
+            background: activeTab === 'invoices' ? '#0f172a' : '#e2e8f0',
+            color: activeTab === 'invoices' ? '#ffffff' : '#64748b',
+            fontSize: '0.72rem',
+            fontWeight: 800,
+            padding: '0.15rem 0.55rem',
+            borderRadius: '1rem',
+            transition: 'all 0.15s'
+          }}>
+            {invoices.length}
+          </span>
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('payments')}
           style={{
-            background: 'transparent',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            padding: '0.55rem 1.15rem',
+            borderRadius: '1rem',
             border: 'none',
-            padding: '0.5rem 1rem',
-            fontSize: '1rem',
+            fontSize: '0.85rem',
             fontWeight: activeTab === 'payments' ? 800 : 600,
-            color: activeTab === 'payments' ? 'var(--primary)' : 'var(--on-surface-variant)',
-            borderBottom: activeTab === 'payments' ? '2px solid var(--primary)' : '2px solid transparent',
+            background: activeTab === 'payments' ? '#ffffff' : 'transparent',
+            color: activeTab === 'payments' ? '#0f172a' : '#64748b',
+            boxShadow: activeTab === 'payments' ? '0 2px 8px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)' : 'none',
             cursor: 'pointer',
-            transition: 'all 0.2s'
+            transition: 'all 0.15s ease',
+            whiteSpace: 'nowrap'
           }}
         >
-          Payments History Log
+          <IndianRupee size={16} strokeWidth={activeTab === 'payments' ? 2.5 : 2} style={{ color: activeTab === 'payments' ? '#10b981' : '#94a3b8' }} />
+          <span>Payments History Log</span>
+          <span style={{
+            background: activeTab === 'payments' ? '#0f172a' : '#e2e8f0',
+            color: activeTab === 'payments' ? '#ffffff' : '#64748b',
+            fontSize: '0.72rem',
+            fontWeight: 800,
+            padding: '0.15rem 0.55rem',
+            borderRadius: '1rem',
+            transition: 'all 0.15s'
+          }}>
+            {allPayments.length}
+          </span>
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab('subscription')}
           style={{
-            background: 'transparent',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            padding: '0.55rem 1.15rem',
+            borderRadius: '1rem',
             border: 'none',
-            padding: '0.5rem 1rem',
-            fontSize: '1rem',
+            fontSize: '0.85rem',
             fontWeight: activeTab === 'subscription' ? 800 : 600,
-            color: activeTab === 'subscription' ? 'var(--primary)' : 'var(--on-surface-variant)',
-            borderBottom: activeTab === 'subscription' ? '2px solid var(--primary)' : '2px solid transparent',
+            background: activeTab === 'subscription' ? '#ffffff' : 'transparent',
+            color: activeTab === 'subscription' ? '#0f172a' : '#64748b',
+            boxShadow: activeTab === 'subscription' ? '0 2px 8px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)' : 'none',
             cursor: 'pointer',
-            transition: 'all 0.2s'
+            transition: 'all 0.15s ease',
+            whiteSpace: 'nowrap'
           }}
         >
-          My Subscription
+          <Sparkles size={16} strokeWidth={activeTab === 'subscription' ? 2.5 : 2} style={{ color: activeTab === 'subscription' ? '#8b5cf6' : '#94a3b8' }} />
+          <span>My Subscription</span>
         </button>
       </div>
 
       {activeTab === 'invoices' && (
         <>
-          {/* ── Stats Section ── */}
-      <div className="grid grid-3 gap-6" style={{ marginBottom: '2.5rem' }}>
-        {[
-          { label: 'Total Revenue', value: totalRevenue, icon: <IndianRupee size={24} />, color: 'var(--success)', bg: 'var(--success-bg)' },
-          { label: 'Pending Collections', value: totalPending, icon: <Receipt size={24} />, color: 'var(--warning)', bg: 'var(--warning-bg)' },
-          { label: 'Total Issued', value: invoices.length, icon: <FileDown size={24} />, color: 'var(--primary)', bg: 'var(--info-bg)', isCount: true },
-        ].map((stat, i) => (
-          <div key={i} className="card stat-card" style={{ 
-            padding: '1.75rem', 
-            borderRadius: '1.5rem', 
-            border: '1px solid var(--outline-variant)',
-            background: 'var(--surface-container-lowest)',
-            display: 'flex', 
-            alignItems: 'center', 
+          {/* ── 4 Modern Fintech KPI Stat Cards ── */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
             gap: '1.25rem',
-            boxShadow: '0 10px 30px -10px var(--shadow-color, rgba(0,0,0,0.05))',
-            transition: 'transform 0.2s'
+            marginBottom: '2rem'
           }}>
-            <div className="stat-icon" style={{ 
-              background: stat.bg, 
-              color: stat.color,
-              width: '56px',
-              height: '56px',
-              borderRadius: '1rem',
+            {/* Card 1: Total Revenue */}
+            <div className="kpi-card" style={{
+              padding: '1.35rem 1.5rem',
+              borderRadius: '1.25rem',
+              border: '1px solid rgba(16, 185, 129, 0.25)',
+              background: 'linear-gradient(135deg, #ffffff 0%, #f0fdf4 100%)',
+              position: 'relative',
+              overflow: 'hidden',
+              boxShadow: '0 4px 20px -2px rgba(16, 185, 129, 0.08), 0 1px 3px rgba(0,0,0,0.03)',
               display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              minHeight: '135px'
             }}>
-              {stat.icon}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  Total Revenue
+                </span>
+                <div style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '10px',
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                  color: '#ffffff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 4px 10px rgba(16, 185, 129, 0.25)'
+                }}>
+                  <IndianRupee size={18} strokeWidth={2.5} />
+                </div>
+              </div>
+
+              <div style={{ margin: '0.5rem 0 0.4rem' }}>
+                <h3 style={{ fontSize: '1.9rem', fontWeight: 900, margin: 0, color: '#0f172a', letterSpacing: '-0.03em', lineHeight: 1.1 }}>
+                  ₹{totalRevenue.toLocaleString('en-IN')}
+                </h3>
+              </div>
+
+              <div>
+                <span style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  color: '#059669',
+                  background: 'rgba(16, 185, 129, 0.12)',
+                  padding: '0.2rem 0.55rem',
+                  borderRadius: '0.5rem'
+                }}>
+                  <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: '#10b981' }} />
+                  All-time collected
+                </span>
+              </div>
             </div>
-            <div>
-              <p className="stat-label" style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--on-surface-variant)', marginBottom: '0.25rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                {stat.label}
-              </p>
-              <h3 className="stat-value" style={{ fontSize: '1.75rem', fontWeight: 800, margin: 0, color: 'var(--on-surface)' }}>
-                {stat.isCount ? stat.value : `₹${stat.value.toLocaleString()}`}
-              </h3>
+
+            {/* Card 2: Today's Inflow */}
+            <div className="kpi-card" style={{
+              padding: '1.35rem 1.5rem',
+              borderRadius: '1.25rem',
+              border: '1px solid rgba(14, 165, 233, 0.25)',
+              background: 'linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)',
+              position: 'relative',
+              overflow: 'hidden',
+              boxShadow: '0 4px 20px -2px rgba(14, 165, 233, 0.08), 0 1px 3px rgba(0,0,0,0.03)',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              minHeight: '135px'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  Today's Inflow
+                </span>
+                <div style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '10px',
+                  background: 'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
+                  color: '#ffffff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 4px 10px rgba(14, 165, 233, 0.25)'
+                }}>
+                  <Wallet size={18} strokeWidth={2.5} />
+                </div>
+              </div>
+
+              <div style={{ margin: '0.5rem 0 0.4rem' }}>
+                <h3 style={{ fontSize: '1.9rem', fontWeight: 900, margin: 0, color: '#0f172a', letterSpacing: '-0.03em', lineHeight: 1.1 }}>
+                  ₹{todayRevenue.toLocaleString('en-IN')}
+                </h3>
+              </div>
+
+              <div>
+                <span style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  color: '#0369a1',
+                  background: 'rgba(14, 165, 233, 0.12)',
+                  padding: '0.2rem 0.55rem',
+                  borderRadius: '0.5rem'
+                }}>
+                  Cash: ₹{todayCash.toLocaleString('en-IN')} • UPI: ₹{todayUPI.toLocaleString('en-IN')}
+                </span>
+              </div>
+            </div>
+
+            {/* Card 3: Pending Due */}
+            <div className="kpi-card" style={{
+              padding: '1.35rem 1.5rem',
+              borderRadius: '1.25rem',
+              border: '1px solid rgba(245, 158, 11, 0.25)',
+              background: 'linear-gradient(135deg, #ffffff 0%, #fffbeb 100%)',
+              position: 'relative',
+              overflow: 'hidden',
+              boxShadow: '0 4px 20px -2px rgba(245, 158, 11, 0.08), 0 1px 3px rgba(0,0,0,0.03)',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              minHeight: '135px'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  Pending Due
+                </span>
+                <div style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '10px',
+                  background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                  color: '#ffffff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 4px 10px rgba(245, 158, 11, 0.25)'
+                }}>
+                  <Receipt size={18} strokeWidth={2.5} />
+                </div>
+              </div>
+
+              <div style={{ margin: '0.5rem 0 0.4rem' }}>
+                <h3 style={{ fontSize: '1.9rem', fontWeight: 900, margin: 0, color: '#b45309', letterSpacing: '-0.03em', lineHeight: 1.1 }}>
+                  ₹{totalPending.toLocaleString('en-IN')}
+                </h3>
+              </div>
+
+              <div>
+                <span style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  color: '#b45309',
+                  background: 'rgba(245, 158, 11, 0.12)',
+                  padding: '0.2rem 0.55rem',
+                  borderRadius: '0.5rem'
+                }}>
+                  <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: '#f59e0b' }} />
+                  {unpaidCount} invoice{unpaidCount !== 1 ? 's' : ''} awaiting settlement
+                </span>
+              </div>
+            </div>
+
+            {/* Card 4: Total Invoices */}
+            <div className="kpi-card" style={{
+              padding: '1.35rem 1.5rem',
+              borderRadius: '1.25rem',
+              border: '1px solid rgba(139, 92, 246, 0.25)',
+              background: 'linear-gradient(135deg, #ffffff 0%, #faf5ff 100%)',
+              position: 'relative',
+              overflow: 'hidden',
+              boxShadow: '0 4px 20px -2px rgba(139, 92, 246, 0.08), 0 1px 3px rgba(0,0,0,0.03)',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              minHeight: '135px'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  Total Invoices
+                </span>
+                <div style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '10px',
+                  background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)',
+                  color: '#ffffff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 4px 10px rgba(139, 92, 246, 0.25)'
+                }}>
+                  <FileDown size={18} strokeWidth={2.5} />
+                </div>
+              </div>
+
+              <div style={{ margin: '0.5rem 0 0.4rem' }}>
+                <h3 style={{ fontSize: '1.9rem', fontWeight: 900, margin: 0, color: '#0f172a', letterSpacing: '-0.03em', lineHeight: 1.1 }}>
+                  {invoices.length}
+                </h3>
+              </div>
+
+              <div>
+                <span style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  color: '#6d28d9',
+                  background: 'rgba(139, 92, 246, 0.12)',
+                  padding: '0.2rem 0.55rem',
+                  borderRadius: '0.5rem'
+                }}>
+                  {paidCount} paid • {partiallyPaidCount} partial
+                </span>
+              </div>
             </div>
           </div>
-        ))}
-      </div>
 
       {/* ── Search / Filter / Sort Toolbar ── */}
       <div style={{
@@ -1070,63 +1643,76 @@ Thank you for choosing ${clinicName}!`;
         <div className="billing-search-container" style={{
           flex: '1 1 280px',
           position: 'relative',
-          maxWidth: '400px',
+          maxWidth: '380px',
         }}>
-          <Search size={18} style={{
+          <Search size={16} style={{
             position: 'absolute',
             left: '1rem',
             top: '50%',
             transform: 'translateY(-50%)',
-            color: 'var(--on-surface-variant)',
-            opacity: 0.5,
+            color: '#94a3b8',
           }} />
           <input
-            className="form-input"
             placeholder="Search by patient name or invoice ID..."
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             style={{
-              paddingLeft: '2.75rem',
-              borderRadius: '1rem',
-              border: '1px solid var(--outline-variant)',
-              background: 'white',
-              fontSize: '0.9rem',
-              height: '2.75rem',
+              width: '100%',
+              paddingLeft: '2.6rem',
+              paddingRight: '1rem',
+              borderRadius: '0.85rem',
+              border: '1px solid #e2e8f0',
+              background: '#ffffff',
+              fontSize: '0.86rem',
+              height: '2.6rem',
+              color: '#0f172a',
+              outline: 'none',
+              transition: 'all 0.15s ease',
+              boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
             }}
+            onFocus={(e) => { e.currentTarget.style.borderColor = '#0ea5e9'; e.currentTarget.style.boxShadow = '0 0 0 3px rgba(14, 165, 233, 0.15)'; }}
+            onBlur={(e) => { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.boxShadow = '0 1px 2px rgba(0,0,0,0.03)'; }}
           />
         </div>
 
         {/* Status Filter Pills */}
         <div style={{
           display: 'flex',
-          gap: '0.35rem',
-          background: 'var(--surface-container-low)',
-          padding: '0.3rem',
-          borderRadius: '0.75rem',
-          border: '1px solid var(--outline-variant)',
+          gap: '0.25rem',
+          background: '#f1f5f9',
+          padding: '0.25rem',
+          borderRadius: '0.85rem',
+          border: '1px solid #e2e8f0',
         }}>
-          {(['All', 'Paid', 'Pending'] as const).map(status => (
-            <button
-              key={status}
-              onClick={() => setStatusFilter(status)}
-              style={{
-                border: 'none',
-                padding: '0.45rem 0.85rem',
-                borderRadius: '0.5rem',
-                fontWeight: 700,
-                fontSize: '0.78rem',
-                cursor: 'pointer',
-                transition: 'all 0.2s',
-                background: statusFilter === status ? 'white' : 'transparent',
-                color: statusFilter === status
-                  ? (status === 'Paid' ? 'var(--success)' : status === 'Pending' ? 'var(--warning)' : 'var(--on-surface)')
-                  : 'var(--on-surface-variant)',
-                boxShadow: statusFilter === status ? '0 2px 8px rgba(0,0,0,0.06)' : 'none',
-              }}
-            >
-              {status === 'Paid' ? '● Paid' : status === 'Pending' ? '● Unpaid' : 'All'}
-            </button>
-          ))}
+          {(['All', 'Paid', 'Partially Paid', 'Pending'] as const).map(status => {
+            const isSelected = statusFilter === status;
+            const label = status === 'Paid' ? 'Paid' : status === 'Partially Paid' ? 'Partial' : status === 'Pending' ? 'Unpaid' : 'All';
+            const dotColor = status === 'Paid' ? '#10b981' : status === 'Partially Paid' ? '#8b5cf6' : status === 'Pending' ? '#f59e0b' : null;
+            return (
+              <button
+                key={status}
+                onClick={() => setStatusFilter(status)}
+                style={{
+                  border: 'none',
+                  padding: '0.4rem 0.85rem',
+                  borderRadius: '0.65rem',
+                  fontWeight: isSelected ? 800 : 600,
+                  fontSize: '0.78rem',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
+                  background: isSelected ? '#ffffff' : 'transparent',
+                  color: isSelected ? '#0f172a' : '#64748b',
+                  boxShadow: isSelected ? '0 1px 4px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)' : 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem'
+                }}
+              >
+                {dotColor && <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: dotColor }} />}
+                {label}
+              </button>
+            );
+          })}
         </div>
 
         {/* Sort Control */}
@@ -1136,22 +1722,22 @@ Thank you for choosing ${clinicName}!`;
           gap: '0.4rem',
           marginLeft: 'auto',
         }}>
-          <SlidersHorizontal size={15} style={{ color: 'var(--on-surface-variant)', opacity: 0.6 }} />
+          <SlidersHorizontal size={14} style={{ color: '#94a3b8' }} />
           <select
-            className="form-select"
             value={sortBy}
             onChange={e => setSortBy(e.target.value as 'date' | 'amount')}
             style={{
-              border: '1px solid var(--outline-variant)',
-              borderRadius: '0.75rem',
-              padding: '0.45rem 0.75rem',
+              border: '1px solid #e2e8f0',
+              borderRadius: '0.85rem',
+              padding: '0 0.85rem',
               fontSize: '0.82rem',
-              fontWeight: 600,
-              minWidth: 'auto',
-              width: 'auto',
-              height: '2.75rem',
-              background: 'white',
-              color: 'var(--on-surface)',
+              fontWeight: 700,
+              height: '2.6rem',
+              background: '#ffffff',
+              color: '#1e293b',
+              outline: 'none',
+              cursor: 'pointer',
+              boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
             }}
           >
             <option value="date">Sort by Date</option>
@@ -1159,19 +1745,23 @@ Thank you for choosing ${clinicName}!`;
           </select>
           <button
             onClick={() => setSortDir(d => d === 'desc' ? 'asc' : 'desc')}
-            className="btn btn-icon btn-sm"
             title={sortDir === 'desc' ? 'Newest first' : 'Oldest first'}
             style={{
-              width: '2.75rem',
-              height: '2.75rem',
-              borderRadius: '0.75rem',
-              background: 'white',
-              border: '1px solid var(--outline-variant)',
-              color: 'var(--on-surface)',
+              width: '2.6rem',
+              height: '2.6rem',
+              borderRadius: '0.85rem',
+              background: '#ffffff',
+              border: '1px solid #e2e8f0',
+              color: '#1e293b',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              cursor: 'pointer',
+              boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+              transition: 'all 0.15s'
             }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = '#f8fafc'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; }}
           >
             {sortDir === 'desc' ? <ArrowDown size={16} /> : <ArrowUp size={16} />}
           </button>
@@ -1236,6 +1826,9 @@ Thank you for choosing ${clinicName}!`;
                 filteredInvoices.map(inv => {
                   const patient = patients.find(p => p.id === inv.patientId);
                   const isManual = !inv.appointmentId;
+                  const paid = inv.status === 'Paid' ? inv.finalAmount : inv.status === 'Pending' ? 0 : (inv.amountPaid || 0);
+                  const due = inv.status === 'Paid' ? 0 : inv.status === 'Pending' ? inv.finalAmount : Math.max(0, inv.finalAmount - (inv.amountPaid || 0));
+
                   return (
                     <tr key={inv.id} style={{ borderBottom: '1px solid var(--outline-variant)', transition: 'background 0.2s', color: 'var(--on-surface)' }} className="hover-row">
                       <td style={{ padding: '1.25rem 1.5rem', fontFamily: 'monospace' }}>
@@ -1281,10 +1874,10 @@ Thank you for choosing ${clinicName}!`;
                       <td style={{ padding: '1.25rem 1.5rem', color: inv.discount > 0 ? 'var(--success)' : 'var(--on-surface-variant)', fontWeight: 600 }}>{inv.discount}%</td>
                       <td style={{ padding: '1.25rem 1.5rem', fontWeight: 800, fontSize: '1rem' }}>₹{inv.finalAmount.toLocaleString()}</td>
                       <td style={{ padding: '1.25rem 1.5rem', fontWeight: 600, color: 'var(--success)' }}>
-                        ₹{(inv.status === 'Paid' ? inv.finalAmount : inv.status === 'Pending' ? 0 : (inv.amountPaid || 0)).toLocaleString()}
+                        ₹{paid.toLocaleString()}
                       </td>
-                      <td style={{ padding: '1.25rem 1.5rem', fontWeight: 700, color: (inv.status === 'Paid' ? 0 : inv.status === 'Pending' ? inv.finalAmount : Math.max(0, inv.finalAmount - (inv.amountPaid || 0))) > 0 ? 'var(--danger)' : 'var(--on-surface-variant)' }}>
-                        ₹{(inv.status === 'Paid' ? 0 : inv.status === 'Pending' ? inv.finalAmount : Math.max(0, inv.finalAmount - (inv.amountPaid || 0))).toLocaleString()}
+                      <td style={{ padding: '1.25rem 1.5rem', fontWeight: 700, color: due > 0 ? 'var(--danger)' : 'var(--on-surface-variant)' }}>
+                        ₹{due.toLocaleString()}
                       </td>
                       <td style={{ padding: '1.25rem 1.5rem' }}>
                         <select
@@ -1327,11 +1920,46 @@ Thank you for choosing ${clinicName}!`;
                         </select>
                       </td>
                       <td style={{ padding: '1.25rem 1.5rem' }}>
-                        <div style={{ display: 'flex', gap: '0.4rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'nowrap' }}>
+                          {due > 0 && (
+                            <button 
+                              onClick={() => openQuickPay(inv)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.35rem',
+                                background: 'linear-gradient(135deg, #10b981, #059669)',
+                                color: '#ffffff',
+                                border: 'none',
+                                borderRadius: '0.75rem',
+                                padding: '0.45rem 0.85rem',
+                                fontSize: '0.78rem',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                                boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)',
+                                transition: 'all 0.15s ease',
+                                whiteSpace: 'nowrap'
+                              }}
+                              onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-1px)'; e.currentTarget.style.boxShadow = '0 6px 16px rgba(16, 185, 129, 0.35)'; }}
+                              onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(16, 185, 129, 0.25)'; }}
+                              title={`Collect ₹${due.toLocaleString('en-IN')}`}
+                            >
+                              <IndianRupee size={13} strokeWidth={2.5} />
+                              <span>Collect</span>
+                            </button>
+                          )}
+                          <button 
+                            className="btn btn-sm btn-icon" 
+                            onClick={() => setPreviewInvoice(inv)}
+                            style={{ padding: '0.5rem', borderRadius: '0.75rem', background: 'var(--surface-container-high, #f1f5f9)', color: 'var(--on-surface)' }}
+                            title="View Invoice"
+                          >
+                            <Eye size={18} />
+                          </button>
                           <button 
                             className="btn btn-sm btn-icon" 
                             onClick={() => openEditInvoice(inv)}
-                            style={{ padding: '0.5rem', borderRadius: '0.75rem', background: 'var(--surface-container-high)', color: 'var(--on-surface)' }}
+                            style={{ padding: '0.5rem', borderRadius: '0.75rem', background: 'var(--surface-container-high, #f1f5f9)', color: 'var(--on-surface)' }}
                             title="Edit Invoice"
                           >
                             <Edit3 size={18} />
@@ -1339,19 +1967,44 @@ Thank you for choosing ${clinicName}!`;
                           <button 
                             className="btn btn-sm btn-icon" 
                             onClick={() => setDownloadInv(inv)}
-                            style={{ padding: '0.5rem', borderRadius: '0.75rem', background: 'var(--surface-container-high)', color: 'var(--on-surface)' }}
+                            style={{ padding: '0.5rem', borderRadius: '0.75rem', background: 'var(--surface-container-high, #f1f5f9)', color: 'var(--on-surface)' }}
                             title="Download PDF"
                           >
                             <FileDown size={18} />
                           </button>
-                          <button 
-                            className="btn btn-sm btn-icon" 
-                            onClick={() => handleSendWhatsApp(inv)}
-                            style={{ padding: '0.5rem', borderRadius: '0.75rem', background: '#dcfce7', color: '#16a34a' }}
-                            title="Send to WhatsApp"
-                          >
-                            <MessageCircle size={18} />
-                          </button>
+                          {due > 0 ? (
+                            <button 
+                              className="btn btn-sm btn-icon" 
+                              onClick={() => handleSendWhatsAppReminder(inv)}
+                              style={{ 
+                                padding: '0.5rem', 
+                                borderRadius: '0.75rem', 
+                                background: '#dcfce7', 
+                                color: '#16a34a',
+                                border: '1px solid rgba(22, 163, 74, 0.3)',
+                                transition: 'all 0.15s ease'
+                              }}
+                              title={`Send WhatsApp Due Reminder with UPI Link (Due: ₹${due.toLocaleString('en-IN')})`}
+                            >
+                              <MessageCircle size={18} />
+                            </button>
+                          ) : (
+                            <button 
+                              className="btn btn-sm btn-icon" 
+                              onClick={() => handleSendWhatsAppReceipt(inv)}
+                              style={{ 
+                                padding: '0.5rem', 
+                                borderRadius: '0.75rem', 
+                                background: '#f0fdf4', 
+                                color: '#15803d',
+                                border: '1px solid rgba(21, 128, 61, 0.15)',
+                                transition: 'all 0.15s ease'
+                              }}
+                              title="Send WhatsApp Paid Receipt & Thank You"
+                            >
+                              <Receipt size={18} />
+                            </button>
+                          )}
                           <button 
                             className="btn btn-sm btn-icon" 
                             onClick={() => { if (confirm(`Delete invoice #${inv.id.slice(-6).toUpperCase()}? This cannot be undone.`)) deleteInvoice(inv.id); }}
@@ -1493,6 +2146,13 @@ Thank you for choosing ${clinicName}!`;
       )}
 
       <style jsx>{`
+        .kpi-card {
+          transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .kpi-card:hover {
+          transform: translateY(-4px);
+          box-shadow: 0 14px 30px -6px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0,0,0,0.04) !important;
+        }
         .hover-row:hover {
           background: var(--surface-container-low);
         }
@@ -1506,7 +2166,519 @@ Thank you for choosing ${clinicName}!`;
             transform: translateY(0);
           }
         }
+        @keyframes quickPayScaleIn {
+          from {
+            opacity: 0;
+            transform: scale(0.96) translateY(8px);
+          }
+          to {
+            opacity: 1;
+            transform: scale(1) translateY(0);
+          }
+        }
       `}</style>
+
+      {/* ═══ 1-Click Quick "Collect Payment" Modal (Modern Fintech Style) ═══ */}
+      {quickPayInvoice && (() => {
+        const patient = patients.find(p => p.id === quickPayInvoice.patientId);
+        const currentPaid = quickPayInvoice.status === 'Paid' 
+          ? quickPayInvoice.finalAmount 
+          : quickPayInvoice.status === 'Pending' 
+            ? 0 
+            : (quickPayInvoice.amountPaid || 0);
+        const totalDue = Math.max(0, quickPayInvoice.finalAmount - currentPaid);
+        const currentPayAmt = Number(quickPayAmount) || 0;
+        const remainingAfterPay = Math.max(0, totalDue - currentPayAmt);
+
+        return (
+          <div 
+            className="modal-overlay" 
+            onClick={() => setQuickPayInvoice(null)} 
+            style={{ 
+              background: 'rgba(15, 23, 42, 0.6)', 
+              backdropFilter: 'blur(12px)',
+              WebkitBackdropFilter: 'blur(12px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 1100,
+              padding: '1.25rem'
+            }}
+          >
+            <div 
+              onClick={e => e.stopPropagation()} 
+              style={{
+                width: '100%',
+                maxWidth: '460px',
+                borderRadius: '1.5rem',
+                background: '#ffffff',
+                boxShadow: '0 25px 60px -15px rgba(0,0,0,0.25), 0 0 0 1px rgba(0,0,0,0.04)',
+                overflow: 'hidden',
+                animation: 'quickPayScaleIn 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
+                display: 'flex',
+                flexDirection: 'column'
+              }}
+            >
+              {/* Header */}
+              <div style={{
+                padding: '1.25rem 1.5rem',
+                borderBottom: '1px solid #f1f5f9',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                background: '#ffffff'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                  <div style={{
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '10px',
+                    background: 'linear-gradient(135deg, #10b981, #059669)',
+                    color: '#ffffff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 4px 12px rgba(16,185,129,0.25)'
+                  }}>
+                    <IndianRupee size={20} strokeWidth={2.5} />
+                  </div>
+                  <div>
+                    <h3 style={{ fontSize: '1.15rem', fontWeight: 800, margin: 0, color: '#0f172a', letterSpacing: '-0.02em' }}>
+                      Collect Payment
+                    </h3>
+                    <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>
+                      Invoice #{quickPayInvoice.id.slice(-6).toUpperCase()} • {quickPayInvoice.date}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setQuickPayInvoice(null)}
+                  style={{
+                    background: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '50%',
+                    color: '#64748b',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    transition: 'all 0.15s'
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = '#f1f5f9'; e.currentTarget.style.color = '#0f172a'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = '#f8fafc'; e.currentTarget.style.color = '#64748b'; }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {/* Patient Banner & Compact Balance */}
+              <div style={{
+                padding: '0.85rem 1.5rem',
+                background: '#f8fafc',
+                borderBottom: '1px solid #f1f5f9',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <div style={{
+                    width: '28px',
+                    height: '28px',
+                    borderRadius: '50%',
+                    background: '#e0f2fe',
+                    color: '#0284c7',
+                    fontSize: '0.75rem',
+                    fontWeight: 800,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}>
+                    {(patient?.name || 'P').charAt(0).toUpperCase()}
+                  </div>
+                  <div>
+                    <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a', display: 'block', lineHeight: 1.2 }}>
+                      {patient?.name || 'Unknown Patient'}
+                    </span>
+                    {patient?.phone && (
+                      <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 500 }}>
+                        {patient.phone}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Due pill */}
+                <div style={{ textAlign: 'right' }}>
+                  <span style={{ fontSize: '0.65rem', fontWeight: 800, textTransform: 'uppercase', color: '#94a3b8', letterSpacing: '0.05em', display: 'block' }}>
+                    Balance Due
+                  </span>
+                  <span style={{ fontSize: '1rem', fontWeight: 900, color: '#ef4444' }}>
+                    ₹{totalDue.toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+
+              {/* Body */}
+              <div style={{ padding: '1.25rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
+                
+                {/* Hero Currency Input Box */}
+                <div style={{
+                  background: 'linear-gradient(180deg, #f8fafc 0%, #ffffff 100%)',
+                  border: '1.5px solid #e2e8f0',
+                  borderRadius: '1.25rem',
+                  padding: '1.25rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '0.75rem',
+                  transition: 'all 0.2s',
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.02)'
+                }}>
+                  <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                    Amount to Collect
+                  </span>
+
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem', width: '100%' }}>
+                    <span style={{ fontSize: '2rem', fontWeight: 800, color: '#059669', userSelect: 'none' }}>
+                      ₹
+                    </span>
+                    <input
+                      type="number"
+                      min="1"
+                      step="any"
+                      value={quickPayAmount}
+                      onChange={e => setQuickPayAmount(e.target.value === '' ? '' : Number(e.target.value))}
+                      placeholder="0"
+                      autoFocus
+                      style={{
+                        width: '220px',
+                        border: 'none',
+                        outline: 'none',
+                        background: 'transparent',
+                        fontSize: '2.5rem',
+                        fontWeight: 900,
+                        color: '#0f172a',
+                        letterSpacing: '-0.03em',
+                        textAlign: 'left',
+                        padding: 0,
+                        fontFamily: 'inherit'
+                      }}
+                    />
+                  </div>
+
+                  {/* Preset Quick-Fill Chips */}
+                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={() => setQuickPayAmount(totalDue)}
+                      style={{
+                        background: quickPayAmount === totalDue ? '#10b981' : '#f1f5f9',
+                        color: quickPayAmount === totalDue ? '#ffffff' : '#475569',
+                        border: 'none',
+                        borderRadius: '2rem',
+                        padding: '0.35rem 0.75rem',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s',
+                        boxShadow: quickPayAmount === totalDue ? '0 2px 8px rgba(16,185,129,0.3)' : 'none'
+                      }}
+                    >
+                      Full Due (₹{totalDue.toLocaleString('en-IN')})
+                    </button>
+                    {totalDue > 50 && (
+                      <button
+                        type="button"
+                        onClick={() => setQuickPayAmount(Math.round(totalDue / 2))}
+                        style={{
+                          background: quickPayAmount === Math.round(totalDue / 2) ? '#10b981' : '#f1f5f9',
+                          color: quickPayAmount === Math.round(totalDue / 2) ? '#ffffff' : '#475569',
+                          border: 'none',
+                          borderRadius: '2rem',
+                          padding: '0.35rem 0.75rem',
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          transition: 'all 0.15s'
+                        }}
+                      >
+                        50% (₹{Math.round(totalDue / 2).toLocaleString('en-IN')})
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Dynamic Status Helper */}
+                  <div style={{ fontSize: '0.74rem', fontWeight: 600, color: remainingAfterPay === 0 ? '#059669' : '#64748b' }}>
+                    {remainingAfterPay === 0 ? (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                        <CheckCircle2 size={13} /> Settle in full • Marked as Paid
+                      </span>
+                    ) : (
+                      <span>Remaining balance after: <strong>₹{remainingAfterPay.toLocaleString('en-IN')}</strong></span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Payment Method Selector */}
+                <div>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', marginBottom: '0.45rem' }}>
+                    Payment Mode
+                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.4rem' }}>
+                    {[
+                      { id: 'UPI', label: 'UPI / GPay', icon: <QrCode size={15} /> },
+                      { id: 'Cash', label: 'Cash', icon: <Wallet size={15} /> },
+                      { id: 'Card', label: 'Card', icon: <CreditCard size={15} /> },
+                      { id: 'Bank Transfer', label: 'Net Bank', icon: <Landmark size={15} /> },
+                    ].map(method => {
+                      const isSelected = quickPayMethod === method.id;
+                      return (
+                        <button
+                          key={method.id}
+                          type="button"
+                          onClick={() => setQuickPayMethod(method.id as any)}
+                          style={{
+                            padding: '0.65rem 0.4rem',
+                            borderRadius: '0.85rem',
+                            border: isSelected ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
+                            background: isSelected ? '#0f172a' : '#ffffff',
+                            color: isSelected ? '#ffffff' : '#475569',
+                            fontWeight: 700,
+                            fontSize: '0.76rem',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                            transition: 'all 0.15s ease',
+                            boxShadow: isSelected ? '0 4px 12px rgba(15,23,42,0.15)' : 'none'
+                          }}
+                          onMouseEnter={(e) => { if (!isSelected) e.currentTarget.style.background = '#f8fafc'; }}
+                          onMouseLeave={(e) => { if (!isSelected) e.currentTarget.style.background = '#ffffff'; }}
+                        >
+                          <span style={{ color: isSelected ? '#10b981' : '#64748b' }}>{method.icon}</span>
+                          <span>{method.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Transaction Ref / Receipt No Grid */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '0.65rem' }}>
+                  <div>
+                    <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b', display: 'block', marginBottom: '0.25rem' }}>
+                      {quickPayMethod === 'UPI' ? 'UPI / UTR Ref' : quickPayMethod === 'Card' ? 'Card Last 4' : 'Reference Note'}
+                    </label>
+                    <input
+                      type="text"
+                      value={quickPayRef}
+                      onChange={e => setQuickPayRef(e.target.value)}
+                      placeholder={quickPayMethod === 'UPI' ? 'e.g. 423489234892' : 'Optional'}
+                      style={{
+                        width: '100%',
+                        padding: '0.55rem 0.75rem',
+                        borderRadius: '0.75rem',
+                        border: '1px solid #e2e8f0',
+                        fontSize: '0.8rem',
+                        outline: 'none',
+                        background: '#fafafa',
+                        color: '#0f172a',
+                        transition: 'all 0.15s'
+                      }}
+                      onFocus={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.borderColor = '#10b981'; }}
+                      onBlur={(e) => { e.currentTarget.style.background = '#fafafa'; e.currentTarget.style.borderColor = '#e2e8f0'; }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b', display: 'block', marginBottom: '0.25rem' }}>
+                      Receipt #
+                    </label>
+                    <input
+                      type="text"
+                      value={quickPayReceiptNo}
+                      onChange={e => setQuickPayReceiptNo(e.target.value)}
+                      placeholder="REC-XXXXXX"
+                      style={{
+                        width: '100%',
+                        padding: '0.55rem 0.75rem',
+                        borderRadius: '0.75rem',
+                        border: '1px solid #e2e8f0',
+                        fontSize: '0.8rem',
+                        outline: 'none',
+                        background: '#fafafa',
+                        color: '#0f172a',
+                        fontFamily: 'monospace',
+                        transition: 'all 0.15s'
+                      }}
+                      onFocus={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.borderColor = '#10b981'; }}
+                      onBlur={(e) => { e.currentTarget.style.background = '#fafafa'; e.currentTarget.style.borderColor = '#e2e8f0'; }}
+                    />
+                  </div>
+                </div>
+
+                {/* Modern iOS-style WhatsApp Receipt Switch */}
+                <div 
+                  onClick={() => { if (patient?.phone) setSendWhatsAppReceipt(!sendWhatsAppReceipt); }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '0.75rem 1rem',
+                    background: sendWhatsAppReceipt && patient?.phone ? 'rgba(37, 211, 102, 0.08)' : '#f8fafc',
+                    borderRadius: '1rem',
+                    border: `1px solid ${sendWhatsAppReceipt && patient?.phone ? 'rgba(37, 211, 102, 0.3)' : '#e2e8f0'}`,
+                    cursor: patient?.phone ? 'pointer' : 'default',
+                    transition: 'all 0.2s'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                    <div style={{
+                      width: '30px',
+                      height: '30px',
+                      borderRadius: '50%',
+                      background: '#25D366',
+                      color: '#ffffff',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0
+                    }}>
+                      <MessageCircle size={16} />
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f172a' }}>
+                        Send WhatsApp Receipt
+                      </div>
+                      <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
+                        {patient?.phone ? `Will open WhatsApp chat for ${patient.phone}` : 'No phone number available'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Custom iOS-style Switch */}
+                  <div style={{
+                    width: '40px',
+                    height: '22px',
+                    borderRadius: '20px',
+                    background: sendWhatsAppReceipt && patient?.phone ? '#25D366' : '#cbd5e1',
+                    padding: '2px',
+                    position: 'relative',
+                    transition: 'background 0.2s',
+                    flexShrink: 0
+                  }}>
+                    <div style={{
+                      width: '18px',
+                      height: '18px',
+                      borderRadius: '50%',
+                      background: '#ffffff',
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                      transform: sendWhatsAppReceipt && patient?.phone ? 'translateX(18px)' : 'translateX(0)',
+                      transition: 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
+                    }} />
+                  </div>
+                </div>
+
+                {/* Footer Buttons */}
+                <div style={{ display: 'flex', gap: '0.65rem', marginTop: '0.25rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => setQuickPayInvoice(null)}
+                    style={{
+                      flex: 1,
+                      padding: '0.85rem',
+                      borderRadius: '0.9rem',
+                      border: '1px solid #e2e8f0',
+                      background: '#ffffff',
+                      color: '#64748b',
+                      fontSize: '0.88rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      transition: 'all 0.15s'
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = '#f8fafc'; e.currentTarget.style.color = '#0f172a'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = '#ffffff'; e.currentTarget.style.color = '#64748b'; }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSubmittingQuickPay || !quickPayAmount || Number(quickPayAmount) <= 0}
+                    onClick={handleConfirmQuickPayment}
+                    style={{
+                      flex: 2,
+                      padding: '0.85rem 1.25rem',
+                      borderRadius: '0.9rem',
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                      color: '#ffffff',
+                      fontSize: '0.92rem',
+                      fontWeight: 800,
+                      cursor: isSubmittingQuickPay || !quickPayAmount || Number(quickPayAmount) <= 0 ? 'not-allowed' : 'pointer',
+                      opacity: isSubmittingQuickPay || !quickPayAmount || Number(quickPayAmount) <= 0 ? 0.6 : 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.45rem',
+                      boxShadow: '0 6px 20px -3px rgba(16, 185, 129, 0.4)',
+                      transition: 'all 0.2s ease'
+                    }}
+                    onMouseEnter={(e) => { if (!isSubmittingQuickPay && quickPayAmount) e.currentTarget.style.transform = 'translateY(-1px)'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; }}
+                  >
+                    <Check size={18} strokeWidth={2.5} />
+                    <span>
+                      {isSubmittingQuickPay ? 'Processing...' : `Confirm & Collect ₹${(Number(quickPayAmount) || 0).toLocaleString('en-IN')}`}
+                    </span>
+                  </button>
+                </div>
+
+                {/* ── OR ── Send Due Reminder via WhatsApp */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', margin: '0.2rem 0' }}>
+                  <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
+                  <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                    OR
+                  </span>
+                  <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSendWhatsAppReminder(quickPayInvoice);
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '0.75rem 1rem',
+                    borderRadius: '0.9rem',
+                    border: '1.5px solid rgba(37, 211, 102, 0.35)',
+                    background: 'rgba(37, 211, 102, 0.05)',
+                    color: '#15803d',
+                    fontSize: '0.85rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.5rem',
+                    transition: 'all 0.15s ease'
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(37, 211, 102, 0.12)'; e.currentTarget.style.borderColor = '#25D366'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(37, 211, 102, 0.05)'; e.currentTarget.style.borderColor = 'rgba(37, 211, 102, 0.35)'; }}
+                  title="Send pre-filled WhatsApp payment reminder with dynamic UPI link"
+                >
+                  <MessageCircle size={17} color="#25D366" />
+                  <span>Send Due Reminder via WhatsApp</span>
+                </button>
+
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ═══ Invoice Modal ═══ */}
       {invoiceModal && (
@@ -3004,12 +4176,13 @@ Thank you for choosing ${clinicName}!`;
                       display: 'flex',
                       alignItems: 'center',
                       gap: '0.4rem',
-                      background: '#dcfce7',
-                      color: '#15803d',
-                      border: '1px solid rgba(21, 128, 61, 0.15)'
+                      background: isFullyPaid ? '#f0fdf4' : '#dcfce7',
+                      color: isFullyPaid ? '#15803d' : '#16a34a',
+                      border: isFullyPaid ? '1px solid rgba(21, 128, 61, 0.15)' : '1px solid rgba(22, 163, 74, 0.25)'
                     }}
                   >
-                    <MessageCircle size={18} /> WhatsApp Reminder
+                    {isFullyPaid ? <Receipt size={18} /> : <MessageCircle size={18} />}
+                    {isFullyPaid ? 'Receipt / Thank You' : 'WhatsApp Reminder'}
                   </button>
                 </div>
                 

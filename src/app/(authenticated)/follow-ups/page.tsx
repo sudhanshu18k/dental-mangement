@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { useStore } from '@/store';
+import { usePatientsStore, useAppointmentsStore, useFollowUpsStore, useClinicStore } from '@/store';
 import {
   Bell, CheckCircle, XCircle, MessageCircle, Clock, AlertTriangle,
   CalendarCheck, Stethoscope, Phone, Plus, X, Edit2, Trash2,
@@ -15,12 +15,17 @@ type TabFilter = 'all' | FollowUpType;
 type StatusFilter = 'all' | FollowUpStatus;
 
 export default function FollowUpsPage() {
-  const {
-    patients, appointments, followUpTemplates, activeClinicId, activeClinic,
-    updateFollowUp, deleteFollowUp,
-    addFollowUpTemplate, updateFollowUpTemplate, deleteFollowUpTemplate,
-    generateFollowUpsForAppointment,
-  } = useStore();
+  const patients = usePatientsStore((s) => s.patients);
+  const appointments = useAppointmentsStore((s) => s.appointments);
+  const followUpTemplates = useFollowUpsStore((s) => s.followUpTemplates);
+  const updateFollowUp = useFollowUpsStore((s) => s.updateFollowUp);
+  const deleteFollowUp = useFollowUpsStore((s) => s.deleteFollowUp);
+  const addFollowUpTemplate = useFollowUpsStore((s) => s.addFollowUpTemplate);
+  const updateFollowUpTemplate = useFollowUpsStore((s) => s.updateFollowUpTemplate);
+  const deleteFollowUpTemplate = useFollowUpsStore((s) => s.deleteFollowUpTemplate);
+  const activeClinicId = useClinicStore((s) => s.activeClinicId);
+  const activeClinic = useClinicStore((s) => s.activeClinic);
+  const generateFollowUpsForAppointment = useAppointmentsStore((s) => s.generateFollowUpsForAppointment);
 
   // Load ALL follow-ups (not just pending) for the full management view
   const { data: followUps } = useClinicCollection<FollowUp>({

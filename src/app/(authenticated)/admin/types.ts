@@ -24,4 +24,6 @@ export type AdminStats = {
   subscriptionPlanCycle?: 'monthly' | 'yearly';
   subscriptionPlanPrice?: number;
   lastSeenAt?: string;
+  clinicCreatedAt?: string;
+  subStartDate?: string;
 };

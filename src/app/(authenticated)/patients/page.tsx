@@ -2,13 +2,19 @@
 
 import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { useStore } from '@/store';
+import { usePatientsStore, useAppointmentsStore, useInvoicesStore } from '@/store';
 import { Search, UserPlus, Edit2, Trash2, FileText, X, Phone, Mail, CalendarDays, IndianRupee, Clock, Stethoscope, TrendingUp, AlertCircle, ArrowRight, ExternalLink, CalendarPlus, Download, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Patient, Appointment } from '@/types';
 import ToothChart from '@/components/ToothChart';
 
 export default function PatientsPage() {
-  const { patients, addPatient, updatePatient, deletePatient, appointments, invoices, addAppointment } = useStore();
+  const patients = usePatientsStore((s) => s.patients);
+  const addPatient = usePatientsStore((s) => s.addPatient);
+  const updatePatient = usePatientsStore((s) => s.updatePatient);
+  const deletePatient = usePatientsStore((s) => s.deletePatient);
+  const appointments = useAppointmentsStore((s) => s.appointments);
+  const addAppointment = useAppointmentsStore((s) => s.addAppointment);
+  const invoices = useInvoicesStore((s) => s.invoices);
   const router = useRouter();
   const [search, setSearch] = useState('');
   const [modal, setModal] = useState<'add' | 'edit' | null>(null);

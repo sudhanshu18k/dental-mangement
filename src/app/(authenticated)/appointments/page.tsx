@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { useStore } from '@/store';
+import { usePatientsStore, useAppointmentsStore, useInvoicesStore, useClinicStore } from '@/store';
 import { CalendarDays, Plus, Edit2, Trash2, X, Stethoscope, ChevronLeft, ChevronRight, Clock, MessageCircle, Search, ChevronDown, UserPlus, FileText, Printer, Link as LinkIcon, Globe, AlertTriangle, Eye } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { Appointment, Treatment, RxItem } from '@/types';
@@ -32,7 +32,16 @@ function isToday(y: number, m: number, d: number) {
 }
 
 export default function AppointmentsPage() {
-  const { patients, appointments, invoices, activeClinic, addPatient, addAppointment, updateAppointment, deleteAppointment, generateFollowUpsForAppointment, updateInvoice } = useStore();
+  const patients = usePatientsStore((s) => s.patients);
+  const appointments = useAppointmentsStore((s) => s.appointments);
+  const invoices = useInvoicesStore((s) => s.invoices);
+  const activeClinic = useClinicStore((s) => s.activeClinic);
+  const addPatient = usePatientsStore((s) => s.addPatient);
+  const addAppointment = useAppointmentsStore((s) => s.addAppointment);
+  const updateAppointment = useAppointmentsStore((s) => s.updateAppointment);
+  const deleteAppointment = useAppointmentsStore((s) => s.deleteAppointment);
+  const generateFollowUpsForAppointment = useAppointmentsStore((s) => s.generateFollowUpsForAppointment);
+  const updateInvoice = useInvoicesStore((s) => s.updateInvoice);
 
   const getPatientBalance = (patientId: string) => {
     const patientInvoices = invoices.filter(i => i.patientId === patientId);
