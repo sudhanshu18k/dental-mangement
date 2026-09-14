@@ -127,7 +127,7 @@ export function useClinicCollection<T extends { id: string }>(
       setHasMore(snap.docs.length >= totalLimit);
       setLoading(false);
     }, (err) => {
-      console.error(`useClinicCollection(${collectionName}):`, err);
+      console.warn(`useClinicCollection(${collectionName}):`, err);
       setError(err);
       setLoading(false);
     });

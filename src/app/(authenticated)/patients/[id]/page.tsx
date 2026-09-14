@@ -37,20 +37,26 @@ export default function PatientProfilePage() {
   const patient = patients.find(p => p.id === patientId);
 
   // Query this patient's appointments directly from Firestore (full history, not just store's 60-day window)
-  const { data: appointments } = useClinicCollection<Appointment>({
+  const { data: rawAppointments } = useClinicCollection<Appointment>({
     clinicId: activeClinicId,
     collectionName: 'appointments',
-    constraints: [where('patientId', '==', patientId), orderBy('date', 'desc')],
+    constraints: [where('patientId', '==', patientId)],
     pageSize: 200,
   });
+  const appointments = useMemo(() => {
+    return [...rawAppointments].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  }, [rawAppointments]);
 
   // Query this patient's invoices directly from Firestore (full history)
-  const { data: invoices } = useClinicCollection<Invoice>({
+  const { data: rawInvoices } = useClinicCollection<Invoice>({
     clinicId: activeClinicId,
     collectionName: 'invoices',
-    constraints: [where('patientId', '==', patientId), orderBy('date', 'desc')],
+    constraints: [where('patientId', '==', patientId)],
     pageSize: 200,
   });
+  const invoices = useMemo(() => {
+    return [...rawInvoices].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  }, [rawInvoices]);
 
   // Doctor notes local state
   const [notesText, setNotesText] = useState<string | null>(null);

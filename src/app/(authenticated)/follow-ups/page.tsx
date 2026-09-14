@@ -6,7 +6,8 @@ import { useSyncFollowUps, useSyncPatients, useSyncAppointments } from '@/hooks/
 import {
   Bell, CheckCircle, XCircle, MessageCircle, Clock, AlertTriangle,
   CalendarCheck, Stethoscope, Phone, Plus, X, Edit2, Trash2,
-  Send, Filter, FileText, RefreshCw, Eye, Zap, History
+  Send, Filter, FileText, RefreshCw, Eye, Zap, History,
+  Search, Calendar, User, Check, Sparkles
 } from 'lucide-react';
 import { FollowUp, FollowUpTemplate, FollowUpType, FollowUpStatus } from '@/types';
 
@@ -26,6 +27,7 @@ export default function FollowUpsPage() {
   const appointments = useAppointmentsStore((s) => s.appointments);
   const followUps = useFollowUpsStore((s) => s.followUps);
   const followUpTemplates = useFollowUpsStore((s) => s.followUpTemplates);
+  const addFollowUp = useFollowUpsStore((s) => s.addFollowUp);
   const updateFollowUp = useFollowUpsStore((s) => s.updateFollowUp);
   const deleteFollowUp = useFollowUpsStore((s) => s.deleteFollowUp);
   const addFollowUpTemplate = useFollowUpsStore((s) => s.addFollowUpTemplate);
@@ -46,6 +48,18 @@ export default function FollowUpsPage() {
 
   // History modal
   const [patientHistoryModalId, setPatientHistoryModalId] = useState<string | null>(null);
+
+  // ── Manual "+ New Follow-up" Modal State ──
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newPatientId, setNewPatientId] = useState('');
+  const [patientSearchQuery, setPatientSearchQuery] = useState('');
+  const [newType, setNewType] = useState<FollowUpType>('post_treatment');
+  const [newDueDate, setNewDueDate] = useState('');
+  const [newTreatmentType, setNewTreatmentType] = useState('');
+  const [newNotes, setNewNotes] = useState('');
+  const [newTemplateId, setNewTemplateId] = useState('');
+  const [newAppointmentId, setNewAppointmentId] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const today = new Date().toISOString().split('T')[0];
 
@@ -226,6 +240,130 @@ export default function FollowUpsPage() {
     relevantAppts.forEach(a => generateFollowUpsForAppointment(a));
   };
 
+  // ── Manual "+ New Follow-up" Helpers ──
+  const getPresetDate = (days: number, months: number = 0) => {
+    const d = new Date();
+    if (months > 0) d.setMonth(d.getMonth() + months);
+    if (days > 0) d.setDate(d.getDate() + days);
+    return d.toISOString().split('T')[0];
+  };
+
+  const openAddModal = (preselectedPatientId?: string) => {
+    const pid = preselectedPatientId || '';
+    setNewPatientId(pid);
+    setPatientSearchQuery('');
+    setNewType('post_treatment');
+    setNewDueDate(getPresetDate(3));
+    setNewNotes('');
+    setIsSubmitting(false);
+
+    if (pid) {
+      const patientAppts = appointments
+        .filter(a => a.patientId === pid)
+        .sort((a, b) => b.date.localeCompare(a.date));
+      if (patientAppts.length > 0) {
+        setNewTreatmentType(patientAppts[0].treatmentType || '');
+        setNewAppointmentId(patientAppts[0].id);
+      } else {
+        setNewTreatmentType('');
+        setNewAppointmentId('');
+      }
+    } else {
+      setNewTreatmentType('');
+      setNewAppointmentId('');
+    }
+
+    const defaultTpl = followUpTemplates.find(t => t.type === 'post_treatment' && t.isDefault) || followUpTemplates.find(t => t.type === 'post_treatment');
+    setNewTemplateId(defaultTpl?.id || '');
+
+    setShowAddModal(true);
+  };
+
+  const handleTypeSelect = (type: FollowUpType) => {
+    setNewType(type);
+    if (type === 'post_treatment') {
+      setNewDueDate(getPresetDate(3));
+    } else if (type === 'routine_checkup') {
+      setNewDueDate(getPresetDate(0, 6)); // 6 months recall
+      if (!newTreatmentType) setNewTreatmentType('Routine Checkup & Cleaning');
+    } else if (type === 'missed_appointment') {
+      setNewDueDate(getPresetDate(1)); // tomorrow
+    }
+    const match = followUpTemplates.find(t => t.type === type && t.isDefault) || followUpTemplates.find(t => t.type === type);
+    if (match) setNewTemplateId(match.id);
+  };
+
+  const handlePatientSelect = (pid: string) => {
+    setNewPatientId(pid);
+    const patientAppts = appointments
+      .filter(a => a.patientId === pid)
+      .sort((a, b) => b.date.localeCompare(a.date));
+    if (patientAppts.length > 0) {
+      if (!newTreatmentType) setNewTreatmentType(patientAppts[0].treatmentType || '');
+      setNewAppointmentId(patientAppts[0].id);
+    }
+  };
+
+  const handleCreateFollowUp = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newPatientId) {
+      alert('Please select a patient.');
+      return;
+    }
+    if (!newDueDate) {
+      alert('Please select a due date.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      addFollowUp({
+        id: '',
+        patientId: newPatientId,
+        appointmentId: newAppointmentId || '',
+        type: newType,
+        dueDate: newDueDate,
+        status: 'pending',
+        treatmentType: newTreatmentType.trim() || undefined,
+        notes: newNotes.trim() || undefined,
+        templateId: newTemplateId || undefined,
+        createdAt: new Date().toISOString(),
+      });
+      setShowAddModal(false);
+    } catch (err) {
+      console.error('Error creating follow-up:', err);
+      alert('Failed to schedule follow-up. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Filtered patients for dropdown in New Follow-up modal
+  const filteredPatientsForSelect = useMemo(() => {
+    if (!patientSearchQuery.trim()) return patients;
+    const q = patientSearchQuery.toLowerCase();
+    return patients.filter(p =>
+      p.name.toLowerCase().includes(q) || (p.phone && p.phone.includes(q))
+    );
+  }, [patients, patientSearchQuery]);
+
+  const selectedPatientObj = useMemo(() => {
+    return patients.find(p => p.id === newPatientId) || null;
+  }, [patients, newPatientId]);
+
+  const latestPatientAppt = useMemo(() => {
+    if (!newPatientId) return null;
+    const patientAppts = appointments
+      .filter(a => a.patientId === newPatientId)
+      .sort((a, b) => b.date.localeCompare(a.date));
+    return patientAppts[0] || null;
+  }, [appointments, newPatientId]);
+
+  const selectedTemplateObj = useMemo(() => {
+    if (!newTemplateId) return null;
+    return followUpTemplates.find(t => t.id === newTemplateId) || null;
+  }, [followUpTemplates, newTemplateId]);
+
   // Template CRUD
   const openAddTemplate = () => {
     setEditingTemplate({ type: 'post_treatment', message: '', name: '', isDefault: false });
@@ -283,7 +421,19 @@ export default function FollowUpsPage() {
           <h1 className="page-title">Follow-ups</h1>
           <p className="page-subtitle">{followUps.length} total follow-ups</p>
         </div>
-        <div style={{ display: 'flex', gap: '0.75rem' }}>
+        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+          <button
+            className="btn btn-primary"
+            onClick={() => openAddModal()}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              fontWeight: 700,
+            }}
+          >
+            <Plus size={18} strokeWidth={2.5} /> New Follow-up
+          </button>
           <button className="btn" style={{ background: 'white', border: '1px solid rgba(0,0,0,0.06)' }} onClick={() => setTemplateModal('list')}>
             <FileText size={17} /> Templates
           </button>
@@ -348,9 +498,14 @@ export default function FollowUpsPage() {
             <Bell size={64} strokeWidth={1} style={{ color: 'var(--primary)', opacity: 0.2, marginBottom: '1.5rem' }} />
             <h3 style={{ marginBottom: '0.5rem' }}>All Caught Up!</h3>
             <p style={{ color: 'var(--on-surface-variant)', marginBottom: '2rem' }}>No follow-ups match your current filters.</p>
-            <button className="btn btn-primary" onClick={generateAll}>
-              <RefreshCw size={16} /> Generate Follow-ups
-            </button>
+            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
+              <button className="btn btn-primary" onClick={() => openAddModal()}>
+                <Plus size={16} /> New Follow-up
+              </button>
+              <button className="btn" style={{ background: 'white', border: '1px solid rgba(0,0,0,0.06)' }} onClick={generateAll}>
+                <RefreshCw size={16} /> Generate Follow-ups
+              </button>
+            </div>
           </div>
         ) : (
           filtered.map(fu => {
@@ -634,6 +789,452 @@ export default function FollowUpsPage() {
                 );
               })()}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ═══ Manual + New Follow-up Modal ═══ */}
+      {showAddModal && (
+        <div className="modal-overlay" onClick={() => setShowAddModal(false)}>
+          <div
+            className="modal-content"
+            onClick={e => e.stopPropagation()}
+            style={{
+              maxWidth: '620px',
+              width: '100%',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              borderRadius: '1.25rem',
+            }}
+          >
+            {/* Header */}
+            <div className="modal-header" style={{ paddingBottom: '1rem', borderBottom: '1px solid var(--outline-variant)' }}>
+              <div>
+                <h2 className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                  <div style={{
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '10px',
+                    background: 'var(--primary-container)',
+                    color: 'var(--primary)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}>
+                    <Plus size={20} strokeWidth={2.5} />
+                  </div>
+                  Schedule New Follow-up
+                </h2>
+                <p style={{ fontSize: '0.85rem', color: 'var(--on-surface-variant)', marginTop: '0.2rem' }}>
+                  Create a custom follow-up reminder or recall for any patient
+                </p>
+              </div>
+              <button className="btn btn-icon" onClick={() => setShowAddModal(false)}>
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateFollowUp} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', marginTop: '1.25rem' }}>
+              
+              {/* 1. Patient Selector */}
+              <div className="form-group">
+                <label className="form-label" style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+                  Select Patient <span style={{ color: '#e11d48' }}>*</span>
+                </label>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <div style={{ position: 'relative' }}>
+                    <Search size={15} style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--on-surface-variant)', pointerEvents: 'none' }} />
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="Type patient name or phone to filter..."
+                      value={patientSearchQuery}
+                      onChange={e => setPatientSearchQuery(e.target.value)}
+                      style={{ paddingLeft: '2.4rem', fontSize: '0.88rem' }}
+                    />
+                  </div>
+
+                  <select
+                    className="form-select"
+                    value={newPatientId}
+                    onChange={e => handlePatientSelect(e.target.value)}
+                    required
+                    style={{ fontSize: '0.9rem', fontWeight: 600 }}
+                  >
+                    <option value="">-- Choose a patient ({filteredPatientsForSelect.length} available) --</option>
+                    {filteredPatientsForSelect.map(p => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} {p.phone ? `(${p.phone})` : ''}
+                      </option>
+                    ))}
+                  </select>
+
+                  {/* Selected Patient Mini Preview Card */}
+                  {selectedPatientObj && (
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '0.75rem 1rem',
+                      background: 'var(--surface-container-low)',
+                      border: '1px solid var(--outline-variant)',
+                      borderRadius: '0.75rem',
+                      marginTop: '0.25rem'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                        <div style={{
+                          width: '34px',
+                          height: '34px',
+                          borderRadius: '50%',
+                          background: 'var(--primary)',
+                          color: 'white',
+                          fontWeight: 700,
+                          fontSize: '0.85rem',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}>
+                          {selectedPatientObj.name.slice(0, 2).toUpperCase()}
+                        </div>
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--on-surface)' }}>
+                            {selectedPatientObj.name}
+                          </div>
+                          <div style={{ fontSize: '0.8rem', color: 'var(--on-surface-variant)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                            <Phone size={12} /> {selectedPatientObj.phone || 'No phone'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {latestPatientAppt && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (latestPatientAppt.treatmentType) setNewTreatmentType(latestPatientAppt.treatmentType);
+                            setNewAppointmentId(latestPatientAppt.id);
+                          }}
+                          className="btn btn-sm"
+                          style={{
+                            fontSize: '0.75rem',
+                            padding: '0.3rem 0.65rem',
+                            background: 'white',
+                            border: '1px solid var(--outline-variant)',
+                            borderRadius: '0.5rem',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.35rem'
+                          }}
+                          title={`Last visit: ${latestPatientAppt.date} (${latestPatientAppt.treatmentType || 'General'})`}
+                        >
+                          <Sparkles size={12} color="var(--primary)" />
+                          Fill from last visit ({latestPatientAppt.treatmentType || 'Appointment'})
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 2. Follow-up Type (Visual Card Selector) */}
+              <div className="form-group">
+                <label className="form-label" style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+                  Follow-up Category <span style={{ color: '#e11d48' }}>*</span>
+                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem' }}>
+                  {[
+                    {
+                      type: 'post_treatment' as FollowUpType,
+                      label: 'Post Treatment',
+                      desc: 'Care check & healing',
+                      icon: Stethoscope,
+                      color: '#e11d48',
+                      bg: '#fff1f2',
+                    },
+                    {
+                      type: 'routine_checkup' as FollowUpType,
+                      label: 'Routine Checkup',
+                      desc: 'Recall & cleaning',
+                      icon: CalendarCheck,
+                      color: '#d97706',
+                      bg: '#fef9c3',
+                    },
+                    {
+                      type: 'missed_appointment' as FollowUpType,
+                      label: 'Missed Appt',
+                      desc: 'Reschedule reminder',
+                      icon: Phone,
+                      color: '#2563eb',
+                      bg: '#eff6ff',
+                    },
+                  ].map(cat => {
+                    const isSelected = newType === cat.type;
+                    const Icon = cat.icon;
+                    return (
+                      <button
+                        key={cat.type}
+                        type="button"
+                        onClick={() => handleTypeSelect(cat.type)}
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'flex-start',
+                          padding: '0.85rem 0.95rem',
+                          borderRadius: '0.85rem',
+                          border: isSelected ? `2px solid ${cat.color}` : '1px solid var(--outline-variant)',
+                          background: isSelected ? cat.bg : 'var(--surface)',
+                          cursor: 'pointer',
+                          transition: 'all 0.15s ease',
+                          textAlign: 'left',
+                          position: 'relative',
+                        }}
+                      >
+                        <div style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          width: '100%',
+                          marginBottom: '0.4rem'
+                        }}>
+                          <div style={{
+                            width: '28px',
+                            height: '28px',
+                            borderRadius: '0.5rem',
+                            background: isSelected ? 'white' : cat.bg,
+                            color: cat.color,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}>
+                            <Icon size={16} />
+                          </div>
+                          {isSelected && (
+                            <div style={{
+                              width: '18px',
+                              height: '18px',
+                              borderRadius: '50%',
+                              background: cat.color,
+                              color: 'white',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center'
+                            }}>
+                              <Check size={11} strokeWidth={3} />
+                            </div>
+                          )}
+                        </div>
+                        <div style={{ fontWeight: 700, fontSize: '0.85rem', color: isSelected ? cat.color : 'var(--on-surface)' }}>
+                          {cat.label}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--on-surface-variant)', marginTop: '0.15rem' }}>
+                          {cat.desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3. Due Date with Quick Presets */}
+              <div className="form-group">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                  <label className="form-label" style={{ fontWeight: 700, fontSize: '0.88rem', margin: 0 }}>
+                    Due Date <span style={{ color: '#e11d48' }}>*</span>
+                  </label>
+                  <span style={{ fontSize: '0.75rem', color: 'var(--on-surface-variant)' }}>
+                    Quick presets:
+                  </span>
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.6rem' }}>
+                  {[
+                    { label: 'Tomorrow (+1d)', days: 1, months: 0 },
+                    { label: '+3 Days', days: 3, months: 0 },
+                    { label: '+1 Week', days: 7, months: 0 },
+                    { label: '+1 Month', days: 0, months: 1 },
+                    { label: '+3 Months', days: 0, months: 3 },
+                    { label: '+6 Months', days: 0, months: 6 },
+                  ].map(preset => {
+                    const presetDateStr = getPresetDate(preset.days, preset.months);
+                    const isCurrent = newDueDate === presetDateStr;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setNewDueDate(presetDateStr)}
+                        style={{
+                          fontSize: '0.75rem',
+                          fontWeight: isCurrent ? 700 : 500,
+                          padding: '0.3rem 0.65rem',
+                          borderRadius: '1rem',
+                          border: isCurrent ? '1px solid var(--primary)' : '1px solid var(--outline-variant)',
+                          background: isCurrent ? 'var(--primary-container)' : 'var(--surface)',
+                          color: isCurrent ? 'var(--primary)' : 'var(--on-surface-variant)',
+                          cursor: 'pointer',
+                          transition: 'all 0.1s ease',
+                        }}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <input
+                  type="date"
+                  className="form-input"
+                  value={newDueDate}
+                  min={today}
+                  onChange={e => setNewDueDate(e.target.value)}
+                  required
+                  style={{ fontSize: '0.9rem', fontWeight: 600 }}
+                />
+              </div>
+
+              {/* 4. Treatment Type with Suggestions */}
+              <div className="form-group">
+                <label className="form-label" style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+                  Treatment / Procedure (Optional)
+                </label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. Root Canal, Implant, Scaling, Tooth Extraction"
+                  value={newTreatmentType}
+                  onChange={e => setNewTreatmentType(e.target.value)}
+                  style={{ fontSize: '0.88rem' }}
+                />
+                {/* Suggestion Chips */}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginTop: '0.45rem' }}>
+                  {[
+                    'Root Canal',
+                    'Tooth Extraction',
+                    'Dental Implant',
+                    'Cleaning / Scaling',
+                    'Composite Filling',
+                    'Crown & Bridge',
+                    'General Checkup',
+                  ].map(tag => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => setNewTreatmentType(tag)}
+                      style={{
+                        fontSize: '0.72rem',
+                        padding: '0.2rem 0.55rem',
+                        borderRadius: '0.5rem',
+                        background: newTreatmentType === tag ? 'var(--primary-container)' : 'var(--surface-container-low)',
+                        color: newTreatmentType === tag ? 'var(--primary)' : 'var(--on-surface-variant)',
+                        border: '1px solid var(--outline-variant)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      + {tag}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 5. Custom Note / Instruction for Staff */}
+              <div className="form-group">
+                <label className="form-label" style={{ fontWeight: 700, fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <Zap size={13} color="#d97706" /> Staff Note / Follow-up Goal (Optional)
+                </label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. Check for swelling, verify pain medication taken, confirm stitch removal"
+                  value={newNotes}
+                  onChange={e => setNewNotes(e.target.value)}
+                  style={{ fontSize: '0.88rem' }}
+                />
+              </div>
+
+              {/* 6. Message Template Selection */}
+              <div className="form-group">
+                <label className="form-label" style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+                  WhatsApp / SMS Message Template
+                </label>
+                <select
+                  className="form-select"
+                  value={newTemplateId}
+                  onChange={e => setNewTemplateId(e.target.value)}
+                  style={{ fontSize: '0.88rem' }}
+                >
+                  <option value="">-- Choose template (or use default) --</option>
+                  {followUpTemplates
+                    .filter(t => t.type === newType)
+                    .map(t => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} {t.isDefault ? '(Default)' : ''}
+                      </option>
+                    ))}
+                  <option disabled>───────────</option>
+                  {followUpTemplates
+                    .filter(t => t.type !== newType)
+                    .map(t => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} ({typeConfig[t.type]?.label})
+                      </option>
+                    ))}
+                </select>
+
+                {/* Template Preview Snippet */}
+                {selectedTemplateObj && (
+                  <div style={{
+                    marginTop: '0.5rem',
+                    padding: '0.65rem 0.85rem',
+                    background: 'var(--surface-container-low)',
+                    border: '1px solid var(--outline-variant)',
+                    borderRadius: '0.6rem',
+                    fontSize: '0.78rem',
+                    color: 'var(--on-surface-variant)',
+                    fontStyle: 'italic',
+                    lineHeight: '1.4',
+                  }}>
+                    "{selectedTemplateObj.message
+                      .replace(/\{\{patientName\}\}/g, selectedPatientObj?.name || 'Patient')
+                      .replace(/\{\{clinicName\}\}/g, activeClinic?.name || 'Our Clinic')
+                      .replace(/\{\{treatmentType\}\}/g, newTreatmentType || 'treatment')
+                      .slice(0, 160)}..."
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div style={{
+                display: 'flex',
+                gap: '0.75rem',
+                justifyContent: 'flex-end',
+                marginTop: '0.75rem',
+                paddingTop: '1rem',
+                borderTop: '1px solid var(--outline-variant)'
+              }}>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ background: 'var(--surface-container-low)', border: '1px solid var(--outline-variant)' }}
+                  onClick={() => setShowAddModal(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={isSubmitting || !newPatientId || !newDueDate}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    fontWeight: 700,
+                    padding: '0.6rem 1.4rem'
+                  }}
+                >
+                  <Check size={18} strokeWidth={2.5} />
+                  {isSubmitting ? 'Scheduling...' : 'Schedule Follow-up'}
+                </button>
+              </div>
+
+            </form>
           </div>
         </div>
       )}

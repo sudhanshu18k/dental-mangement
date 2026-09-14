@@ -948,15 +948,20 @@ export default function AdminPage() {
         />
       </div>
 
-      {/* Tab Navigation - Pill Style */}
+      {/* Tab Navigation - Modern Segmented Island */}
       <div style={{ 
         display: 'flex',
         flexWrap: 'wrap', 
-        padding: '0.4rem', 
-        background: 'rgba(0,0,0,0.03)', 
+        padding: '0.45rem', 
+        background: 'rgba(255, 255, 255, 0.85)',
+        backdropFilter: 'blur(16px)',
+        WebkitBackdropFilter: 'blur(16px)',
         borderRadius: '1.25rem', 
+        border: '1px solid rgba(226, 232, 240, 0.9)',
+        boxShadow: '0 4px 20px -4px rgba(0, 0, 0, 0.04), 0 2px 6px -1px rgba(0, 0, 0, 0.02)',
         marginBottom: '2.5rem',
-        gap: '0.25rem'
+        gap: '0.35rem',
+        alignItems: 'center'
       }}>
         <AdminTabItem icon={<Users size={18} />} label={`Users (${stats.length})`} active={activeTab === 'users'} onClick={() => setActiveTab('users')} />
         <AdminTabItem icon={<BarChart3 size={18} />} label="Clinic Analytics" active={activeTab === 'analytics'} onClick={() => setActiveTab('analytics')} />

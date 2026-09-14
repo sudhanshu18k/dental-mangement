@@ -57,7 +57,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
           setServerPendingCount(snapshot.data().count);
         }
       } catch (err) {
-        console.error('Error fetching pending follow-ups count:', err);
+        console.warn('Error fetching pending follow-ups count (composite index may be building):', err);
       }
     };
 
