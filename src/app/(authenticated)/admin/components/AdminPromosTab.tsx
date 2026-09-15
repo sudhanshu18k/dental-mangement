@@ -29,6 +29,8 @@ interface AdminPromosTabProps {
   setPromoMaxUses: (v: string) => void;
   promoValidUntil: string;
   setPromoValidUntil: (v: string) => void;
+  promoApplicableCycles: ('monthly' | 'yearly')[];
+  setPromoApplicableCycles: (v: ('monthly' | 'yearly')[]) => void;
   handleCreatePromoCode: () => void;
   handleTogglePromoCode: (id: string, current: boolean) => void;
   handleDeletePromoCode: (id: string) => void;
@@ -44,6 +46,8 @@ export const AdminPromosTab: React.FC<AdminPromosTabProps> = ({
   setPromoMaxUses,
   promoValidUntil,
   setPromoValidUntil,
+  promoApplicableCycles,
+  setPromoApplicableCycles,
   handleCreatePromoCode,
   handleTogglePromoCode,
   handleDeletePromoCode,
@@ -161,7 +165,43 @@ export const AdminPromosTab: React.FC<AdminPromosTabProps> = ({
             </div>
           </div>
 
-          <button className="btn btn-primary" onClick={handleCreatePromoCode} disabled={!promoCodeName || !promoDiscount} style={{ marginTop: '0.5rem', width: '100%' }}>
+          <div>
+            <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--on-surface-variant)', marginBottom: '0.5rem', display: 'block' }}>Applicable Billing Cycles</label>
+            <div style={{ display: 'flex', gap: '1.25rem', alignItems: 'center' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 600, color: 'var(--on-surface)' }}>
+                <input
+                  type="checkbox"
+                  checked={promoApplicableCycles.includes('monthly')}
+                  onChange={e => {
+                    if (e.target.checked) {
+                      setPromoApplicableCycles([...promoApplicableCycles, 'monthly']);
+                    } else {
+                      setPromoApplicableCycles(promoApplicableCycles.filter(c => c !== 'monthly'));
+                    }
+                  }}
+                  style={{ width: '18px', height: '18px', accentColor: 'var(--primary)', cursor: 'pointer' }}
+                />
+                Monthly
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 600, color: 'var(--on-surface)' }}>
+                <input
+                  type="checkbox"
+                  checked={promoApplicableCycles.includes('yearly')}
+                  onChange={e => {
+                    if (e.target.checked) {
+                      setPromoApplicableCycles([...promoApplicableCycles, 'yearly']);
+                    } else {
+                      setPromoApplicableCycles(promoApplicableCycles.filter(c => c !== 'yearly'));
+                    }
+                  }}
+                  style={{ width: '18px', height: '18px', accentColor: 'var(--primary)', cursor: 'pointer' }}
+                />
+                Yearly
+              </label>
+            </div>
+          </div>
+
+          <button className="btn btn-primary" onClick={handleCreatePromoCode} disabled={!promoCodeName || !promoDiscount || promoApplicableCycles.length === 0} style={{ marginTop: '0.5rem', width: '100%' }}>
             Create Promo Code
           </button>
         </div>

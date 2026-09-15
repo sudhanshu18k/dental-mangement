@@ -331,6 +331,13 @@ export default function SubscriptionTab() {
                         setCheckoutPromoError('Promo code usage limit reached');
                         return;
                       }
+                      // Check billing cycle restriction
+                      const currentCycle = checkoutCycle || activeClinic?.subscriptionPlanCycle || 'monthly';
+                      if (promo.applicableCycles && promo.applicableCycles.length > 0 && !promo.applicableCycles.includes(currentCycle)) {
+                        const allowed = promo.applicableCycles.map(c => c === 'monthly' ? 'monthly' : 'yearly').join(' or ');
+                        setCheckoutPromoError(`This promo code is only valid for ${allowed} plans`);
+                        return;
+                      }
                       setCheckoutAppliedPromo(promo);
                       setCheckoutPromoCode('');
                     }}

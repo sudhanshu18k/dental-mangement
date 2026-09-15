@@ -255,6 +255,7 @@ export type PromoCode = {
   maxUses?: number;
   currentUses: number;
   validUntil?: string;
+  applicableCycles?: ('monthly' | 'yearly')[];
   createdAt: string;
 };
 

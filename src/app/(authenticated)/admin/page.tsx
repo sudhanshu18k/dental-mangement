@@ -127,6 +127,7 @@ export default function AdminPage() {
   const [promoDiscount, setPromoDiscount] = useState('10');
   const [promoMaxUses, setPromoMaxUses] = useState('');
   const [promoValidUntil, setPromoValidUntil] = useState('');
+  const [promoApplicableCycles, setPromoApplicableCycles] = useState<('monthly' | 'yearly')[]>(['monthly', 'yearly']);
 
   // Calendar state (Current month starts at 01)
   const [calendarMonth, setCalendarMonth] = useState(() => {
@@ -726,6 +727,7 @@ export default function AdminPage() {
         maxUses: promoMaxUses ? Number(promoMaxUses) : null,
         currentUses: 0,
         validUntil: promoValidUntil ? new Date(promoValidUntil).toISOString() : null,
+        applicableCycles: promoApplicableCycles,
         isActive: true,
         createdAt: new Date().toISOString()
       });
@@ -733,6 +735,7 @@ export default function AdminPage() {
       setPromoDiscount('10');
       setPromoMaxUses('');
       setPromoValidUntil('');
+      setPromoApplicableCycles(['monthly', 'yearly']);
       alert('Promo code created successfully!');
     } catch (err) {
       console.error(err);
@@ -1084,6 +1087,8 @@ export default function AdminPage() {
           setPromoMaxUses={setPromoMaxUses}
           promoValidUntil={promoValidUntil}
           setPromoValidUntil={setPromoValidUntil}
+          promoApplicableCycles={promoApplicableCycles}
+          setPromoApplicableCycles={setPromoApplicableCycles}
           handleCreatePromoCode={handleCreatePromoCode}
           handleTogglePromoCode={handleTogglePromoCode}
           handleDeletePromoCode={handleDeletePromoCode}
