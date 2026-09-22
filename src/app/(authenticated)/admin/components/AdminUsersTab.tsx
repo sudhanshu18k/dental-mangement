@@ -614,6 +614,11 @@ export function AdminUsersTab({
                             Exp: {formatDate(stat.subEndDate)}
                           </span>
                         )}
+                        {stat.subStatus === 'expired' && stat.subEndDate && stat.subEndDate !== '-' && (
+                          <span style={{ fontSize: '0.7rem', color: '#f87171', fontWeight: 600, marginTop: '0.2rem' }}>
+                            Exp: {formatDate(stat.subEndDate)}
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td style={{ padding: '1.25rem 1.5rem', textAlign: 'right' }}>

@@ -90,7 +90,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       useClinicStore.getState().setSubscriptionDaysLeft(null);
       return;
     }
-    // Super admins are never read-only
+    // Super admins are never read-only and never show trial countdown
     const verifiedEmail = user?.primaryEmailAddress?.emailAddress || userData?.email;
     const superAdmin = isSuperAdminEmail(verifiedEmail);
     let ro = false;
@@ -105,7 +105,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       }
     }
-    const daysLeft = activeClinic.subscriptionEndDate ? calcDaysLeft(activeClinic.subscriptionEndDate) : null;
+    const daysLeft = superAdmin ? null : (activeClinic.subscriptionEndDate ? calcDaysLeft(activeClinic.subscriptionEndDate) : null);
     useClinicStore.getState().setIsReadOnly(ro);
     useClinicStore.getState().setSubscriptionDaysLeft(daysLeft);
   }, [activeClinic, userData, user]);
@@ -129,12 +129,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const unsubUser = onSnapshot(doc(db, 'users', userId), async (snap) => {
       if (snap.exists()) {
         const data = snap.data() as UserData;
+        const clerkEmail = user?.primaryEmailAddress?.emailAddress || user?.emailAddresses?.[0]?.emailAddress;
+
         // Compute super admin status dynamically from verified email (NEVER trust or write database flag)
-        data.isSuperAdmin = isSuperAdminEmail(user?.primaryEmailAddress?.emailAddress) || isSuperAdminEmail(data.email);
+        data.isSuperAdmin = isSuperAdminEmail(clerkEmail) || isSuperAdminEmail(data.email);
 
         let needsUpdate = false;
-        const updatePayload: Record<string, string | null> = {};
+        const updatePayload: Record<string, unknown> = {};
         if (user) {
+          if (clerkEmail && (!data.email || data.email !== clerkEmail)) {
+            data.email = clerkEmail;
+            updatePayload.email = clerkEmail;
+            needsUpdate = true;
+          }
           if (!data.name && user.fullName) {
             data.name = user.fullName;
             updatePayload.name = data.name;
@@ -152,6 +159,27 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
 
         useAuthStore.getState().setUserData(data);
+
+        // If user is super admin, guarantee their clinic has manual lifetime access
+        const currentActiveId = useClinicStore.getState().activeClinicId;
+        if (data.isSuperAdmin && currentActiveId) {
+          try {
+            const currentClinicSnap = await getDoc(doc(db, 'clinics', currentActiveId));
+            if (currentClinicSnap.exists()) {
+              const cData = currentClinicSnap.data() as Clinic;
+              if (cData.subscriptionStatus !== 'manual' || cData.subscriptionEndDate !== '-') {
+                await updateDoc(doc(db, 'clinics', currentActiveId), {
+                  subscriptionStatus: 'manual',
+                  subscriptionPlan: 'Admin Lifetime Access',
+                  subscriptionEndDate: '-',
+                  trialStartDate: ''
+                });
+              }
+            }
+          } catch (e) {
+            console.error('Failed to ensure super admin clinic status:', e);
+          }
+        }
 
         // Filter out corrupted clinic IDs (like literal 'null' strings)
         const validClinics = data.clinics?.filter((c) => c.clinicId && c.clinicId !== 'null') || [];
@@ -285,8 +313,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           await updateDoc(doc(db, 'clinics', activeClinicId), { joinCode: code });
         }
 
-        // Auto-expire check: if endDate has passed and status is still trial/active
-        if (data.subscriptionEndDate && (data.subscriptionStatus === 'trial' || data.subscriptionStatus === 'active')) {
+        // Auto-expire check: if endDate has passed and status is still trial/active (skip super admins)
+        const isSuper = isSuperAdminEmail(user?.primaryEmailAddress?.emailAddress) || isSuperAdminEmail(userData?.email);
+        if (!isSuper && data.subscriptionEndDate && (data.subscriptionStatus === 'trial' || data.subscriptionStatus === 'active')) {
           const daysLeft = calcDaysLeft(data.subscriptionEndDate);
           if (daysLeft !== null && daysLeft < 0) {
             await updateDoc(doc(db, 'clinics', activeClinicId), { subscriptionStatus: 'expired' });

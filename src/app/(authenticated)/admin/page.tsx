@@ -280,10 +280,24 @@ export default function AdminPage() {
               console.error('Error fetching clinic data', clinicRef.clinicId, e);
             }
 
+            const isSuper = isSuperAdminEmail(uData.email);
+            if (isSuper) {
+              subStatus = 'manual';
+              subPlan = 'Admin Lifetime Access';
+              subEndDate = '-';
+            } else if (subEndDate && subEndDate !== '-' && (subStatus === 'trial' || subStatus === 'active')) {
+              const endMs = new Date(subEndDate).getTime();
+              if (!isNaN(endMs) && endMs < Date.now()) {
+                subStatus = 'expired';
+                // Asynchronously sync Firestore in background
+                updateDoc(doc(db, 'clinics', clinicRef.clinicId), { subscriptionStatus: 'expired' }).catch(() => {});
+              }
+            }
+
             return {
               userId: userDoc.id,
               email: uData.email,
-              isSuperAdmin: isSuperAdminEmail(uData.email),
+              isSuperAdmin: isSuper,
               clinicId: clinicRef.clinicId,
               clinicName: clinicRef.name,
               patientCount: pCount,
@@ -318,14 +332,15 @@ export default function AdminPage() {
 
       const emailMap = new Map<string, AdminStats>();
       for (const stat of validResults) {
-        const existing = emailMap.get(stat.email);
+        const key = stat.email || stat.userId;
+        const existing = emailMap.get(key);
         if (!existing) {
-          emailMap.set(stat.email, stat);
+          emailMap.set(key, stat);
         } else {
           const existingTotal = existing.patientCount + existing.appointmentCount + existing.invoiceCount;
           const currentTotal = stat.patientCount + stat.appointmentCount + stat.invoiceCount;
           if (currentTotal > existingTotal) {
-            emailMap.set(stat.email, stat);
+            emailMap.set(key, stat);
           }
         }
       }
@@ -356,11 +371,27 @@ export default function AdminPage() {
           const docChange = snap.docs.find(d => d.id === s.clinicId);
           if (docChange) {
             const cData = docChange.data() as Clinic;
+            const isSuper = isSuperAdminEmail(s.email);
+            let dynamicStatus = cData.subscriptionStatus || 'active';
+            let dynamicPlan = cData.subscriptionPlan || 'manual';
+            let dynamicEndDate = cData.subscriptionEndDate || '-';
+
+            if (isSuper) {
+              dynamicStatus = 'manual';
+              dynamicPlan = 'Admin Lifetime Access';
+              dynamicEndDate = '-';
+            } else if (dynamicEndDate && dynamicEndDate !== '-' && (dynamicStatus === 'trial' || dynamicStatus === 'active')) {
+              const endMs = new Date(dynamicEndDate).getTime();
+              if (!isNaN(endMs) && endMs < Date.now()) {
+                dynamicStatus = 'expired';
+              }
+            }
+
             if (
-              cData.subscriptionStatus !== s.subStatus ||
-              cData.subscriptionPlan !== s.subPlan ||
+              dynamicStatus !== s.subStatus ||
+              dynamicPlan !== s.subPlan ||
               cData.subscriptionPlanId !== s.subPlanId ||
-              cData.subscriptionEndDate !== s.subEndDate ||
+              dynamicEndDate !== s.subEndDate ||
               cData.paymentDetailsSubmitted !== s.paymentDetailsSubmitted ||
               cData.submittedPaymentAmount !== s.submittedPaymentAmount ||
               cData.submittedUpiRef !== s.submittedUpiRef
@@ -368,10 +399,10 @@ export default function AdminPage() {
               changed = true;
               return {
                 ...s,
-                subStatus: cData.subscriptionStatus || 'active',
-                subPlan: cData.subscriptionPlan || 'manual',
+                subStatus: dynamicStatus,
+                subPlan: dynamicPlan,
                 subPlanId: cData.subscriptionPlanId || '',
-                subEndDate: cData.subscriptionEndDate || '-',
+                subEndDate: dynamicEndDate,
                 paymentDetailsSubmitted: cData.paymentDetailsSubmitted || false,
                 submittedUpiRef: cData.submittedUpiRef || '',
                 submittedPaymentMethod: cData.submittedPaymentMethod || 'upi',

@@ -106,6 +106,9 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   // Subscription badge logic
   const status = activeClinic?.subscriptionStatus;
   const getBadge = () => {
+    if (isSuperAdmin) {
+      return { label: 'Active', color: '#059669', bg: '#d1fae5', icon: CheckCircle };
+    }
     if (!status) return null;
     if (status === 'pending') {
       return { label: 'Pending', color: '#d97706', bg: '#fef3c7', icon: AlertTriangle };

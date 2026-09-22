@@ -108,6 +108,9 @@ export async function createNewClinicForUser(
   trialDays: number,
   isTrialActive: boolean
 ): Promise<{ clinicId: string; clinicName: string; updatedUser: UserData }> {
+  const userEmail = existingUserData.email || user?.emailAddresses?.[0]?.emailAddress || '';
+  const isSuper = isSuperAdminEmail(userEmail);
+
   const clinicRef = doc(collection(db, 'clinics'));
   const now = new Date().toISOString();
   const endDate = new Date();
@@ -119,18 +122,20 @@ export async function createNewClinicForUser(
     name: clinicName,
     ownerId: userId,
     joinCode: Math.random().toString(36).substring(2, 8).toUpperCase(),
-    subscriptionStatus: isTrialActive ? 'trial' : 'pending',
-    subscriptionPlan: isTrialActive ? 'Free Trial' : 'Pending Approval',
+    subscriptionStatus: isSuper ? 'manual' : (isTrialActive ? 'trial' : 'pending'),
+    subscriptionPlan: isSuper ? 'Admin Lifetime Access' : (isTrialActive ? 'Free Trial' : 'Pending Approval'),
     subscriptionStartDate: now,
-    ...(isTrialActive ? {
+    subscriptionEndDate: isSuper ? '-' : (isTrialActive ? endDate.toISOString() : undefined),
+    ...(isTrialActive && !isSuper ? {
       trialStartDate: now,
-      subscriptionEndDate: endDate.toISOString()
     } : {})
   };
   await setDoc(clinicRef, newClinic);
 
   const updatedUser: UserData = {
     ...existingUserData,
+    email: userEmail || existingUserData.email,
+    isSuperAdmin: isSuper,
     clinics: [{ clinicId: clinicRef.id, name: clinicName, role: 'owner' as const }]
   };
   await setDoc(doc(db, 'users', userId), updatedUser);
@@ -146,6 +151,8 @@ export async function createDefaultUserAndClinic(
   isTrialActive: boolean
 ): Promise<{ clinicId: string; clinicName: string; newUserData: UserData }> {
   const newEmail = user.emailAddresses?.[0]?.emailAddress || '';
+  const isSuper = isSuperAdminEmail(newEmail);
+
   const clinicRef = doc(collection(db, 'clinics'));
   const now = new Date().toISOString();
   const endDate = new Date();
@@ -157,12 +164,12 @@ export async function createDefaultUserAndClinic(
     name: clinicName,
     ownerId: userId,
     joinCode: Math.random().toString(36).substring(2, 8).toUpperCase(),
-    subscriptionStatus: isTrialActive ? 'trial' : 'pending',
-    subscriptionPlan: isTrialActive ? 'Free Trial' : 'Pending Approval',
+    subscriptionStatus: isSuper ? 'manual' : (isTrialActive ? 'trial' : 'pending'),
+    subscriptionPlan: isSuper ? 'Admin Lifetime Access' : (isTrialActive ? 'Free Trial' : 'Pending Approval'),
     subscriptionStartDate: now,
-    ...(isTrialActive ? {
+    subscriptionEndDate: isSuper ? '-' : (isTrialActive ? endDate.toISOString() : undefined),
+    ...(isTrialActive && !isSuper ? {
       trialStartDate: now,
-      subscriptionEndDate: endDate.toISOString()
     } : {})
   };
   await setDoc(clinicRef, newClinic);
@@ -171,7 +178,7 @@ export async function createDefaultUserAndClinic(
     id: userId,
     email: newEmail,
     clinics: [{ clinicId: clinicRef.id, name: clinicName, role: 'owner' }],
-    isSuperAdmin: isSuperAdminEmail(newEmail)
+    isSuperAdmin: isSuper
   };
   if (user.fullName) newUserData.name = user.fullName;
   if (user.primaryPhoneNumber?.phoneNumber) newUserData.phone = user.primaryPhoneNumber.phoneNumber;

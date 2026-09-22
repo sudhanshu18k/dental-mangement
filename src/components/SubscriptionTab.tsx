@@ -5,15 +5,19 @@ import { useClinicStore, useAuthStore } from '@/store';
 import { collection, onSnapshot, doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { SubscriptionPlan, SupportTicket, PromoCode } from '@/types';
-import { Check, Crown, AlertCircle, Clock, Zap, Send, Tag, X, Copy, Smartphone } from 'lucide-react';
+import { Check, Crown, AlertCircle, Clock, Zap, Send, Tag, X, Copy, Smartphone, ShieldCheck } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+import { useUser } from '@clerk/nextjs';
+import { isSuperAdminEmail } from '@/lib/admin';
 import PaymentVerificationView from './PaymentVerificationView';
 
 export default function SubscriptionTab() {
+  const { user } = useUser();
   const activeClinic = useClinicStore((s) => s.activeClinic);
   const activeClinicId = useClinicStore((s) => s.activeClinicId);
   const subscriptionDaysLeft = useClinicStore((s) => s.subscriptionDaysLeft);
   const userData = useAuthStore((s) => s.userData);
+  const isSuperAdmin = isSuperAdminEmail(user?.primaryEmailAddress?.emailAddress) || isSuperAdminEmail(userData?.email);
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
@@ -128,12 +132,16 @@ export default function SubscriptionTab() {
     );
   }
 
-  const rawPlanName = activeClinic?.subscriptionStatus === 'manual' ? 'Manual Activation' : (activeClinic?.subscriptionPlan || 'No Active Plan');
-  const currentPlanName = rawPlanName === 'Manual Activation'
-    ? 'Pro Plan'
-    : rawPlanName.replace(/\s*\((Monthly|Yearly)\)$/i, '');
+  const rawPlanName = isSuperAdmin 
+    ? 'Admin Lifetime Access' 
+    : (activeClinic?.subscriptionStatus === 'manual' ? 'Manual Activation' : (activeClinic?.subscriptionPlan || 'No Active Plan'));
+  const currentPlanName = isSuperAdmin
+    ? 'Admin Lifetime Access'
+    : (rawPlanName === 'Manual Activation'
+      ? 'Pro Plan'
+      : rawPlanName.replace(/\s*\((Monthly|Yearly)\)$/i, ''));
   const currentPlanMatch = plans.find(p => currentPlanName.includes(p.name) || p.id === activeClinic?.subscriptionPlanId || (rawPlanName === 'Manual Activation' && p.name === 'Pro Plan'));
-  const isTrial = activeClinic?.subscriptionStatus === 'trial';
+  const isTrial = isSuperAdmin ? false : (activeClinic?.subscriptionStatus === 'trial');
 
   if (activeClinic?.subscriptionStatus === 'pending') {
     const assignedPlan = plans.find(p => p.id === activeClinic?.subscriptionPlanId);
@@ -616,13 +624,13 @@ export default function SubscriptionTab() {
                 width: '8px', 
                 height: '8px', 
                 borderRadius: '50%', 
-                background: (activeClinic?.subscriptionStatus === 'active' || activeClinic?.subscriptionStatus === 'manual') ? '#4ade80' : 
+                background: (isSuperAdmin || activeClinic?.subscriptionStatus === 'active' || activeClinic?.subscriptionStatus === 'manual') ? '#4ade80' : 
                            activeClinic?.subscriptionStatus === 'trial' ? '#fde047' : '#f87171' 
               }} />
-              Status: <span style={{ textTransform: 'capitalize' }}>{activeClinic?.subscriptionStatus || 'Unknown'}</span>
+              Status: <span style={{ textTransform: 'capitalize' }}>{isSuperAdmin ? 'Manual (Admin Lifetime)' : (activeClinic?.subscriptionStatus || 'Unknown')}</span>
             </span>
             
-            {subscriptionDaysLeft !== null && (
+            {!isSuperAdmin && subscriptionDaysLeft !== null && (
               <span style={{ 
                 display: 'inline-flex', 
                 alignItems: 'center', 
@@ -642,11 +650,15 @@ export default function SubscriptionTab() {
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.75rem', flexShrink: 0 }}>
-          {isTrial && (
+          {isSuperAdmin ? (
+            <span style={{ background: 'rgba(255,255,255,0.2)', color: '#ffffff', padding: '0.4rem 0.9rem', borderRadius: '0.75rem', fontWeight: 800, fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <ShieldCheck size={16} /> Super Admin
+            </span>
+          ) : isTrial ? (
             <span style={{ background: '#fef9c3', color: '#854d0e', padding: '0.4rem 0.9rem', borderRadius: '0.75rem', fontWeight: 700, fontSize: '0.82rem' }}>
               ⚠️ Trial Mode
             </span>
-          )}
+          ) : null}
           <button
             onClick={async () => {
               if (!activeClinicId || !userData) return;
