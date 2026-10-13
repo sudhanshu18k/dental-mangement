@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import Sidebar from './Sidebar';
 import NotificationBell from './NotificationBell';
+import BroadcastPopupModal from './BroadcastPopupModal';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useClinicStore, useAuthStore } from '@/store';
@@ -543,6 +544,9 @@ export default function AppLayoutClient({ children }: { children: React.ReactNod
           {children}
         </div>
       </div>
+
+      {/* Broadcast Pop-up Modal — shows critical announcements on login */}
+      <BroadcastPopupModal />
     </div>
   );
 }

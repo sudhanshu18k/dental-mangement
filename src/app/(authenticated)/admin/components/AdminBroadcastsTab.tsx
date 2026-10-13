@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { MessageCircle, Users, Send, Loader2, Trash2 } from 'lucide-react';
+import { MessageCircle, Users, Send, Loader2, Trash2, AlertTriangle } from 'lucide-react';
 import { BroadcastNotification } from '@/types';
 
 interface AdminBroadcastsTabProps {
@@ -11,6 +11,8 @@ interface AdminBroadcastsTabProps {
   setBroadcastTitle: (val: string) => void;
   broadcastMessage: string;
   setBroadcastMessage: (val: string) => void;
+  broadcastShowAsPopup: boolean;
+  setBroadcastShowAsPopup: (val: boolean) => void;
   sendingBroadcast: boolean;
   handleSendBroadcast: () => void;
   broadcastHistory: BroadcastNotification[];
@@ -24,6 +26,8 @@ export const AdminBroadcastsTab: React.FC<AdminBroadcastsTabProps> = ({
   setBroadcastTitle,
   broadcastMessage,
   setBroadcastMessage,
+  broadcastShowAsPopup,
+  setBroadcastShowAsPopup,
   sendingBroadcast,
   handleSendBroadcast,
   broadcastHistory,
@@ -104,6 +108,71 @@ export const AdminBroadcastsTab: React.FC<AdminBroadcastsTabProps> = ({
             />
           </div>
 
+          {/* Pop-up Modal Toggle */}
+          <div style={{ marginBottom: '2.5rem' }}>
+            <div 
+              onClick={() => setBroadcastShowAsPopup(!broadcastShowAsPopup)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '1rem',
+                padding: '1.25rem 1.5rem',
+                borderRadius: '1rem',
+                border: broadcastShowAsPopup ? '2px solid #f59e0b' : '1px solid #e2e8f0',
+                background: broadcastShowAsPopup ? 'linear-gradient(135deg, rgba(245,158,11,0.06), rgba(251,191,36,0.06))' : '#f8fafc',
+                cursor: 'pointer',
+                transition: 'all 0.25s ease',
+                userSelect: 'none' as const
+              }}
+            >
+              <div style={{
+                width: '42px',
+                height: '42px',
+                borderRadius: '12px',
+                background: broadcastShowAsPopup ? 'linear-gradient(135deg, #f59e0b, #d97706)' : '#e2e8f0',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: broadcastShowAsPopup ? '#fff' : '#94a3b8',
+                flexShrink: 0,
+                transition: 'all 0.25s ease'
+              }}>
+                <AlertTriangle size={20} />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: '0.95rem', fontWeight: 800, color: broadcastShowAsPopup ? '#92400e' : 'var(--on-surface)', marginBottom: '0.2rem' }}>
+                  Critical Pop-up Modal
+                </div>
+                <div style={{ fontSize: '0.8rem', color: '#64748b', lineHeight: 1.5 }}>
+                  Shows as a blocking modal on clinic login until dismissed.
+                </div>
+              </div>
+              {/* Custom toggle switch */}
+              <div style={{
+                width: '48px',
+                height: '26px',
+                borderRadius: '13px',
+                background: broadcastShowAsPopup ? 'linear-gradient(135deg, #f59e0b, #d97706)' : '#cbd5e1',
+                position: 'relative',
+                transition: 'all 0.25s ease',
+                flexShrink: 0,
+                boxShadow: broadcastShowAsPopup ? '0 2px 8px rgba(245,158,11,0.3)' : 'none'
+              }}>
+                <div style={{
+                  width: '22px',
+                  height: '22px',
+                  borderRadius: '50%',
+                  background: '#fff',
+                  position: 'absolute',
+                  top: '2px',
+                  left: broadcastShowAsPopup ? '24px' : '2px',
+                  transition: 'left 0.25s ease',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.15)'
+                }} />
+              </div>
+            </div>
+          </div>
+
           <button 
             onClick={handleSendBroadcast}
             disabled={sendingBroadcast || !broadcastTitle.trim() || !broadcastMessage.trim()}
@@ -145,8 +214,29 @@ export const AdminBroadcastsTab: React.FC<AdminBroadcastsTabProps> = ({
                   transition: 'all 0.2s', position: 'relative'
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#6366f1', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                      To: {b.targetGroup} ({b.recipientCount})
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#6366f1', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        To: {b.targetGroup} ({b.recipientCount})
+                      </div>
+                      {b.showAsPopup && (
+                        <div style={{
+                          fontSize: '0.6rem',
+                          fontWeight: 800,
+                          color: '#92400e',
+                          background: 'linear-gradient(135deg, rgba(245,158,11,0.15), rgba(251,191,36,0.15))',
+                          padding: '0.2rem 0.6rem',
+                          borderRadius: '0.5rem',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.25rem',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.03em',
+                          border: '1px solid rgba(245,158,11,0.2)'
+                        }}>
+                          <AlertTriangle size={10} />
+                          Pop-up
+                        </div>
+                      )}
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                       <span style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 600 }}>

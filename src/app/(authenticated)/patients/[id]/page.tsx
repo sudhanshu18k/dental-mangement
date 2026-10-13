@@ -3,6 +3,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { usePatientsStore, useClinicStore, useInvoicesStore, useAppointmentsStore } from '@/store';
+import { useSyncPatients } from '@/hooks/data';
 import {
   ArrowLeft, Phone, Mail, MapPin, Calendar, User, AlertCircle,
   FileText, IndianRupee, CalendarDays, Clock, Stethoscope,
@@ -33,6 +34,9 @@ export default function PatientProfilePage() {
   const activeClinic = useClinicStore((s) => s.activeClinic);
   const updateInvoice = useInvoicesStore((s) => s.updateInvoice);
   const updateAppointment = useAppointmentsStore((s) => s.updateAppointment);
+
+  // Sync patients from Firestore so data is available even on direct navigation
+  const { isLoading: patientsLoading } = useSyncPatients(activeClinicId);
 
   const patient = patients.find(p => p.id === patientId);
 
@@ -637,6 +641,18 @@ ${cleanClinic}`;
     try { return new Date(d).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' }); }
     catch { return d; }
   };
+
+  // Show loading while patients are being synced
+  if (patientsLoading) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
+        <div style={{ textAlign: 'center' }}>
+          <div className="spinner" style={{ width: '2.5rem', height: '2.5rem', border: '3px solid var(--outline-variant, #e2e8f0)', borderTopColor: 'var(--primary)', borderRadius: '50%', animation: 'spin 0.8s linear infinite', margin: '0 auto 1rem' }} />
+          <p style={{ color: 'var(--on-surface-variant)', fontSize: '0.95rem' }}>Loading patient data...</p>
+        </div>
+      </div>
+    );
+  }
 
   // If patient not found
   if (!patient) {

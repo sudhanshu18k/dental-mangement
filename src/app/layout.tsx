@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { ClerkProvider } from '@clerk/nextjs';
 import './globals.css';
+import './broadcast-popup.css';
 import { StoreProvider } from '@/store';
 import ServiceWorkerRegistrar from '@/components/ServiceWorkerRegistrar';
 import SplashScreen from '@/components/SplashScreen';

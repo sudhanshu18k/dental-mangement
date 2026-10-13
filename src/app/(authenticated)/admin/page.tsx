@@ -115,6 +115,7 @@ export default function AdminPage() {
   const [broadcastAudience, setBroadcastAudience] = useState('All');
   const [broadcastTitle, setBroadcastTitle] = useState('');
   const [broadcastMessage, setBroadcastMessage] = useState('');
+  const [broadcastShowAsPopup, setBroadcastShowAsPopup] = useState(false);
   const [sendingBroadcast, setSendingBroadcast] = useState(false);
   const [broadcastHistory, setBroadcastHistory] = useState<BroadcastNotification[]>([]);
 
@@ -842,7 +843,8 @@ export default function AdminPage() {
         targetGroup: broadcastAudience.toLowerCase() as BroadcastNotification['targetGroup'],
         sentAt: new Date().toISOString(),
         sentBy: userData?.email || 'admin',
-        recipientCount: targets.length
+        recipientCount: targets.length,
+        showAsPopup: broadcastShowAsPopup
       };
       await setDoc(broadcastRef, broadcastData);
 
@@ -855,13 +857,16 @@ export default function AdminPage() {
           message: broadcastData.message,
           sentAt: broadcastData.sentAt,
           sentBy: broadcastData.sentBy,
-          isRead: false
+          isRead: false,
+          showAsPopup: broadcastShowAsPopup,
+          popupDismissed: false
         });
       });
       await Promise.all(pushPromises);
 
       setBroadcastTitle('');
       setBroadcastMessage('');
+      setBroadcastShowAsPopup(false);
       alert('Broadcast sent successfully to ' + targets.length + ' clinics.');
     } catch (e) {
       console.error(e);
@@ -1070,6 +1075,8 @@ export default function AdminPage() {
           setBroadcastTitle={setBroadcastTitle}
           broadcastMessage={broadcastMessage}
           setBroadcastMessage={setBroadcastMessage}
+          broadcastShowAsPopup={broadcastShowAsPopup}
+          setBroadcastShowAsPopup={setBroadcastShowAsPopup}
           sendingBroadcast={sendingBroadcast}
           handleSendBroadcast={handleSendBroadcast}
           broadcastHistory={broadcastHistory}

@@ -191,6 +191,7 @@ export type BroadcastNotification = {
   sentAt: string;
   sentBy: string;
   recipientCount: number;
+  showAsPopup?: boolean;
 };
 
 export type PaymentRecord = {
@@ -217,6 +218,8 @@ export type InAppNotification = {
   sentBy: string;
   isRead: boolean;
   readAt?: string;
+  showAsPopup?: boolean;
+  popupDismissed?: boolean;
 };
 
 export type FollowUpType = 'post_treatment' | 'routine_checkup' | 'missed_appointment';
