@@ -98,6 +98,17 @@ export type SubscriptionPlan = {
   createdAt: string;
 };
 
+export type ClinicInvoiceSettings = {
+  prefix?: string;
+  includeYear?: boolean;
+  nextNumber?: number;
+  paddingDigits?: number;
+  doctorName?: string;
+  doctorRegNo?: string;
+  clinicEmail?: string;
+  gstin?: string;
+};
+
 export type Clinic = {
   id: string;
   name: string;
@@ -108,6 +119,11 @@ export type Clinic = {
   phone?: string;
   address?: string;
   upi?: string;
+  email?: string;
+  doctorName?: string;
+  doctorRegNo?: string;
+  gstin?: string;
+  invoiceSettings?: ClinicInvoiceSettings;
   subscriptionStatus: 'manual' | 'active' | 'inactive' | 'trial' | 'expired' | 'locked' | 'pending';
   subscriptionPlan?: string;
   subscriptionPlanId?: string;
