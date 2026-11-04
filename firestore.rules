@@ -42,6 +42,22 @@ service cloud.firestore {
       match /notifications/{notificationId} {
         allow read, write: if true;
       }
+
+      match /labOrders/{labOrderId} {
+        allow read, write: if true;
+      }
+
+      match /inventory/{itemId} {
+        allow read, write: if true;
+      }
+
+      match /inventoryBatches/{batchId} {
+        allow read, write: if true;
+      }
+
+      match /inventoryMovements/{movementId} {
+        allow read, write: if true;
+      }
     }
 
     // Platform Level Collections (Admin, Subscriptions, Settings)
@@ -69,7 +85,7 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
-    match /inAppNotifications/{userId}/{notifId} {
+    match /inAppNotifications/{document=**} {
       allow read, write: if true;
     }
 

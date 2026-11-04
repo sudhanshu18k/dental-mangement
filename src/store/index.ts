@@ -5,3 +5,5 @@ export * from './usePatientsStore';
 export * from './useAppointmentsStore';
 export * from './useInvoicesStore';
 export * from './useFollowUpsStore';
+export * from './useLabOrdersStore';
+export * from './useInventoryStore';

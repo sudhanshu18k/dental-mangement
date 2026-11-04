@@ -3,7 +3,8 @@
 import React from 'react';
 import { Appointment, Patient, Invoice, Clinic } from '@/types';
 import { ChevronLeft, ChevronRight, MessageCircle, Plus, CalendarDays, Globe, Eye, Trash2 } from 'lucide-react';
-import { pad, toDateStr, getTreatmentColor, getPatientBalance, sendWhatsAppReminder } from '../utils/appointmentHelpers';
+import { pad, toDateStr, getTreatmentColor, getPatientBalance, sendWhatsAppReminder, getPendingLabOrderForAppointment } from '../utils/appointmentHelpers';
+import { useLabOrdersStore } from '@/store';
 
 interface AppointmentDailyViewProps {
   selectedDate: string;
@@ -33,6 +34,7 @@ export const AppointmentDailyView: React.FC<AppointmentDailyViewProps> = ({
   onDelete,
 }) => {
   const now = new Date();
+  const labOrders = useLabOrdersStore((s) => s.labOrders);
   const dailyDateStr = selectedDate;
   const dailyDateObj = new Date(dailyDateStr + 'T00:00:00');
   const dailyLabel = dailyDateObj.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -207,6 +209,7 @@ export const AppointmentDailyView: React.FC<AppointmentDailyViewProps> = ({
                       const statusBg = a.status === 'Completed' ? '#ecfdf5' : a.status === 'Cancelled' ? '#fef2f2' : '#f0f9ff';
                       const accentColor = getTreatmentColor(a.treatmentType || '');
                       const balanceDue = patient ? getPatientBalance(patient.id, invoices) : 0;
+                      const pendingLab = getPendingLabOrderForAppointment(a, labOrders);
 
                       return (
                         <div key={a.id} style={{
@@ -239,6 +242,22 @@ export const AppointmentDailyView: React.FC<AppointmentDailyViewProps> = ({
                                   alignItems: 'center',
                                 }}>
                                   Balance Due: ₹{balanceDue.toLocaleString()}
+                                </span>
+                              )}
+                              {pendingLab && (
+                                <span style={{
+                                  fontSize: '0.65rem',
+                                  fontWeight: 800,
+                                  padding: '0.1rem 0.45rem',
+                                  borderRadius: '0.4rem',
+                                  background: '#fff1f2',
+                                  color: '#e11d48',
+                                  border: '1px solid #fecdd3',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.2rem'
+                                }} title={`Lab Order ${pendingLab.labOrderNumber} from ${pendingLab.labName} not marked received (Expected: ${pendingLab.expectedDate})`}>
+                                  ⚠️ Lab Pending (#{pendingLab.toothNumber})
                                 </span>
                               )}
                               <span style={{

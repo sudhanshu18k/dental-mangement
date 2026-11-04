@@ -1,4 +1,4 @@
-import { Appointment, Patient, Clinic, Invoice } from '@/types';
+import { Appointment, Patient, Clinic, Invoice, LabOrder } from '@/types';
 
 export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -143,3 +143,58 @@ export const sendWhatsAppReminder = (appt: Appointment, patient: Patient | undef
   const url = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(message)}`;
   window.open(url, '_blank');
 };
+
+export const getPendingLabOrderForAppointment = (
+  appt: Appointment,
+  labOrders: LabOrder[]
+): LabOrder | null => {
+  if (!appt || !labOrders || labOrders.length === 0) return null;
+
+  // Only consider orders that are NOT yet received / completed
+  const unreceivedOrders = labOrders.filter(
+    (o) => o.status !== 'received' && o.status !== 'trial_fitted' && o.status !== 'completed'
+  );
+
+  // 1. Linked Appointment ID
+  const linkedOrder = unreceivedOrders.find((o) => o.appointmentId === appt.id);
+  if (linkedOrder) return linkedOrder;
+
+  // 2. Patient match AND Tooth number match
+  const apptToothNumbers = (appt.treatments || [])
+    .map((t) => t.toothNumber?.trim())
+    .filter(Boolean);
+
+  if (apptToothNumbers.length > 0) {
+    const toothMatch = unreceivedOrders.find(
+      (o) =>
+        o.patientId === appt.patientId &&
+        apptToothNumbers.some((tn) => tn === o.toothNumber || o.toothNumber.includes(tn))
+    );
+    if (toothMatch) return toothMatch;
+  }
+
+  // 3. Patient match AND Treatment type relates to prosthetics
+  const apptTreatment = (appt.treatmentType || '').toLowerCase();
+  const prostheticKeywords = [
+    'crown',
+    'bridge',
+    'veneer',
+    'aligner',
+    'denture',
+    'implant',
+    'inlay',
+    'onlay',
+    'prosthetic'
+  ];
+  const isProstheticAppt = prostheticKeywords.some((kw) => apptTreatment.includes(kw));
+
+  if (isProstheticAppt) {
+    const patientProstheticOrder = unreceivedOrders.find(
+      (o) => o.patientId === appt.patientId
+    );
+    if (patientProstheticOrder) return patientProstheticOrder;
+  }
+
+  return null;
+};
+

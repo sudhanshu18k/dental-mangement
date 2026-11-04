@@ -3,10 +3,10 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, Users, CalendarDays, Receipt, Shield, Settings, LogOut, Clock, AlertTriangle, Lock, CheckCircle, Bell } from 'lucide-react';
+import { LayoutDashboard, Users, CalendarDays, Receipt, Shield, Settings, LogOut, Clock, AlertTriangle, Lock, CheckCircle, Bell, FlaskConical, Boxes } from 'lucide-react';
 import { useUser, useClerk } from '@clerk/nextjs';
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { useClinicStore, useAuthStore, useFollowUpsStore } from '@/store';
+import { useClinicStore, useAuthStore, useFollowUpsStore, useLabOrdersStore, useInventoryStore } from '@/store';
 import { isSuperAdminEmail } from '@/lib/admin';
 
 import { collection, query, where, getCountFromServer } from 'firebase/firestore';
@@ -18,6 +18,8 @@ const navItems = [
   { name: 'Appointments', path: '/appointments', icon: CalendarDays },
   { name: 'Follow-ups', path: '/follow-ups', icon: Bell },
   { name: 'Billing', path: '/billing', icon: Receipt },
+  { name: 'Inventory', path: '/inventory', icon: Boxes },
+  { name: 'Lab Orders', path: '/lab-orders', icon: FlaskConical },
   { name: 'Admin', path: '/settings', icon: Shield },
 ];
 
@@ -78,6 +80,23 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
     }
     return serverPendingCount;
   }, [followUps, serverPendingCount, mounted]);
+
+  const labOrders = useLabOrdersStore((s) => s.labOrders);
+  const inventoryItems = useInventoryStore((s) => s.items);
+
+  const overdueLabOrdersCount = useMemo(() => {
+    if (!mounted || !labOrders) return 0;
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    return labOrders.filter(
+      (o) => o.expectedDate < today && o.status !== 'received' && o.status !== 'completed'
+    ).length;
+  }, [labOrders, mounted]);
+
+  const lowStockCount = useMemo(() => {
+    if (!mounted || !inventoryItems) return 0;
+    return inventoryItems.filter((i) => i.currentStock <= i.minThreshold).length;
+  }, [inventoryItems, mounted]);
   
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -189,6 +208,34 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                   boxShadow: '0 4px 8px rgba(239, 68, 68, 0.3)'
                 }}>
                   {pendingFollowUpCount}
+                </span>
+              )}
+              {item.name === 'Lab Orders' && overdueLabOrdersCount > 0 && (
+                <span className="sidebar-followup-badge" style={{
+                  marginLeft: 'auto',
+                  background: '#e11d48',
+                  color: 'white',
+                  fontSize: '0.7rem',
+                  fontWeight: 900,
+                  padding: '2px 6px',
+                  borderRadius: '6px',
+                  boxShadow: '0 4px 8px rgba(225, 29, 72, 0.3)'
+                }}>
+                  {overdueLabOrdersCount}
+                </span>
+              )}
+              {item.name === 'Inventory' && lowStockCount > 0 && (
+                <span className="sidebar-followup-badge" style={{
+                  marginLeft: 'auto',
+                  background: '#d97706',
+                  color: 'white',
+                  fontSize: '0.7rem',
+                  fontWeight: 900,
+                  padding: '2px 6px',
+                  borderRadius: '6px',
+                  boxShadow: '0 4px 8px rgba(217, 119, 6, 0.3)'
+                }}>
+                  {lowStockCount}
                 </span>
               )}
             </Link>

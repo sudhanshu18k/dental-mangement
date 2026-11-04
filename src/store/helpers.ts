@@ -132,11 +132,17 @@ export async function createNewClinicForUser(
   };
   await setDoc(clinicRef, newClinic);
 
+  const existingClinics = existingUserData.clinics || [];
+  const updatedClinics = [
+    ...existingClinics.filter(c => c.clinicId !== clinicRef.id),
+    { clinicId: clinicRef.id, name: clinicName, role: 'owner' as const }
+  ];
+
   const updatedUser: UserData = {
     ...existingUserData,
     email: userEmail || existingUserData.email,
     isSuperAdmin: isSuper,
-    clinics: [{ clinicId: clinicRef.id, name: clinicName, role: 'owner' as const }]
+    clinics: updatedClinics
   };
   await setDoc(doc(db, 'users', userId), updatedUser);
 

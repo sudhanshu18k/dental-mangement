@@ -2,7 +2,9 @@
 
 import React from 'react';
 import { Appointment, Patient } from '@/types';
-import { Eye, X, Edit2 } from 'lucide-react';
+import { Eye, X, Edit2, AlertTriangle, FlaskConical } from 'lucide-react';
+import { useLabOrdersStore } from '@/store';
+import { getPendingLabOrderForAppointment } from '../utils/appointmentHelpers';
 
 interface QuickViewAppointmentModalProps {
   appointment: Appointment | null;
@@ -21,6 +23,9 @@ export const QuickViewAppointmentModal: React.FC<QuickViewAppointmentModalProps>
 
   const apptCost = (appointment.treatments || []).reduce((s, t) => s + (t.cost || 0), 0);
   const dateObj = new Date(appointment.date + 'T00:00:00');
+
+  const labOrders = useLabOrdersStore((s) => s.labOrders);
+  const pendingLabOrder = appointment ? getPendingLabOrderForAppointment(appointment, labOrders) : null;
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -42,6 +47,24 @@ export const QuickViewAppointmentModal: React.FC<QuickViewAppointmentModalProps>
               <div style={{ fontSize: '0.85rem', color: 'var(--on-surface-variant)', fontWeight: 600 }}>{appointment.time}</div>
             </div>
           </div>
+
+          {pendingLabOrder && (
+            <div style={{
+              background: '#fff1f2',
+              border: '1px solid #fecdd3',
+              borderRadius: '0.75rem',
+              padding: '0.75rem 1rem',
+              marginBottom: '1rem',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.6rem'
+            }}>
+              <AlertTriangle size={18} color="#e11d48" style={{ flexShrink: 0 }} />
+              <div style={{ fontSize: '0.8rem', color: '#9f1239', lineHeight: 1.4 }}>
+                <strong>⚠️ Pending Lab Order:</strong> {pendingLabOrder.prostheticType} (Tooth #{pendingLabOrder.toothNumber}) from <strong>{pendingLabOrder.labName}</strong> is not received yet. (Expected: {pendingLabOrder.expectedDate}).
+              </div>
+            </div>
+          )}
 
           <div style={{ 
             background: 'var(--surface-container-lowest)', 

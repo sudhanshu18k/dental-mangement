@@ -379,6 +379,28 @@ h1, h2, h3, h4, .headline {
   transform: translateY(-1px);
 }
 
+/* Compact filter select for headers and filter bars */
+.filter-select {
+  height: 42px !important;
+  padding: 0 0.85rem !important;
+  line-height: normal !important;
+  font-size: 0.86rem !important;
+  border-radius: var(--radius-lg) !important;
+  background-color: #ffffff !important;
+  border: 1px solid var(--outline-variant) !important;
+  color: var(--on-surface) !important;
+  cursor: pointer !important;
+  box-sizing: border-box !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+.filter-select:focus {
+  outline: none !important;
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.15) !important;
+}
+
 /* ═══════════════════════════════════════
    Tables: Elegant Data
    ═══════════════════════════════════════ */
@@ -2483,6 +2505,7 @@ tbody tr:hover {
 
 :root[data-theme="dark"] .form-input, html.dark .form-input,
 :root[data-theme="dark"] .form-select, html.dark .form-select,
+:root[data-theme="dark"] .filter-select, html.dark .filter-select,
 :root[data-theme="dark"] .form-textarea, html.dark .form-textarea {
   background: rgba(15, 23, 42, 0.6);
   border-color: rgba(255, 255, 255, 0.1);

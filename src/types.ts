@@ -296,3 +296,126 @@ export type SystemErrorLog = {
   metadata?: Record<string, unknown>;
   timestamp: string;
 };
+
+// ── Dental Lab Orders ──
+export type LabOrderStatus =
+  | 'impression_sent'
+  | 'in_fabrication'
+  | 'received'
+  | 'trial_fitted'
+  | 'completed'
+  | 'rework_needed';
+
+export type LabReworkHistoryEntry = {
+  date: string;
+  reason: string;
+  previousStatus: LabOrderStatus;
+};
+
+export type LabOrder = {
+  id: string;
+  clinicId: string;
+  labOrderNumber: string; // e.g. "LAB-1024"
+  patientId: string;
+  patientName: string;
+  patientPhone?: string;
+  appointmentId?: string; // Links to fitting appointment
+  toothNumber: string; // e.g. "16", "21-23", "Full Upper"
+  prostheticType: string; // e.g. "Crown (Zirconia)", "Bridge", "Aligners"
+  material?: string; // e.g. "Multilayer Zirconia", "E-Max"
+  shade: string; // e.g. "A2", "B1", "BL2"
+  shadeNotes?: string;
+  labName: string;
+  labPhone?: string;
+  sentDate: string; // YYYY-MM-DD
+  expectedDate: string; // YYYY-MM-DD
+  dispatchDate?: string;
+  receivedDate?: string; // Physical arrival at clinic
+  trialDate?: string; // Planned trial date
+  completedDate?: string; // Actual patient completion date
+  status: LabOrderStatus;
+  reworkReason?: string;
+  reworkHistory?: LabReworkHistoryEntry[];
+  cost?: number;
+  notes?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedBy?: string;
+  updatedAt: string;
+};
+
+export const VALID_LAB_STATUS_TRANSITIONS: Record<LabOrderStatus, LabOrderStatus[]> = {
+  impression_sent: ['in_fabrication', 'rework_needed'],
+  in_fabrication: ['received', 'rework_needed'],
+  received: ['trial_fitted', 'completed', 'rework_needed'],
+  trial_fitted: ['completed', 'rework_needed'],
+  rework_needed: ['in_fabrication', 'impression_sent'],
+  completed: ['rework_needed'] // Allow rework if failed post-fitting
+};
+
+export function isValidLabStatusTransition(from: LabOrderStatus, to: LabOrderStatus): boolean {
+  if (from === to) return true;
+  return VALID_LAB_STATUS_TRANSITIONS[from]?.includes(to) ?? false;
+}
+
+// ── Dental Consumables & Inventory Tracker ──
+export type InventoryCategory =
+  | 'Anesthetics'
+  | 'Composites & Bonding'
+  | 'PPE & Sterilization'
+  | 'Endodontics'
+  | 'Surgical & Implants'
+  | 'Impression & Lab'
+  | 'General';
+
+export type InventoryMovementType =
+  | 'restock'
+  | 'consumption'
+  | 'damaged'
+  | 'expired'
+  | 'adjustment';
+
+export type InventoryBatch = {
+  id: string;
+  clinicId: string;
+  itemId: string;
+  batchNumber: string; // e.g. "LOT-9821"
+  quantityReceived: number;
+  quantityRemaining: number;
+  purchaseDate: string; // YYYY-MM-DD
+  expiryDate: string; // YYYY-MM-DD
+  costPerUnit?: number;
+  supplierName?: string;
+  createdAt: string;
+};
+
+export type InventoryMovement = {
+  id: string;
+  clinicId: string;
+  itemId: string;
+  itemName: string;
+  batchId?: string;
+  type: InventoryMovementType;
+  quantity: number; // positive or negative delta
+  previousStock: number;
+  newStock: number;
+  notes?: string;
+  createdBy: string;
+  createdAt: string;
+};
+
+export type InventoryItem = {
+  id: string;
+  clinicId: string;
+  name: string;
+  category: InventoryCategory;
+  currentStock: number;
+  minThreshold: number;
+  unit: string; // e.g. "Boxes", "Carpules", "Syringes", "Packs"
+  location?: string; // Storage location, e.g. "Cabinet B • Drawer 2", "Operatory 1 Shelf"
+  supplierName?: string;
+  supplierPhone?: string;
+  earliestExpiryDate?: string;
+  createdAt: string;
+  updatedAt: string;
+};

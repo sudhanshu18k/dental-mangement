@@ -1,14 +1,15 @@
 'use client';
 
 import { useUser } from '@clerk/nextjs';
-import { usePatientsStore, useAppointmentsStore, useInvoicesStore, useFollowUpsStore, useClinicStore } from '@/store';
-import { useSyncAppointments, useSyncInvoices, useSyncFollowUps } from '@/hooks/data';
+import { usePatientsStore, useAppointmentsStore, useInvoicesStore, useFollowUpsStore, useClinicStore, useLabOrdersStore, useInventoryStore } from '@/store';
+import { useSyncAppointments, useSyncInvoices, useSyncFollowUps, useSyncLabOrders, useSyncInventory } from '@/hooks/data';
 import { collection, doc, getDoc, getCountFromServer } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Patient } from '@/types';
-import { Users, CalendarDays, IndianRupee, Clock, Plus, Send, MessageCircle, Bell, Globe, X } from 'lucide-react';
+import { Users, CalendarDays, IndianRupee, Clock, Plus, Send, MessageCircle, Bell, Globe, X, FlaskConical, Boxes, AlertTriangle } from 'lucide-react';
 import Link from 'next/link';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { getPendingLabOrderForAppointment } from '@/app/(authenticated)/appointments/utils/appointmentHelpers';
 
 export default function DashboardPage() {
   const { user } = useUser();
@@ -30,6 +31,8 @@ export default function DashboardPage() {
   useSyncAppointments(activeClinicId, { startDate: localToday });
   useSyncInvoices(activeClinicId, { startDate: startOfMonth });
   useSyncFollowUps(activeClinicId, { status: 'pending', syncTemplates: false });
+  useSyncLabOrders(activeClinicId);
+  useSyncInventory(activeClinicId, { syncBatches: false, syncMovements: false });
 
   // Lightweight patient count (0 doc downloads)
   const [patientCount, setPatientCount] = useState<number>(0);
@@ -86,6 +89,37 @@ export default function DashboardPage() {
   }, [followUps, today]);
 
   const totalPendingFollowUps = followUps.filter(f => f.status === 'pending').length;
+
+  const labOrders = useLabOrdersStore((s) => s.labOrders);
+  const inventoryItems = useInventoryStore((s) => s.items);
+
+  const overdueLabOrders = useMemo(() => {
+    return labOrders.filter(
+      (o) => o.expectedDate < localToday && o.status !== 'received' && o.status !== 'completed'
+    );
+  }, [labOrders, localToday]);
+
+  const labOrdersDueSoon = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    const tomorrow = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return labOrders.filter(
+      (o) => (o.expectedDate === localToday || o.expectedDate === tomorrow) && o.status !== 'received' && o.status !== 'completed'
+    );
+  }, [labOrders, localToday]);
+
+  const lowStockItems = useMemo(() => {
+    return inventoryItems.filter((i) => i.currentStock <= i.minThreshold);
+  }, [inventoryItems]);
+
+  const expiringItems = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    const thirtyDaysStr = d.toISOString().split('T')[0];
+    return inventoryItems.filter(
+      (i) => i.currentStock > 0 && i.earliestExpiryDate && i.earliestExpiryDate <= thirtyDaysStr
+    );
+  }, [inventoryItems]);
 
   // On-demand fetch of missing patient names/phones for displayed cards
   useEffect(() => {
@@ -210,6 +244,121 @@ export default function DashboardPage() {
         </Link>
       </section>
 
+      {/* ── Operational Attention Banners ── */}
+      {(overdueLabOrders.length > 0 || labOrdersDueSoon.length > 0 || lowStockItems.length > 0 || expiringItems.length > 0) && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', marginBottom: '1.75rem' }}>
+          {overdueLabOrders.length > 0 && (
+            <div style={{
+              background: '#fff1f2',
+              border: '1px solid #fecdd3',
+              borderRadius: '1rem',
+              padding: '0.85rem 1.25rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '1rem',
+              boxShadow: '0 2px 6px rgba(225, 29, 72, 0.05)'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#ffe4e6', color: '#e11d48', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <FlaskConical size={16} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#9f1239' }}>
+                    {overdueLabOrders.length} Dental Lab {overdueLabOrders.length === 1 ? 'Order is' : 'Orders are'} Overdue
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: '#be123c' }}>
+                    Prosthetics for {overdueLabOrders.map(o => o.patientName).slice(0, 2).join(', ')}{overdueLabOrders.length > 2 ? ` and ${overdueLabOrders.length - 2} more` : ''} have passed expected delivery date.
+                  </div>
+                </div>
+              </div>
+              <Link
+                href="/lab-orders"
+                className="btn btn-sm"
+                style={{ background: '#e11d48', color: '#ffffff', fontWeight: 800, borderRadius: '0.75rem', padding: '0.45rem 1rem', textDecoration: 'none', whiteSpace: 'nowrap' }}
+              >
+                View Pipeline ➔
+              </Link>
+            </div>
+          )}
+
+          {/* Due Soon Lab Banner */}
+          {labOrdersDueSoon.length > 0 && (
+            <div style={{
+              background: '#f0f9ff',
+              border: '1px solid #bae6fd',
+              borderRadius: '1rem',
+              padding: '0.85rem 1.25rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '1rem',
+              boxShadow: '0 2px 6px rgba(2, 132, 199, 0.05)'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#e0f2fe', color: '#0284c7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Clock size={16} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#0369a1' }}>
+                    {labOrdersDueSoon.length} Lab {labOrdersDueSoon.length === 1 ? 'Order' : 'Orders'} Expected Today or Tomorrow
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: '#0284c7' }}>
+                    Prosthetics from {labOrdersDueSoon.map(o => o.labName).slice(0, 2).join(', ')} scheduled for clinic delivery.
+                  </div>
+                </div>
+              </div>
+              <Link
+                href="/lab-orders"
+                className="btn btn-sm"
+                style={{ background: '#0284c7', color: '#ffffff', fontWeight: 800, borderRadius: '0.75rem', padding: '0.45rem 1rem', textDecoration: 'none', whiteSpace: 'nowrap' }}
+              >
+                Track Orders ➔
+              </Link>
+            </div>
+          )}
+
+          {(lowStockItems.length > 0 || expiringItems.length > 0) && (
+            <div style={{
+              background: '#fffbeb',
+              border: '1px solid #fde68a',
+              borderRadius: '1rem',
+              padding: '0.85rem 1.25rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '1rem',
+              boxShadow: '0 2px 6px rgba(217, 119, 6, 0.05)'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#fef3c7', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Boxes size={16} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: '0.9rem', color: '#92400e' }}>
+                    {lowStockItems.length > 0 ? `${lowStockItems.length} Dental Consumable(s) Low or Out of Stock` : ''}
+                    {lowStockItems.length > 0 && expiringItems.length > 0 ? ' • ' : ''}
+                    {expiringItems.length > 0 ? `${expiringItems.length} Batch(es) Near Expiry (<30d)` : ''}
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: '#b45309' }}>
+                    {lowStockItems.length > 0
+                      ? `${lowStockItems.map(i => i.name).slice(0, 2).join(', ')}${lowStockItems.length > 2 ? ` and ${lowStockItems.length - 2} more` : ''} below safety threshold.`
+                      : `${expiringItems.map(i => i.name).slice(0, 2).join(', ')}${expiringItems.length > 2 ? ` and ${expiringItems.length - 2} more` : ''} prioritized for FEFO consumption.`}
+                  </div>
+                </div>
+              </div>
+              <Link
+                href="/inventory"
+                className="btn btn-sm"
+                style={{ background: '#d97706', color: '#ffffff', fontWeight: 800, borderRadius: '0.75rem', padding: '0.45rem 1rem', textDecoration: 'none', whiteSpace: 'nowrap' }}
+              >
+                Review Stock ➔
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Metric Grid */}
       <div className="grid grid-4 gap-6 mb-12">
         {stats.map((stat, i) => (
@@ -258,13 +407,30 @@ export default function DashboardPage() {
             ) : (
               upcomingAppointments.slice(0, 5).map(app => {
                 const patient = getPatient(app.patientId);
+                const pendingLab = getPendingLabOrderForAppointment(app, labOrders);
                 return (
                   <div key={app.id} className="schedule-item hover-scale cursor-pointer" onClick={() => setQuickViewAppt(app)} style={{ cursor: 'pointer', position: 'relative' }}>
                     <div className="flex gap-4 items-center">
                       <div className="schedule-time">{app.time}</div>
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <div style={{ fontWeight: 700, fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
                           {patient?.name || 'Unknown'}
+                          {pendingLab && (
+                            <span style={{
+                              fontSize: '0.65rem',
+                              fontWeight: 800,
+                              padding: '0.1rem 0.45rem',
+                              borderRadius: '0.4rem',
+                              background: '#fff1f2',
+                              color: '#e11d48',
+                              border: '1px solid #fecdd3',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.2rem'
+                            }} title={`Lab Order ${pendingLab.labOrderNumber} from ${pendingLab.labName} not marked received (Expected: ${pendingLab.expectedDate})`}>
+                              ⚠️ Lab Pending (#{pendingLab.toothNumber})
+                            </span>
+                          )}
                           {app.source === 'online_booking' && (
                             <span style={{
                               fontSize: '0.65rem',
@@ -400,6 +566,28 @@ export default function DashboardPage() {
             </div>
             
             <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+              {/* Pending Lab Order Alert in Quick View */}
+              {(() => {
+                const pendingLab = getPendingLabOrderForAppointment(quickViewAppt, labOrders);
+                if (!pendingLab) return null;
+                return (
+                  <div style={{
+                    background: '#fff1f2',
+                    border: '1px solid #fecdd3',
+                    borderRadius: '0.85rem',
+                    padding: '0.75rem 1rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.6rem'
+                  }}>
+                    <AlertTriangle size={18} color="#e11d48" style={{ flexShrink: 0 }} />
+                    <div style={{ fontSize: '0.8rem', color: '#9f1239', lineHeight: 1.4 }}>
+                      <strong>⚠️ Pending Lab Order:</strong> {pendingLab.prostheticType} (Tooth #{pendingLab.toothNumber}) from <strong>{pendingLab.labName}</strong> is not marked received yet. (Expected: {pendingLab.expectedDate}).
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Treatment Type */}
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem' }}>
                 <div style={{ padding: '0.6rem', background: 'var(--surface-container-low, #f1f5f9)', borderRadius: '0.85rem', color: 'var(--primary)' }}>

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useClinicStore, useAuthStore } from '@/store';
+import { Clinic } from '@/types';
 import { useUser } from '@clerk/nextjs';
 import { db } from '@/lib/firebase';
 import { doc, updateDoc } from 'firebase/firestore';

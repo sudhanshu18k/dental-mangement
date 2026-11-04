@@ -20,6 +20,8 @@ import { usePatientsStore } from './store/usePatientsStore';
 import { useAppointmentsStore } from './store/useAppointmentsStore';
 import { useInvoicesStore } from './store/useInvoicesStore';
 import { useFollowUpsStore } from './store/useFollowUpsStore';
+import { useLabOrdersStore } from './store/useLabOrdersStore';
+import { useInventoryStore } from './store/useInventoryStore';
 
 export {
   useAuthStore,
@@ -28,6 +30,8 @@ export {
   useAppointmentsStore,
   useInvoicesStore,
   useFollowUpsStore,
+  useLabOrdersStore,
+  useInventoryStore,
 };
 export * from './store/helpers';
 export type { AuthState } from './store/useAuthStore';
@@ -36,6 +40,8 @@ export type { PatientsState } from './store/usePatientsStore';
 export type { AppointmentsState } from './store/useAppointmentsStore';
 export type { InvoicesState } from './store/useInvoicesStore';
 export type { FollowUpsState } from './store/useFollowUpsStore';
+export type { LabOrdersState } from './store/useLabOrdersStore';
+export type { InventoryState } from './store/useInventoryStore';
 
 export interface StoreState {
   patients: Patient[];
@@ -120,6 +126,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       useAppointmentsStore.getState().reset();
       useInvoicesStore.getState().reset();
       useFollowUpsStore.getState().reset();
+      useLabOrdersStore.getState().reset();
+      useInventoryStore.getState().reset();
       useAuthStore.getState().setIsLoading(false);
       return;
     }
@@ -189,27 +197,34 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           try {
             const orphanedQuery = query(
               collection(db, 'clinics'),
-              where('ownerId', '==', userId),
-              limit(1)
+              where('ownerId', '==', userId)
             );
             const orphanedSnap = await getDocs(orphanedQuery);
             if (!orphanedSnap.empty) {
-              const orphanedClinic = orphanedSnap.docs[0];
-              const orphanedData = orphanedClinic.data();
-              const restoredClinics = [{ clinicId: orphanedClinic.id, name: orphanedData.name || 'Restored Clinic', role: 'owner' as const }];
+              const restoredClinics = orphanedSnap.docs.map((cDoc) => {
+                const cData = cDoc.data() as Clinic;
+                return {
+                  clinicId: cDoc.id,
+                  name: cData.name || 'Restored Clinic',
+                  role: 'owner' as const,
+                };
+              });
               await updateDoc(doc(db, 'users', userId), { clinics: restoredClinics });
               useAuthStore.getState().setUserData({ ...data, clinics: restoredClinics });
-              useClinicStore.getState().setActiveClinicId(orphanedClinic.id);
-              console.info(`Recovered orphaned clinic ${orphanedClinic.id} for user ${userId}`);
+              useClinicStore.getState().setActiveClinicId(restoredClinics[0].clinicId);
+              console.info(`Recovered ${restoredClinics.length} orphaned clinic(s) for user ${userId}`);
               router.push('/dashboard');
               useAuthStore.getState().setIsLoading(false);
               return;
             }
           } catch (e) {
-            console.error('Failed to check for orphaned clinics:', e);
+            console.error('Failed to check for orphaned clinics (network/rules error):', e);
+            // Halt without creating duplicate empty clinics if query fails
+            useAuthStore.getState().setIsLoading(false);
+            return;
           }
 
-          // No orphaned clinic found — create a new one with platformSettings check
+          // No existing clinic found — create a default clinic with platformSettings check
           let trialDays = 7;
           let isTrialActive = true;
           try {
@@ -236,9 +251,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           router.push('/dashboard');
           useAuthStore.getState().setIsLoading(false);
         } else {
-          // If no active clinic selected, pick the first valid one
+          // If no active clinic selected, or current active is not in user's valid list, pick the first valid one
           const currentActive = useClinicStore.getState().activeClinicId;
-          if (!currentActive || currentActive === 'null') {
+          const isValid = currentActive && validClinics.some((c) => c.clinicId === currentActive);
+          if (!isValid) {
             useClinicStore.getState().setActiveClinicId(validClinics[0].clinicId);
           }
           useAuthStore.getState().setIsLoading(false);
@@ -326,30 +342,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         useClinicStore.getState().setActiveClinic({ ...data, id: snap.id });
       } else {
         useClinicStore.getState().setActiveClinic(null);
-        if (userId) {
-          try {
-            const confirmSnap = await getDoc(doc(db, 'clinics', activeClinicId));
-            if (!confirmSnap.exists()) {
-              const userDocRef = doc(db, 'users', userId);
-              const uSnap = await getDoc(userDocRef);
-              if (uSnap.exists()) {
-                const uData = uSnap.data();
-                const otherClinics = (uData.clinics || []).filter((c: { clinicId: string }) => c.clinicId !== activeClinicId);
-                if (otherClinics.length > 0) {
-                  await updateDoc(userDocRef, { clinics: otherClinics });
-                  useClinicStore.getState().setActiveClinicId(otherClinics[0].clinicId);
-                } else {
-                  console.warn(`Clinic ${activeClinicId} not found but it is the user's only clinic. NOT removing to prevent data loss.`);
-                }
-              }
-            } else {
-              const data = confirmSnap.data() as Clinic;
-              useClinicStore.getState().setActiveClinic({ ...data, id: confirmSnap.id });
-            }
-          } catch (e) {
-            console.warn(`Could not verify clinic ${activeClinicId} existence. Keeping reference to prevent data loss.`, e);
-          }
-        }
+        console.warn(`Clinic document ${activeClinicId} snapshot empty or not found. Preserving user clinic references.`);
       }
     }, (error) => {
       console.error('Database Error (clinics):', error);
@@ -365,6 +358,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       useAppointmentsStore.getState().reset();
       useInvoicesStore.getState().reset();
       useFollowUpsStore.getState().reset();
+      useLabOrdersStore.getState().reset();
+      useInventoryStore.getState().reset();
       return;
     }
 
