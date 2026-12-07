@@ -3,69 +3,164 @@ import autoTable from 'jspdf-autotable';
 import QRCode from 'qrcode';
 import { Invoice, Patient, Appointment } from '@/types';
 
-interface ClinicSettings {
+export type InvoiceTemplateId = 'nexora' | 'novatech' | 'aura';
+
+export interface InvoiceClinicSettings {
   clinicName: string;
   clinicAddress: string;
   clinicPhone: string;
   clinicUPI: string;
+  clinicEmail?: string;
+  doctorName?: string;
+  doctorRegNo?: string;
+  gstin?: string;
 }
 
+interface TemplatePalette {
+  id: InvoiceTemplateId;
+  headerBg: [number, number, number];
+  headerText: [number, number, number];
+  headerSubText: [number, number, number];
+  accent: [number, number, number];
+  accentSoft: [number, number, number];
+  tableHeadBg: [number, number, number];
+  tableHeadText: [number, number, number];
+  totalBoxBg: [number, number, number];
+  totalBoxText: [number, number, number];
+  footerBg: [number, number, number];
+  footerText: [number, number, number];
+}
+
+const PALETTES: Record<InvoiceTemplateId, TemplatePalette> = {
+  nexora: {
+    id: 'nexora',
+    headerBg: [49, 46, 129],        // Deep Royal Indigo #312E81
+    headerText: [255, 255, 255],
+    headerSubText: [224, 231, 255],
+    accent: [99, 102, 241],         // Indigo #6366F1
+    accentSoft: [238, 242, 255],    // #EEF2FF
+    tableHeadBg: [67, 56, 202],     // #4338CA
+    tableHeadText: [255, 255, 255],
+    totalBoxBg: [67, 56, 202],
+    totalBoxText: [255, 255, 255],
+    footerBg: [248, 250, 252],
+    footerText: [100, 116, 139],
+  },
+  novatech: {
+    id: 'novatech',
+    headerBg: [15, 23, 42],         // Midnight Navy #0F172A
+    headerText: [255, 255, 255],
+    headerSubText: [203, 213, 225],
+    accent: [16, 185, 129],         // Emerald #10B981
+    accentSoft: [236, 253, 245],    // #ECFDF5
+    tableHeadBg: [15, 23, 42],
+    tableHeadText: [255, 255, 255],
+    totalBoxBg: [15, 23, 42],
+    totalBoxText: [255, 255, 255],
+    footerBg: [15, 23, 42],
+    footerText: [226, 232, 240],
+  },
+  aura: {
+    id: 'aura',
+    headerBg: [255, 255, 255],      // Clean White Clinical
+    headerText: [15, 23, 42],
+    headerSubText: [71, 85, 105],
+    accent: [13, 148, 136],         // Clinical Teal #0D9488
+    accentSoft: [240, 253, 250],    // #F0FDFA
+    tableHeadBg: [13, 148, 136],
+    tableHeadText: [255, 255, 255],
+    totalBoxBg: [13, 148, 136],
+    totalBoxText: [255, 255, 255],
+    footerBg: [248, 250, 252],
+    footerText: [100, 116, 139],
+  },
+};
+
 export function convertNumberToWords(amount: number): string {
-  if (amount === 0) return "Rupees Zero Only";
-  
-  const single = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
-  const double = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
-  
+  if (!amount || amount <= 0) return 'Rupees Zero Only';
+
+  const single = [
+    '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
+    'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen',
+    'Seventeen', 'Eighteen', 'Nineteen',
+  ];
+  const double = [
+    '', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety',
+  ];
+
   function translate(n: number): string {
-    let str = "";
+    let str = '';
     if (n > 99) {
-      str += single[Math.floor(n / 100)] + " Hundred ";
+      str += single[Math.floor(n / 100)] + ' Hundred ';
       n %= 100;
     }
     if (n > 19) {
-      str += double[Math.floor(n / 10)] + " " + single[n % 10];
+      str += double[Math.floor(n / 10)] + ' ' + single[n % 10];
     } else if (n > 0) {
       str += single[n];
     }
     return str.trim();
   }
-  
-  let res = "";
+
+  let res = '';
   let temp = Math.floor(amount);
-  
+
   const crores = Math.floor(temp / 10000000);
   temp %= 10000000;
-  if (crores > 0) {
-    res += translate(crores) + " Crore ";
-  }
-  
+  if (crores > 0) res += translate(crores) + ' Crore ';
+
   const lakhs = Math.floor(temp / 100000);
   temp %= 100000;
-  if (lakhs > 0) {
-    res += translate(lakhs) + " Lakh ";
-  }
-  
+  if (lakhs > 0) res += translate(lakhs) + ' Lakh ';
+
   const thousands = Math.floor(temp / 1000);
   temp %= 1000;
-  if (thousands > 0) {
-    res += translate(thousands) + " Thousand ";
-  }
-  
-  if (temp > 0) {
-    res += translate(temp);
-  }
-  
-  return "Rupees " + res.trim().replace(/\s+/g, ' ') + " Only";
+  if (thousands > 0) res += translate(thousands) + ' Thousand ';
+
+  if (temp > 0) res += translate(temp);
+
+  const paise = Math.round((amount - Math.floor(amount)) * 100);
+  const paiseText = paise > 0 ? ` and ${translate(paise)} Paise` : '';
+
+  return 'Rupees ' + res.trim().replace(/\s+/g, ' ') + paiseText + ' Only';
 }
 
 function calculateAge(dobStr: string): string {
   try {
+    if (!dobStr) return '';
     const dob = new Date(dobStr);
+    if (Number.isNaN(dob.getTime())) return '';
     const diffMs = Date.now() - dob.getTime();
+    if (diffMs <= 0) return '';
     const ageDt = new Date(diffMs);
-    return Math.abs(ageDt.getUTCFullYear() - 1970).toString();
+    const years = Math.abs(ageDt.getUTCFullYear() - 1970);
+    return years > 0 ? String(years) : '';
   } catch {
-    return "";
+    return '';
+  }
+}
+
+function formatRs(val: number): string {
+  const num = Number(val) || 0;
+  const hasDecimals = Math.abs(num - Math.round(num)) > 0.001;
+  return `Rs. ${num.toLocaleString('en-IN', {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function formatDisplayDate(dateStr?: string): string {
+  if (!dateStr) return '-';
+  try {
+    const d = new Date(dateStr);
+    if (Number.isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  } catch {
+    return dateStr;
   }
 }
 
@@ -73,684 +168,727 @@ export const generateInvoicePDF = async (
   inv: Invoice,
   patient: Patient | undefined,
   appt: Appointment | null | undefined,
-  clinicSettings: ClinicSettings,
-  template: 'nexora' | 'novatech',
+  clinicSettings: InvoiceClinicSettings,
+  template: InvoiceTemplateId,
   watermark: boolean
 ) => {
   const doc = new jsPDF();
   const docWidth = doc.internal.pageSize.getWidth();
   const docHeight = doc.internal.pageSize.getHeight();
 
-  const { clinicName, clinicAddress, clinicPhone, clinicUPI } = clinicSettings;
+  const palette = PALETTES[template] || PALETTES.nexora;
 
-  // Add Watermark
+  // Subtle diagonal clinic watermark behind content
   if (watermark) {
     doc.saveGraphicsState();
-    doc.setTextColor(240, 240, 243);
-    doc.setFontSize(55);
+    doc.setTextColor(241, 245, 249);
+    doc.setFontSize(50);
     doc.setFont('helvetica', 'bold');
-    // Rotate watermark text
-    doc.text((clinicName || 'CLINIC').toUpperCase(), docWidth / 2, docHeight / 2, {
-      angle: 45,
+    doc.text((clinicSettings.clinicName || 'CLINIC').toUpperCase(), docWidth / 2, docHeight / 2 + 10, {
+      angle: 40,
       align: 'center',
     });
     doc.restoreGraphicsState();
   }
 
-  if (template === 'nexora') {
-    await drawNexoraTemplate(doc, inv, patient, appt, clinicSettings, docWidth, docHeight);
-  } else {
-    await drawNovaTechTemplate(doc, inv, patient, appt, clinicSettings, docWidth, docHeight);
-  }
+  await drawModernInvoice(doc, inv, patient, appt, clinicSettings, palette, docWidth, docHeight);
 
-  const fileName = `${(clinicName || 'Clinic').replace(/\s+/g, '_')}_Invoice_${inv.id.slice(-6).toUpperCase()}.pdf`;
+  const safeClinic = (clinicSettings.clinicName || 'Clinic').replace(/[^a-zA-Z0-9]+/g, '_');
+  const fileName = `${safeClinic}_Invoice_${inv.id.slice(-6).toUpperCase()}.pdf`;
   doc.save(fileName);
 };
 
-// ==========================================
-// TEMPLATE A: NEXORA (Purple / Indigo Modern)
-// ==========================================
-const drawNexoraTemplate = async (
+const drawModernInvoice = async (
   doc: jsPDF,
   inv: Invoice,
   patient: Patient | undefined,
   appt: Appointment | null | undefined,
-  clinicSettings: ClinicSettings,
+  clinic: InvoiceClinicSettings,
+  palette: TemplatePalette,
   docWidth: number,
   docHeight: number
 ) => {
-  const { clinicName, clinicAddress, clinicPhone, clinicUPI } = clinicSettings;
+  const {
+    clinicName,
+    clinicAddress,
+    clinicPhone,
+    clinicUPI,
+    clinicEmail,
+    doctorName,
+    doctorRegNo,
+    gstin,
+  } = clinic;
 
-  // Colors
-  const primaryPurple: [number, number, number] = [109, 74, 255]; // #6D4AFF
-  const secondaryIndigo: [number, number, number] = [77, 54, 217]; // #4D36D9
-  const textPrimary: [number, number, number] = [17, 24, 39]; // #111827
-  const textSecondary: [number, number, number] = [107, 114, 128]; // #6B7280
-  const borderGrey: [number, number, number] = [229, 231, 235]; // #E5E7EB
-  const warningOrange: [number, number, number] = [251, 191, 36]; // #FBBF24
-  const successGreen: [number, number, number] = [49, 197, 106]; // #31C56A
+  const textPrimary: [number, number, number] = [15, 23, 42];     // #0F172A
+  const textSecondary: [number, number, number] = [100, 116, 139]; // #64748B
+  const borderGrey: [number, number, number] = [226, 232, 240];    // #E2E8F0
+  const softBg: [number, number, number] = [248, 250, 252];        // #F8FAFC
+  const successGreen: [number, number, number] = [5, 150, 105];    // #059669
+  const warningAmber: [number, number, number] = [217, 119, 6];    // #D97706
+  const dangerRed: [number, number, number] = [220, 38, 38];       // #DC2626
 
-  // 1. Header Band
-  doc.setFillColor(secondaryIndigo[0], secondaryIndigo[1], secondaryIndigo[2]);
-  doc.rect(0, 0, docWidth, 40, 'F');
+  const margin = 15;
+  const contentWidth = docWidth - margin * 2;
+  const invoiceCode = `#INV-${inv.id.slice(-6).toUpperCase()}`;
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(22);
-  doc.setTextColor(255, 255, 255);
-  doc.text(clinicName.toUpperCase(), 15, 25);
-
-  // Clinic Details (Right side, white text)
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  doc.setTextColor(255, 255, 255);
-  const cleanAddr = (clinicAddress || 'Address not set').split(',')[0];
-  doc.text(cleanAddr, docWidth - 15, 15, { align: 'right' });
-  
-  doc.setFont('helvetica', 'normal');
-  doc.text(`Phone: ${clinicPhone || 'Not set'}`, docWidth - 15, 21, { align: 'right' });
-  doc.text(`UPI: ${clinicUPI || 'Not set'}`, docWidth - 15, 27, { align: 'right' });
-
-  // 2. Invoice Details Card (Floating Card on the Right)
-  doc.setFillColor(secondaryIndigo[0], secondaryIndigo[1], secondaryIndigo[2]);
-  doc.roundedRect(docWidth - 85, 48, 70, 30, 3, 3, 'F');
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.setTextColor(255, 255, 255);
-  doc.text('Invoice No:', docWidth - 80, 56);
-  doc.text('Invoice Date:', docWidth - 80, 63);
-  doc.text('Status:', docWidth - 80, 70);
-
-  doc.setFont('helvetica', 'normal');
-  doc.text(`#INV-${inv.id.slice(-6).toUpperCase()}`, docWidth - 30, 56, { align: 'right' });
-  doc.text(inv.date, docWidth - 30, 63, { align: 'right' });
-
-  // Status Pill
-  const statusColor = inv.status === 'Paid' ? successGreen : warningOrange;
-  doc.setFillColor(statusColor[0], statusColor[1], statusColor[2]);
-  doc.roundedRect(docWidth - 45, 66.5, 15, 5, 1, 1, 'F');
-  doc.setFontSize(7);
-  doc.setFont('helvetica', 'bold');
-  doc.text(inv.status.toUpperCase(), docWidth - 37.5, 70, { align: 'center' });
-
-  // 3. Invoice Title Block
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(26);
-  doc.setTextColor(primaryPurple[0], primaryPurple[1], primaryPurple[2]);
-  doc.text('INVOICE', 15, 58);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(11);
-  doc.setTextColor(secondaryIndigo[0], secondaryIndigo[1], secondaryIndigo[2]);
-  doc.text(`#INV-${inv.id.slice(-6).toUpperCase()}`, 15, 65);
-
-  // 4. BILL TO Card (Horizontal Card below Title/Details Card)
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-
-  let billDetails = [];
-  if (patient?.phone) billDetails.push(`Phone: ${patient.phone}`);
-  if (patient?.email) billDetails.push(`Email: ${patient.email}`);
-  
-  const genderVal = inv.patientGender || patient?.gender;
-  const ageVal = inv.patientAge || patient?.age || (patient?.dob ? calculateAge(patient.dob) : '');
-  if (genderVal) billDetails.push(`Gender: ${genderVal}`);
-  if (ageVal) billDetails.push(`Age: ${ageVal}`);
-  
-  if (appt?.date) {
-    let displayDate = appt.date;
-    try {
-      displayDate = new Date(appt.date).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
-    } catch {}
-    billDetails.push(`Treatment Date: ${displayDate}`);
-  }
-
-  const splitText = doc.splitTextToSize(billDetails.join('   |   '), docWidth - 40);
-  const cardHeight = 20 + (splitText.length - 1) * 5;
-
-  doc.setDrawColor(borderGrey[0], borderGrey[1], borderGrey[2]);
-  doc.setFillColor(255, 255, 255);
-  doc.roundedRect(15, 88, docWidth - 30, cardHeight, 3, 3, 'FD');
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  doc.setTextColor(primaryPurple[0], primaryPurple[1], primaryPurple[2]);
-  doc.text('BILL TO', 20, 93);
-
-  doc.setFontSize(11);
-  doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-  doc.text(patient?.name || 'Unknown Patient', 20, 99);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
-  doc.text(splitText, 20, 104);
-
-  // 5. Itemized Table
-  let tableData: any[] = [];
-  if (appt) {
-    tableData = appt.treatments.map((t, index) => [
-      index + 1,
-      `Tooth #${t.toothNumber} - ${t.notes}`,
-      `Rs. ${t.cost.toLocaleString('en-IN')}`,
-    ]);
-  } else if (inv.items && inv.items.length > 0) {
-    tableData = inv.items.map((item, index) => [
-      index + 1,
-      item.description || 'Service',
-      `Rs. ${item.amount.toLocaleString('en-IN')}`,
-    ]);
-  } else {
-    tableData = [[1, 'General Dental Treatment', `Rs. ${inv.treatmentCost.toLocaleString('en-IN')}`]];
-  }
-
-  autoTable(doc, {
-    startY: 88 + cardHeight + 4,
-    head: [['#', 'Item & Description of Services', 'Amount']],
-    body: tableData,
-    theme: 'plain',
-    headStyles: {
-      fillColor: primaryPurple,
-      textColor: [255, 255, 255],
-      fontStyle: 'bold',
-      halign: 'left',
-    },
-    columnStyles: {
-      0: { cellWidth: 15, halign: 'center' },
-      1: { halign: 'left' },
-      2: { cellWidth: 45, halign: 'right', fontStyle: 'bold' },
-    },
-    styles: {
-      font: 'helvetica',
-      fontSize: 9.5,
-      cellPadding: 6,
-      textColor: textPrimary,
-    },
-    bodyStyles: {
-      lineWidth: { bottom: 0.5 },
-      lineColor: borderGrey,
-    },
-  });
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const tableFinalY = (doc as any).lastAutoTable.finalY;
-
-  // Amount in Words
-  const wordsVal = inv.amountInWords || convertNumberToWords(inv.finalAmount);
-  doc.setFillColor(248, 250, 252);
-  doc.setDrawColor(226, 232, 240);
-  doc.roundedRect(15, tableFinalY + 4, docWidth - 30, 8, 2, 2, 'FD');
-  
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
-  doc.setTextColor(100, 116, 139);
-  doc.text('AMOUNT IN WORDS:', 18, tableFinalY + 9.5);
-  
-  doc.setFont('helvetica', 'bolditalic');
-  doc.setTextColor(15, 23, 42);
-  doc.text(wordsVal.toUpperCase(), 18 + doc.getTextWidth('AMOUNT IN WORDS: ') + 2, tableFinalY + 9.5);
-
-  let finalY = tableFinalY + 16;
-
-  // 5. Page Break Check
-  if (finalY + 75 > docHeight) {
-    doc.addPage();
-    finalY = 20;
-  }
-
-  // 6. Totals block (Right) & QR code (Left)
-  let currentY = finalY;
-
-  // Totals
-  doc.setFontSize(9.5);
-  doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
-  doc.text('Subtotal:', docWidth - 75, currentY);
-  doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-  doc.text(`Rs. ${inv.treatmentCost.toLocaleString('en-IN')}`, docWidth - 15, currentY, { align: 'right' });
-  currentY += 7;
-
-  if (inv.discount > 0) {
-    const discAmt = (inv.treatmentCost * inv.discount) / 100;
-    doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
-    doc.text(`Discount (${inv.discount}%):`, docWidth - 75, currentY);
-    doc.setTextColor(successGreen[0], successGreen[1], successGreen[2]);
-    doc.text(`- Rs. ${discAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
-    currentY += 7;
-  }
-
-  if (inv.tax > 0) {
-    const taxableAmount = inv.treatmentCost - ((inv.treatmentCost * inv.discount) / 100);
-    const taxAmt = (taxableAmount * inv.tax) / 100;
-    doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
-    doc.text(`Taxes (${inv.tax}%):`, docWidth - 75, currentY);
-    doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-    doc.text(`+ Rs. ${taxAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
-    currentY += 7;
-  }
-
-  currentY += 3;
-  doc.setFillColor(primaryPurple[0], primaryPurple[1], primaryPurple[2]);
-  doc.roundedRect(docWidth - 85, currentY, 70, 14, 2, 2, 'F');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(255, 255, 255);
-  doc.text('Total Amount:', docWidth - 80, currentY + 9);
-  doc.text(`Rs. ${inv.finalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, docWidth - 20, currentY + 9, { align: 'right' });
-
-  // Add Amount Paid & Balance Due
-  const pdfPaid = inv.status === 'Paid' ? inv.finalAmount : inv.status === 'Pending' ? 0 : (inv.amountPaid || 0);
-  const pdfDue = inv.status === 'Paid' ? 0 : inv.status === 'Pending' ? inv.finalAmount : Math.max(0, inv.finalAmount - (inv.amountPaid || 0));
-
-  currentY += 19;
-  doc.setFontSize(9.5);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(successGreen[0], successGreen[1], successGreen[2]);
-  doc.text('Amount Paid:', docWidth - 75, currentY);
-  doc.text(`Rs. ${pdfPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
-
-  currentY += 6.5;
-  doc.setTextColor(pdfDue > 0 ? warningOrange[0] : textSecondary[0], pdfDue > 0 ? warningOrange[1] : textSecondary[1], pdfDue > 0 ? warningOrange[2] : textSecondary[2]);
-  doc.text('Balance Due:', docWidth - 75, currentY);
-  doc.text(`Rs. ${pdfDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
-
-  // QR Code (Left) - Only if clinic has configured their own UPI ID
-  let leftY = finalY;
   const rawUPI = (clinicUPI || '').trim();
   const isUPIConfigured = Boolean(rawUPI && rawUPI.toLowerCase() !== 'smilesync@upi' && rawUPI.includes('@'));
 
-  if (isUPIConfigured) {
-    const upiId = rawUPI;
-    const upiName = clinicName;
-    const upiAmount = pdfDue > 0 ? pdfDue.toFixed(2) : inv.finalAmount.toFixed(2);
-    const upiTxnNote = `INV-${inv.id.slice(-6).toUpperCase()}`;
-    const upiUrl = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&am=${upiAmount}&cu=INR&tn=${encodeURIComponent(upiTxnNote)}`;
+  // ══════════════════════════════════════════════════
+  // 1. DESIGNER HEADER BAND (Emblem + Layered Accents + Contact Card)
+  // ══════════════════════════════════════════════════
+  const statusColor =
+    inv.status === 'Paid' ? successGreen : inv.status === 'Partially Paid' ? warningAmber : dangerRed;
+  const statusSoftBg: [number, number, number] =
+    inv.status === 'Paid' ? [209, 250, 229] : inv.status === 'Partially Paid' ? [254, 243, 199] : [254, 226, 226];
 
-    try {
-      const qrDataUrl = await QRCode.toDataURL(upiUrl, {
-        width: 150,
-        margin: 0,
-        color: { dark: '#0f172a', light: '#ffffff' },
-        errorCorrectionLevel: 'M',
-      });
+  const cleanClinicTitle = (clinicName || 'SmileSync Dental').trim();
+  const monogram = cleanClinicTitle
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() || '')
+    .join('') || 'SS';
 
-      doc.setFillColor(247, 248, 252); // Background Color
-      doc.setDrawColor(borderGrey[0], borderGrey[1], borderGrey[2]);
-      doc.roundedRect(15, leftY, 90, 36, 2, 2, 'FD');
+  let yCursor = 0;
 
-      doc.addImage(qrDataUrl, 'PNG', 20, leftY + 5, 26, 26);
+  if (palette.id === 'aura') {
+    // Aura Clinical: Executive Minimalist White Header + Teal Accent Stripe + Brand Emblem
+    doc.setFillColor(...palette.accent);
+    doc.rect(0, 0, docWidth, 5, 'F');
 
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
-      doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-      doc.text('Scan to Pay via UPI', 52, leftY + 12);
+    // Soft teal background tint strip
+    doc.setFillColor(...palette.accentSoft);
+    doc.rect(0, 5, docWidth, 39, 'F');
 
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
-      doc.text(`UPI ID: ${upiId}`, 52, leftY + 18);
-      doc.text('GPay, PhonePe, Paytm accepted.', 52, leftY + 24);
-    } catch (err) {
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
-      doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-      doc.text(`Pay via UPI ID: ${upiId}`, 15, leftY + 10);
-    }
-  } else {
-    doc.setFillColor(247, 248, 252);
-    doc.setDrawColor(borderGrey[0], borderGrey[1], borderGrey[2]);
-    doc.roundedRect(15, leftY, 90, 32, 2, 2, 'FD');
+    // Clinic Monogram Emblem
+    const emblemX = margin;
+    const emblemY = 13;
+    doc.setFillColor(...palette.accent);
+    doc.roundedRect(emblemX, emblemY, 15, 15, 3, 3, 'F');
+    // Small white medical cross badge in top-right corner of emblem
+    doc.setFillColor(255, 255, 255);
+    doc.circle(emblemX + 13.5, emblemY + 1.5, 2.3, 'F');
+    doc.setFillColor(...palette.accent);
+    doc.rect(emblemX + 13.1, emblemY + 0.3, 0.8, 2.4, 'F');
+    doc.rect(emblemX + 12.3, emblemY + 1.1, 2.4, 0.8, 'F');
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-    doc.text('Payment Methods', 20, leftY + 11);
+    doc.setFontSize(12);
+    doc.setTextColor(255, 255, 255);
+    doc.text(monogram, emblemX + 7.5, emblemY + 9.5, { align: 'center' });
+
+    // Clinic Title & Subtitle beside Emblem
+    const textX = emblemX + 19;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(17.5);
+    doc.setTextColor(...palette.headerText);
+    doc.text(cleanClinicTitle.toUpperCase(), textX, 19);
+
+    const subLines: string[] = [];
+    if (doctorName) {
+      subLines.push(doctorRegNo ? `${doctorName}  •  Reg: ${doctorRegNo}` : doctorName);
+    } else {
+      subLines.push('DENTAL CARE & ORAL HEALTH CLINIC');
+    }
+    const contactParts = [
+      clinicAddress ? clinicAddress.split('\n')[0] : null,
+      clinicPhone ? `Ph: ${clinicPhone}` : null,
+      clinicEmail ? clinicEmail : null,
+    ].filter(Boolean);
+    if (contactParts.length > 0) subLines.push(contactParts.join('  |  '));
+    if (gstin) subLines.push(`GSTIN: ${gstin}`);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
-    doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
-    doc.text('Accepted: Cash, Card, or UPI at Clinic Reception', 20, leftY + 18);
-    doc.text(`Contact: ${clinicPhone || 'Reception Desk'}`, 20, leftY + 24);
+    doc.setTextColor(...palette.headerSubText);
+    const wrappedSub = doc.splitTextToSize(subLines.join('\n'), 94);
+    doc.text(wrappedSub, textX, 24.5);
+
+    // Vertical Accent Divider
+    doc.setDrawColor(...palette.accent);
+    doc.setLineWidth(0.5);
+    doc.line(docWidth - margin - 54, 12, docWidth - margin - 54, 37);
+
+    // Right-side INVOICE Lockup + Status Pill
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(19);
+    doc.setTextColor(...palette.accent);
+    doc.text(gstin ? 'TAX INVOICE' : 'INVOICE', docWidth - margin, 19.5, { align: 'right' });
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(...textPrimary);
+    doc.text(invoiceCode, docWidth - margin, 26, { align: 'right' });
+
+    const statusLabel = inv.status.toUpperCase();
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    const pillW = Math.max(24, doc.getTextWidth(statusLabel) + 8);
+    doc.setFillColor(...statusSoftBg);
+    doc.roundedRect(docWidth - margin - pillW, 29.5, pillW, 6.2, 3, 3, 'F');
+    doc.setTextColor(...statusColor);
+    doc.text(statusLabel, docWidth - margin - pillW / 2, 33.8, { align: 'center' });
+
+    // Bottom Divider
+    doc.setDrawColor(...palette.accent);
+    doc.setLineWidth(0.6);
+    doc.line(0, 44, docWidth, 44);
+    yCursor = 52;
+  } else {
+    // Nexora & NovaTech: Layered Rich Geometric Header + Brand Emblem + Contact Panel
+    const headerHeight = 48;
+    doc.setFillColor(...palette.headerBg);
+    doc.rect(0, 0, docWidth, headerHeight, 'F');
+
+    // Subtle layered geometric background shapes clipped strictly within headerHeight
+    if (palette.id === 'novatech') {
+      // Mid-tone slate diagonal layer
+      doc.setFillColor(30, 41, 59); // #1E293B
+      doc.saveGraphicsState();
+      doc.moveTo(docWidth * 0.48, 0);
+      doc.lineTo(docWidth, 0);
+      doc.lineTo(docWidth, headerHeight);
+      doc.lineTo(docWidth * 0.56, headerHeight);
+      doc.fill();
+      doc.restoreGraphicsState();
+
+      // Emerald diagonal accent ribbon on right edge
+      doc.setFillColor(...palette.accent);
+      doc.saveGraphicsState();
+      doc.moveTo(docWidth * 0.92, 0);
+      doc.lineTo(docWidth, 0);
+      doc.lineTo(docWidth, headerHeight);
+      doc.lineTo(docWidth * 0.96, headerHeight);
+      doc.fill();
+      doc.restoreGraphicsState();
+    } else {
+      // Nexora layered royal indigo geometric ribbon
+      doc.setFillColor(67, 56, 202); // #4338CA
+      doc.saveGraphicsState();
+      doc.moveTo(docWidth * 0.52, 0);
+      doc.lineTo(docWidth, 0);
+      doc.lineTo(docWidth, headerHeight);
+      doc.lineTo(docWidth * 0.62, headerHeight);
+      doc.fill();
+      doc.restoreGraphicsState();
+
+      doc.setFillColor(...palette.accent);
+      doc.saveGraphicsState();
+      doc.moveTo(docWidth * 0.93, 0);
+      doc.lineTo(docWidth, 0);
+      doc.lineTo(docWidth, headerHeight);
+      doc.lineTo(docWidth * 0.97, headerHeight);
+      doc.fill();
+      doc.restoreGraphicsState();
+    }
+
+    // Top & Bottom Accent Trim Lines
+    doc.setFillColor(...palette.accent);
+    doc.rect(0, 0, docWidth, 2.5, 'F');
+    doc.rect(0, headerHeight, docWidth, 1.5, 'F');
+
+    // Brand Emblem Badge (Left)
+    const emblemX = margin;
+    const emblemY = 12.5;
+    doc.setFillColor(...palette.accent);
+    doc.roundedRect(emblemX, emblemY, 16, 16, 3.2, 3.2, 'F');
+
+    // Subtle white inner border + medical cross accent
+    doc.setDrawColor(255, 255, 255);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(emblemX + 0.8, emblemY + 0.8, 14.4, 14.4, 2.5, 2.5, 'D');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12.5);
+    doc.setTextColor(255, 255, 255);
+    doc.text(monogram, emblemX + 8, emblemY + 10.2, { align: 'center' });
+
+    // Small white medical cross badge at top-right of emblem
+    doc.setFillColor(255, 255, 255);
+    doc.circle(emblemX + 14.8, emblemY + 1.2, 2.2, 'F');
+    doc.setFillColor(...palette.accent);
+    doc.rect(emblemX + 14.4, emblemY + 0.1, 0.8, 2.2, 'F');
+    doc.rect(emblemX + 13.7, emblemY + 0.8, 2.2, 0.8, 'F');
+
+    // Clinic Title & Subtitle beside Emblem
+    const titleX = emblemX + 20.5;
+    const maxTitleW = docWidth * 0.44;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(18);
+    doc.setTextColor(...palette.headerText);
+    const titleLines = doc.splitTextToSize(cleanClinicTitle.toUpperCase(), maxTitleW);
+    doc.text(titleLines.slice(0, 2), titleX, titleLines.length > 1 ? 17.5 : 21);
+
+    // Subtitle / Tagline / Doctor Credentials
+    const subTagline = doctorName
+      ? doctorRegNo
+        ? `${doctorName}  •  Reg: ${doctorRegNo}`
+        : doctorName
+      : 'DENTAL CARE & ORAL HEALTH';
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    doc.setTextColor(...palette.accent);
+    doc.text(subTagline.toUpperCase(), titleX, titleLines.length > 1 ? 30.5 : 27.5);
+
+    if (gstin) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(...palette.headerSubText);
+      doc.text(`GSTIN: ${gstin}`, titleX, titleLines.length > 1 ? 35.5 : 32.5);
+    }
+
+    // Structured Contact Card on the Right of Header
+    const contactLines: string[] = [];
+    if (clinicAddress) contactLines.push(clinicAddress.split('\n')[0]);
+    if (clinicPhone) contactLines.push(`Ph: ${clinicPhone}`);
+    if (clinicEmail) contactLines.push(clinicEmail);
+    if (isUPIConfigured) contactLines.push(`UPI: ${rawUPI}`);
+    if (contactLines.length === 0) contactLines.push('Dental Care & Billing Desk');
+
+    const contactBoxW = 68;
+    const contactBoxX = docWidth - margin - contactBoxW - 3;
+    const wrappedContact = doc.splitTextToSize(contactLines.join('\n'), contactBoxW - 8);
+    const contactBoxH = Math.max(24, 9 + wrappedContact.length * 4.2);
+    const contactBoxY = Math.max(9, (headerHeight - contactBoxH) / 2 + 1);
+
+    doc.setFillColor(
+      palette.id === 'novatech' ? 15 : 49,
+      palette.id === 'novatech' ? 23 : 46,
+      palette.id === 'novatech' ? 42 : 129
+    );
+    doc.setDrawColor(...palette.accent);
+    doc.setLineWidth(0.35);
+    doc.roundedRect(contactBoxX, contactBoxY, contactBoxW, contactBoxH, 2.2, 2.2, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.8);
+    doc.setTextColor(...palette.accent);
+    doc.text('CLINIC CONTACT', contactBoxX + 4, contactBoxY + 5);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.setTextColor(241, 245, 249);
+    doc.text(wrappedContact, contactBoxX + 4, contactBoxY + 10);
+
+    yCursor = headerHeight + 10;
   }
 
-  // Thank you message
-  const thankYouMsg = inv.thankYouMessage || `Thank you for choosing ${clinicName}.`;
-  doc.saveGraphicsState();
-  doc.setFontSize(9);
-  doc.setFont('helvetica', 'italic');
-  doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-  doc.text(thankYouMsg, docWidth / 2, docHeight - 22, { align: 'center' });
-  doc.restoreGraphicsState();
+  // ══════════════════════════════════════════════════
+  // 2. TITLE & STATUS BADGE ROW (for Nexora / NovaTech)
+  // ══════════════════════════════════════════════════
+  if (palette.id !== 'aura') {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    doc.setTextColor(...palette.accent);
+    doc.text('OFFICIAL CLINICAL RECEIPT', margin, yCursor - 1);
 
-  // Footer Branding
-  doc.setFontSize(8);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
-  doc.text(`${clinicName} • Generated by SmileSync Management System`, docWidth / 2, docHeight - 15, { align: 'center' });
-};
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(22);
+    doc.setTextColor(...textPrimary);
+    doc.text(gstin ? 'TAX INVOICE' : 'INVOICE', margin, yCursor + 6.5);
 
-// ==========================================
-// TEMPLATE B: NOVATECH (Navy / Green Sleek)
-// ==========================================
-const drawNovaTechTemplate = async (
-  doc: jsPDF,
-  inv: Invoice,
-  patient: Patient | undefined,
-  appt: Appointment | null | undefined,
-  clinicSettings: ClinicSettings,
-  docWidth: number,
-  docHeight: number
-) => {
-  const { clinicName, clinicAddress, clinicPhone, clinicUPI } = clinicSettings;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(...palette.accent);
+    doc.text(invoiceCode, margin, yCursor + 13);
 
-  // Colors
-  const deepNavy: [number, number, number] = [15, 23, 42]; // #0F172A
-  const mintGreen: [number, number, number] = [49, 197, 106]; // #31C56A
-  const textPrimary: [number, number, number] = [17, 24, 39]; // #111827
-  const textSecondary: [number, number, number] = [107, 114, 128]; // #6B7280
-  const borderGrey: [number, number, number] = [229, 231, 235]; // #E5E7EB
+    // Status Pill on Right
+    const statusLabel = inv.status.toUpperCase();
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    const pillW = Math.max(26, doc.getTextWidth(statusLabel) + 10);
+    doc.setFillColor(...statusSoftBg);
+    doc.roundedRect(docWidth - margin - pillW, yCursor + 1, pillW, 7.5, 3.5, 3.5, 'F');
+    doc.setTextColor(...statusColor);
+    doc.text(statusLabel, docWidth - margin - pillW / 2, yCursor + 6.1, { align: 'center' });
 
-  // 1. Header: Navy bar with diagonal green slice
-  // Navy background polygon
-  doc.setFillColor(deepNavy[0], deepNavy[1], deepNavy[2]);
-  doc.triangle(0, 0, docWidth * 0.65, 0, 0, 42, 'F');
-  doc.rect(0, 0, docWidth * 0.65, 30, 'F');
-  // Right diagonal Green slice
-  doc.setFillColor(mintGreen[0], mintGreen[1], mintGreen[2]);
-  doc.triangle(docWidth * 0.65, 0, docWidth, 0, docWidth, 42, 'F');
-  doc.rect(docWidth * 0.65, 0, docWidth * 0.35, 30, 'F');
+    yCursor += 19;
+  }
 
-  // Let's refine the shape to prevent overlap gap:
-  // Draw deepNavy rect
-  doc.setFillColor(deepNavy[0], deepNavy[1], deepNavy[2]);
-  doc.rect(0, 0, docWidth, 40, 'F');
-  // Overwrite right side with green polygon:
-  doc.setFillColor(mintGreen[0], mintGreen[1], mintGreen[2]);
-  // Drawing a polygon: (docWidth * 0.6, 0) -> (docWidth, 0) -> (docWidth, 40) -> (docWidth * 0.7, 40)
-  doc.saveGraphicsState();
-  doc.moveTo(docWidth * 0.6, 0);
-  doc.lineTo(docWidth, 0);
-  doc.lineTo(docWidth, 40);
-  doc.lineTo(docWidth * 0.7, 40);
-  doc.fill();
-  doc.restoreGraphicsState();
+  // ══════════════════════════════════════════════════
+  // 3. SIDE-BY-SIDE CARDS: BILL TO (Left) & INVOICE META (Right)
+  // ══════════════════════════════════════════════════
+  const leftCardW = contentWidth * 0.57;
+  const gap = 6;
+  const rightCardX = margin + leftCardW + gap;
+  const rightCardW = contentWidth - leftCardW - gap;
 
-  // Left Content (Navy): Clinic Logo / Name
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(22);
-  doc.setTextColor(255, 255, 255);
-  doc.text(clinicName.toUpperCase(), 15, 25);
+  const patientMeta: string[] = [];
+  if (patient?.phone) patientMeta.push(`Phone: ${patient.phone}`);
+  if (patient?.email) patientMeta.push(`Email: ${patient.email}`);
 
-  // Right Content (Green): Contact details
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
-  doc.setTextColor(255, 255, 255);
-  const cleanAddr = (clinicAddress || 'Address not set').split(',')[0];
-  doc.text(cleanAddr, docWidth - 15, 15, { align: 'right' });
-  doc.setFont('helvetica', 'normal');
-  doc.text(`Phone: ${clinicPhone || 'Not set'}`, docWidth - 15, 21, { align: 'right' });
-  doc.text(`UPI: ${clinicUPI || 'Not set'}`, docWidth - 15, 27, { align: 'right' });
-
-  // 2. INVOICE Title
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(26);
-  doc.setTextColor(deepNavy[0], deepNavy[1], deepNavy[2]);
-  doc.text('INVOICE', 15, 62);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(11);
-  doc.setTextColor(mintGreen[0], mintGreen[1], mintGreen[2]);
-  doc.text(`#INV-${inv.id.slice(-6).toUpperCase()}`, 15, 69);
-
-  // Right-side simple info card
-  doc.setDrawColor(borderGrey[0], borderGrey[1], borderGrey[2]);
-  doc.setFillColor(247, 248, 252);
-  doc.roundedRect(docWidth - 75, 52, 60, 22, 2, 2, 'FD');
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
-  doc.text('Invoice Date:', docWidth - 70, 60);
-  doc.text('Status:', docWidth - 70, 67);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-  doc.text(inv.date, docWidth - 20, 60, { align: 'right' });
-
-  doc.setFont('helvetica', 'bold');
-  const isPaid = inv.status === 'Paid';
-  doc.setTextColor(isPaid ? mintGreen[0] : [245, 158, 11][0], isPaid ? mintGreen[1] : [245, 158, 11][1], isPaid ? mintGreen[2] : [245, 158, 11][2]);
-  doc.text(inv.status.toUpperCase(), docWidth - 20, 67, { align: 'right' });
-
-  // 3. Bill To Section (No From block, since clinic contact is in the header)
-  doc.setDrawColor(borderGrey[0], borderGrey[1], borderGrey[2]);
-  doc.line(15, 82, docWidth - 15, 82);
-
-  // Bill To (Left)
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.setTextColor(mintGreen[0], mintGreen[1], mintGreen[2]);
-  doc.text('BILL TO:', 15, 90);
-
-  doc.setFontSize(11);
-  doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-  doc.text(patient?.name || 'Unknown Patient', 15, 96);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9);
-  doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
-  
-  let billDetails = [];
-  if (patient?.phone) billDetails.push(`Phone: ${patient.phone}`);
-  if (patient?.email) billDetails.push(`Email: ${patient.email}`);
-  
   const genderVal = inv.patientGender || patient?.gender;
-  const ageVal = inv.patientAge || patient?.age || (patient?.dob ? calculateAge(patient.dob) : '');
-  if (genderVal) billDetails.push(`Gender: ${genderVal}`);
-  if (ageVal) billDetails.push(`Age: ${ageVal}`);
-  
-  if (appt?.date) {
-    let displayDate = appt.date;
-    try {
-      displayDate = new Date(appt.date).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
-    } catch {}
-    billDetails.push(`Treatment Date: ${displayDate}`);
-  }
+  const rawAge = inv.patientAge || patient?.age || (patient?.dob ? calculateAge(patient.dob) : '');
+  const cleanAge = rawAge && Number(rawAge) > 0 ? String(rawAge) : '';
+  const demographics = [
+    genderVal ? `Gender: ${genderVal}` : null,
+    cleanAge ? `Age: ${cleanAge} yrs` : null,
+  ].filter(Boolean);
+  if (demographics.length > 0) patientMeta.push(demographics.join('   •   '));
+  if (patient?.address) patientMeta.push(patient.address);
 
-  const splitTextNova = doc.splitTextToSize(billDetails.join('   |   '), docWidth - 30);
-  doc.text(splitTextNova, 15, 102);
+  const wrappedPatientMeta = doc.splitTextToSize(patientMeta.join('\n') || 'Walk-in Patient', leftCardW - 10);
+  const infoCardH = Math.max(30, 17 + wrappedPatientMeta.length * 4.4);
 
-  // 4. Table
-  let tableData: any[] = [];
-  if (appt) {
-    tableData = appt.treatments.map((t, index) => [
+  // Left Card: BILL TO
+  doc.setFillColor(...softBg);
+  doc.setDrawColor(...borderGrey);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(margin, yCursor, leftCardW, infoCardH, 2.5, 2.5, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(...palette.accent);
+  doc.text('BILLED TO', margin + 5, yCursor + 6.5);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(...textPrimary);
+  doc.text(patient?.name || 'Valued Patient', margin + 5, yCursor + 12.5);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...textSecondary);
+  doc.text(wrappedPatientMeta, margin + 5, yCursor + 18);
+
+  // Right Card: INVOICE DETAILS
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(...borderGrey);
+  doc.roundedRect(rightCardX, yCursor, rightCardW, infoCardH, 2.5, 2.5, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(...palette.accent);
+  doc.text('INVOICE DETAILS', rightCardX + 5, yCursor + 6.5);
+
+  const metaRows: [string, string, [number, number, number]?][] = [
+    ['Invoice Date:', formatDisplayDate(inv.date)],
+    ['Treatment Date:', appt?.date ? formatDisplayDate(appt.date) : formatDisplayDate(inv.date)],
+    ['Payment Status:', inv.status.toUpperCase(), statusColor],
+  ];
+
+  let metaY = yCursor + 13;
+  metaRows.forEach(([label, value, customColor]) => {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.2);
+    doc.setTextColor(...textSecondary);
+    doc.text(label, rightCardX + 5, metaY);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...(customColor || textPrimary));
+    doc.text(value, rightCardX + rightCardW - 5, metaY, { align: 'right' });
+    metaY += 5.8;
+  });
+
+  yCursor += infoCardH + 7;
+
+  // ══════════════════════════════════════════════════
+  // 4. ITEMIZED SERVICES TABLE (Proper Alignment!)
+  // ══════════════════════════════════════════════════
+  let tableRows: (string | number)[][] = [];
+  if (appt && appt.treatments && appt.treatments.length > 0) {
+    tableRows = appt.treatments.map((t, index) => [
       index + 1,
-      `Tooth #${t.toothNumber} - ${t.notes}`,
-      `Rs. ${t.cost.toLocaleString('en-IN')}`,
+      `Tooth #${t.toothNumber} — ${t.notes || 'Dental Treatment'}`,
+      formatRs(t.cost),
     ]);
   } else if (inv.items && inv.items.length > 0) {
-    tableData = inv.items.map((item, index) => [
+    tableRows = inv.items.map((item, index) => [
       index + 1,
-      item.description || 'Service',
-      `Rs. ${item.amount.toLocaleString('en-IN')}`,
+      item.description || 'Dental Service',
+      formatRs(item.amount),
     ]);
   } else {
-    tableData = [[1, 'General Dental Treatment', `Rs. ${inv.treatmentCost.toLocaleString('en-IN')}`]];
+    tableRows = [[1, 'General Dental Consultation & Treatment', formatRs(inv.treatmentCost)]];
   }
 
   autoTable(doc, {
-    startY: 102 + (splitTextNova.length * 5) + 3,
-    head: [['#', 'Item & Description', 'Amount']],
-    body: tableData,
-    theme: 'plain',
+    startY: yCursor,
+    margin: { left: margin, right: margin },
+    head: [['#', 'Description of Dental Services & Procedures', 'Amount']],
+    body: tableRows,
+    theme: 'grid',
     headStyles: {
-      fillColor: deepNavy,
-      textColor: [255, 255, 255],
+      fillColor: palette.tableHeadBg,
+      textColor: palette.tableHeadText,
       fontStyle: 'bold',
-      halign: 'left',
-    },
-    columnStyles: {
-      0: { cellWidth: 15, halign: 'center' },
-      1: { halign: 'left' },
-      2: { cellWidth: 45, halign: 'right', fontStyle: 'bold' },
+      fontSize: 9,
+      cellPadding: { top: 4.5, right: 5, bottom: 4.5, left: 5 },
     },
     styles: {
       font: 'helvetica',
       fontSize: 9,
-      cellPadding: 5.5,
+      cellPadding: { top: 4.5, right: 5, bottom: 4.5, left: 5 },
       textColor: textPrimary,
-    },
-    bodyStyles: {
-      lineWidth: { bottom: 0.5 },
       lineColor: borderGrey,
+      lineWidth: 0.2,
+    },
+    alternateRowStyles: {
+      fillColor: softBg,
+    },
+    columnStyles: {
+      0: { cellWidth: 14, halign: 'center' },
+      1: { halign: 'left' },
+      2: { cellWidth: 42, halign: 'right', fontStyle: 'bold' },
+    },
+    didParseCell: (hookData) => {
+      if (hookData.section === 'head') {
+        if (hookData.column.index === 0) hookData.cell.styles.halign = 'center';
+        if (hookData.column.index === 2) hookData.cell.styles.halign = 'right';
+      }
     },
   });
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const tableFinalY = (doc as any).lastAutoTable.finalY;
+  const tableFinalY = (doc as any).lastAutoTable.finalY as number;
 
-  // Amount in Words
-  const wordsVal = inv.amountInWords || convertNumberToWords(inv.finalAmount);
-  doc.setFillColor(248, 250, 252);
-  doc.setDrawColor(226, 232, 240);
-  doc.roundedRect(15, tableFinalY + 4, docWidth - 30, 8, 2, 2, 'FD');
-  
-  doc.setFont('helvetica', 'bold');
+  // ══════════════════════════════════════════════════
+  // 5. AMOUNT IN WORDS BAR
+  // ══════════════════════════════════════════════════
+  const wordsVal = (inv.amountInWords || convertNumberToWords(inv.finalAmount)).toUpperCase();
+  const wordsPrefix = 'AMOUNT IN WORDS: ';
   doc.setFontSize(8);
-  doc.setTextColor(100, 116, 139);
-  doc.text('AMOUNT IN WORDS:', 18, tableFinalY + 9.5);
-  
-  doc.setFont('helvetica', 'bolditalic');
-  doc.setTextColor(15, 23, 42);
-  doc.text(wordsVal.toUpperCase(), 18 + doc.getTextWidth('AMOUNT IN WORDS: ') + 2, tableFinalY + 9.5);
+  const availableWordsW = contentWidth - 10 - doc.getTextWidth(wordsPrefix);
+  const wrappedWords = doc.splitTextToSize(wordsVal, availableWordsW);
+  const wordsBoxH = Math.max(9, 4.5 + wrappedWords.length * 4.2);
 
-  let finalY = tableFinalY + 16;
+  doc.setFillColor(...palette.accentSoft);
+  doc.setDrawColor(...borderGrey);
+  doc.roundedRect(margin, tableFinalY + 4, contentWidth, wordsBoxH, 2, 2, 'FD');
 
-  // Page Break check
-  if (finalY + 75 > docHeight) {
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.8);
+  doc.setTextColor(...palette.accent);
+  doc.text(wordsPrefix, margin + 4, tableFinalY + 9.5);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(...textPrimary);
+  doc.text(wrappedWords, margin + 4 + doc.getTextWidth(wordsPrefix), tableFinalY + 9.5);
+
+  let bottomY = tableFinalY + 4 + wordsBoxH + 7;
+
+  // Page Break Check before Bottom Summary Block
+  if (bottomY + 75 > docHeight - 16) {
     doc.addPage();
-    finalY = 20;
+    bottomY = 20;
   }
 
-  // 5. Bottom Section
-  let currentY = finalY;
+  // ══════════════════════════════════════════════════
+  // 6. BOTTOM TWO-COLUMN BLOCK: PAYMENT / QR (Left) & FINANCIAL SUMMARY (Right)
+  // ══════════════════════════════════════════════════
+  const pdfPaid =
+    inv.status === 'Paid' ? inv.finalAmount : inv.status === 'Pending' ? 0 : inv.amountPaid || 0;
+  const pdfDue =
+    inv.status === 'Paid'
+      ? 0
+      : inv.status === 'Pending'
+      ? inv.finalAmount
+      : Math.max(0, inv.finalAmount - (inv.amountPaid || 0));
 
-  // Totals (Right)
-  doc.setFontSize(9);
-  doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
-  doc.text('Subtotal:', docWidth - 75, currentY);
-  doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-  doc.text(`Rs. ${inv.treatmentCost.toLocaleString('en-IN')}`, docWidth - 15, currentY, { align: 'right' });
-  currentY += 6.5;
+  const rightBoxW = 78;
+  const rightBoxX = docWidth - margin - rightBoxW;
+  const leftBoxW = contentWidth - rightBoxW - 6;
 
-  if (inv.discount > 0) {
+  // Compute height of totals summary card dynamically
+  const hasDiscount = inv.discount > 0;
+  const hasTax = inv.tax > 0;
+  const lineCount = 1 + (hasDiscount ? 1 : 0) + (hasTax ? 1 : 0);
+  const summaryCardH = 14 + lineCount * 6.5 + 14 + 14;
+
+  // Right Card: Financial Summary
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(...borderGrey);
+  doc.roundedRect(rightBoxX, bottomY, rightBoxW, summaryCardH, 2.5, 2.5, 'FD');
+
+  let totY = bottomY + 8;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.8);
+  doc.setTextColor(...textSecondary);
+  doc.text('Subtotal:', rightBoxX + 5, totY);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(...textPrimary);
+  doc.text(formatRs(inv.treatmentCost), rightBoxX + rightBoxW - 5, totY, { align: 'right' });
+  totY += 6.5;
+
+  if (hasDiscount) {
     const discAmt = (inv.treatmentCost * inv.discount) / 100;
-    doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
-    doc.text(`Discount (${inv.discount}%):`, docWidth - 75, currentY);
-    doc.setTextColor(mintGreen[0], mintGreen[1], mintGreen[2]);
-    doc.text(`- Rs. ${discAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
-    currentY += 6.5;
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(...textSecondary);
+    doc.text(`Discount (${inv.discount}%):`, rightBoxX + 5, totY);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...successGreen);
+    doc.text(`- ${formatRs(discAmt)}`, rightBoxX + rightBoxW - 5, totY, { align: 'right' });
+    totY += 6.5;
   }
 
-  if (inv.tax > 0) {
-    const taxableAmount = inv.treatmentCost - ((inv.treatmentCost * inv.discount) / 100);
+  if (hasTax) {
+    const taxableAmount = inv.treatmentCost - (inv.treatmentCost * inv.discount) / 100;
     const taxAmt = (taxableAmount * inv.tax) / 100;
-    doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
-    doc.text(`Taxes (${inv.tax}%):`, docWidth - 75, currentY);
-    doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-    doc.text(`+ Rs. ${taxAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
-    currentY += 6.5;
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(...textSecondary);
+    doc.text(`Tax / GST (${inv.tax}%):`, rightBoxX + 5, totY);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...textPrimary);
+    doc.text(`+ ${formatRs(taxAmt)}`, rightBoxX + rightBoxW - 5, totY, { align: 'right' });
+    totY += 6.5;
   }
 
-  currentY += 2;
-  doc.setFillColor(deepNavy[0], deepNavy[1], deepNavy[2]);
-  doc.rect(docWidth - 85, currentY, 70, 11, 'F');
+  // Highlighted Grand Total Pill inside Card
+  totY += 1.5;
+  doc.setFillColor(...palette.totalBoxBg);
+  doc.roundedRect(rightBoxX + 3.5, totY, rightBoxW - 7, 11.5, 2, 2, 'F');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10.5);
-  doc.setTextColor(255, 255, 255);
-  doc.text('Total:', docWidth - 80, currentY + 7);
-  doc.text(`Rs. ${inv.finalAmount.toLocaleString('en-IN')}`, docWidth - 20, currentY + 7, { align: 'right' });
+  doc.setFontSize(10);
+  doc.setTextColor(...palette.totalBoxText);
+  doc.text('Grand Total:', rightBoxX + 7, totY + 7.5);
+  doc.text(formatRs(inv.finalAmount), rightBoxX + rightBoxW - 7, totY + 7.5, { align: 'right' });
 
-  // Add Amount Paid & Balance Due
-  const pdfPaid = inv.status === 'Paid' ? inv.finalAmount : inv.status === 'Pending' ? 0 : (inv.amountPaid || 0);
-  const pdfDue = inv.status === 'Paid' ? 0 : inv.status === 'Pending' ? inv.finalAmount : Math.max(0, inv.finalAmount - (inv.amountPaid || 0));
-
-  currentY += 16;
-  doc.setFontSize(9.5);
+  totY += 17;
+  doc.setFontSize(8.8);
   doc.setFont('helvetica', 'bold');
-  doc.setTextColor(mintGreen[0], mintGreen[1], mintGreen[2]);
-  doc.text('Amount Paid:', docWidth - 75, currentY);
-  doc.text(`Rs. ${pdfPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
+  doc.setTextColor(...successGreen);
+  doc.text('Amount Paid:', rightBoxX + 5, totY);
+  doc.text(formatRs(pdfPaid), rightBoxX + rightBoxW - 5, totY, { align: 'right' });
 
-  currentY += 6.5;
-  doc.setTextColor(pdfDue > 0 ? [220, 38, 38][0] : textSecondary[0], pdfDue > 0 ? [220, 38, 38][1] : textSecondary[1], pdfDue > 0 ? [220, 38, 38][2] : textSecondary[2]);
-  doc.text('Balance Due:', docWidth - 75, currentY);
-  doc.text(`Rs. ${pdfDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, docWidth - 15, currentY, { align: 'right' });
+  totY += 6;
+  doc.setTextColor(...(pdfDue > 0 ? dangerRed : textSecondary));
+  doc.text('Balance Due:', rightBoxX + 5, totY);
+  doc.text(formatRs(pdfDue), rightBoxX + rightBoxW - 5, totY, { align: 'right' });
 
-  // QR Code (Left) - Only if clinic has configured their own UPI ID
-  let leftY = finalY;
-  const rawUPI = (clinicUPI || '').trim();
-  const isUPIConfigured = Boolean(rawUPI && rawUPI.toLowerCase() !== 'smilesync@upi' && rawUPI.includes('@'));
+  // Left Card: UPI QR Code or Payment Methods + Recent Payments
+  const leftCardH = summaryCardH;
+  doc.setFillColor(...softBg);
+  doc.setDrawColor(...borderGrey);
+  doc.roundedRect(margin, bottomY, leftBoxW, leftCardH, 2.5, 2.5, 'FD');
 
   if (isUPIConfigured) {
     const upiId = rawUPI;
-    const upiName = clinicName;
     const upiAmount = pdfDue > 0 ? pdfDue.toFixed(2) : inv.finalAmount.toFixed(2);
     const upiTxnNote = `INV-${inv.id.slice(-6).toUpperCase()}`;
-    const upiUrl = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&am=${upiAmount}&cu=INR&tn=${encodeURIComponent(upiTxnNote)}`;
+    const upiUrl = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(clinicName)}&am=${upiAmount}&cu=INR&tn=${encodeURIComponent(upiTxnNote)}`;
 
     try {
       const qrDataUrl = await QRCode.toDataURL(upiUrl, {
-        width: 150,
+        width: 160,
         margin: 0,
         color: { dark: '#0f172a', light: '#ffffff' },
         errorCorrectionLevel: 'M',
       });
 
+      // White framing box for QR
       doc.setFillColor(255, 255, 255);
-      doc.setDrawColor(borderGrey[0], borderGrey[1], borderGrey[2]);
-      doc.roundedRect(15, leftY, 90, 32, 1.5, 1.5, 'FD');
-
-      doc.addImage(qrDataUrl, 'PNG', 18, leftY + 3.5, 25, 25);
+      doc.setDrawColor(...borderGrey);
+      doc.roundedRect(margin + 5, bottomY + 5, 28, 28, 2, 2, 'FD');
+      doc.addImage(qrDataUrl, 'PNG', margin + 6.5, bottomY + 6.5, 25, 25);
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
-      doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-      doc.text('Scan to Pay via UPI', 48, leftY + 10);
+      doc.setFontSize(9.5);
+      doc.setTextColor(...textPrimary);
+      doc.text('Scan & Pay via UPI', margin + 37, bottomY + 11.5);
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
-      doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
-      doc.text(`UPI ID: ${upiId}`, 48, leftY + 16);
-      doc.text('GPay, PhonePe, Paytm accepted.', 48, leftY + 22);
-    } catch (err) {
+      doc.setTextColor(...textSecondary);
+      doc.text(`UPI ID: ${upiId}`, margin + 37, bottomY + 17.5);
+      doc.text('GPay, PhonePe, Paytm & all UPI apps', margin + 37, bottomY + 22.8);
+      if (pdfDue > 0) {
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(...palette.accent);
+        doc.text(`Payable: ${formatRs(pdfDue)}`, margin + 37, bottomY + 28.5);
+      }
+    } catch {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(9);
-      doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-      doc.text(`Pay via UPI ID: ${upiId}`, 15, leftY + 10);
+      doc.setTextColor(...textPrimary);
+      doc.text(`Pay via UPI ID: ${upiId}`, margin + 5, bottomY + 12);
     }
   } else {
-    doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(borderGrey[0], borderGrey[1], borderGrey[2]);
-    doc.roundedRect(15, leftY, 90, 32, 1.5, 1.5, 'FD');
-
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
-    doc.setTextColor(textPrimary[0], textPrimary[1], textPrimary[2]);
-    doc.text('Payment Methods', 20, leftY + 10);
+    doc.setTextColor(...palette.accent);
+    doc.text('PAYMENT INFORMATION', margin + 5, bottomY + 8);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(...textPrimary);
+    doc.text('Accepted Methods', margin + 5, bottomY + 15);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(textSecondary[0], textSecondary[1], textSecondary[2]);
-    doc.text('Accepted: Cash, Card, or UPI at Clinic Reception', 20, leftY + 16);
-    doc.text(`Contact: ${clinicPhone || 'Reception Desk'}`, 20, leftY + 22);
+    doc.setFontSize(8.2);
+    doc.setTextColor(...textSecondary);
+    doc.text('Cash, Debit/Credit Card, or UPI at Clinic Reception', margin + 5, bottomY + 21);
+    if (clinicPhone) {
+      doc.text(`Billing Desk: ${clinicPhone}`, margin + 5, bottomY + 26.5);
+    }
+
+    if (inv.payments && inv.payments.length > 0) {
+      const latest = inv.payments[inv.payments.length - 1];
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.8);
+      doc.setTextColor(...successGreen);
+      doc.text(
+        `Last Payment: ${formatRs(latest.amount)} via ${latest.method} (${formatDisplayDate(latest.date)})`,
+        margin + 5,
+        bottomY + leftCardH - 5
+      );
+    }
   }
 
-  // Footer bottom stripe
+  // ══════════════════════════════════════════════════
+  // 7. NOTES & AUTHORIZED SIGNATURE BLOCK
+  // ══════════════════════════════════════════════════
+  const sigY = Math.max(bottomY + summaryCardH + 14, docHeight - 36);
+  if (sigY + 22 < docHeight) {
+    if (inv.notes) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(...textSecondary);
+      doc.text('CLINICAL / BILLING NOTES:', margin, sigY - 4);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(...textPrimary);
+      const wrappedNotes = doc.splitTextToSize(inv.notes, leftBoxW);
+      doc.text(wrappedNotes.slice(0, 2), margin, sigY + 1);
+    }
+
+    // Signature Line on Right
+    doc.setDrawColor(...borderGrey);
+    doc.setLineWidth(0.4);
+    doc.line(docWidth - margin - 55, sigY + 6, docWidth - margin, sigY + 6);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.2);
+    doc.setTextColor(...textPrimary);
+    doc.text(doctorName || 'Authorized Signatory', docWidth - margin - 27.5, sigY + 11, {
+      align: 'center',
+    });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(...textSecondary);
+    doc.text(clinicName || 'Clinic Stamp & Signature', docWidth - margin - 27.5, sigY + 15.5, {
+      align: 'center',
+    });
+  }
+
+  // ══════════════════════════════════════════════════
+  // 8. FOOTER BAR
+  // ══════════════════════════════════════════════════
   const thankYouMsg = inv.thankYouMessage || `Thank you for choosing ${clinicName}.`;
-  doc.setFillColor(deepNavy[0], deepNavy[1], deepNavy[2]);
-  doc.rect(0, docHeight - 12, docWidth, 12, 'F');
-  doc.setFontSize(7.5);
+  doc.setFillColor(...palette.footerBg);
+  doc.rect(0, docHeight - 13, docWidth, 13, 'F');
+
+  if (palette.id !== 'novatech') {
+    doc.setDrawColor(...borderGrey);
+    doc.line(0, docHeight - 13, docWidth, docHeight - 13);
+  }
+
+  doc.setFontSize(8);
   doc.setFont('helvetica', 'normal');
-  doc.setTextColor(255, 255, 255);
-  doc.text(`${thankYouMsg}  •  ${clinicName} • Generated by SmileSync`, docWidth / 2, docHeight - 5.5, { align: 'center' });
+  doc.setTextColor(...palette.footerText);
+  doc.text(
+    `${thankYouMsg}   •   ${clinicName}   •   Powered by SmileSync`,
+    docWidth / 2,
+    docHeight - 5.2,
+    { align: 'center' }
+  );
 };

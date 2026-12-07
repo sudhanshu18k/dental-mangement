@@ -7,8 +7,8 @@ import { useAppointmentsStore } from '@/store/useAppointmentsStore';
 import { useClinicStore } from '@/store/useClinicStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { Invoice, PaymentTransaction } from '@/types';
-import { Receipt, IndianRupee, Sparkles, Plus, Edit3 } from 'lucide-react';
-import { generateInvoicePDF } from '@/lib/invoicePdf';
+import { Receipt, IndianRupee, Sparkles, Plus, Edit3, Stethoscope } from 'lucide-react';
+import { generateInvoicePDF, InvoiceTemplateId } from '@/lib/invoicePdf';
 
 import SubscriptionTab from '@/components/SubscriptionTab';
 import BillingStats from './components/BillingStats';
@@ -18,6 +18,7 @@ import { InvoiceFormModal } from './components/InvoiceFormModal';
 import QuickPaymentModal from './components/QuickPaymentModal';
 import InvoicePreviewModal from './components/InvoicePreviewModal';
 import PdfDownloadModal from './components/PdfDownloadModal';
+import InvoiceSettingsModal from './components/InvoiceSettingsModal';
 import { useSyncInvoices, useSyncPatients } from '@/hooks/data';
 
 export default function BillingPage() {
@@ -58,6 +59,13 @@ export default function BillingPage() {
   const [quickPayInvoice, setQuickPayInvoice] = useState<Invoice | null>(null);
   const [previewInvoice, setPreviewInvoice] = useState<Invoice | null>(null);
   const [downloadInv, setDownloadInv] = useState<Invoice | null>(null);
+  const [invoiceSettingsOpen, setInvoiceSettingsOpen] = useState(false);
+
+  const clinicEmail = activeClinic?.invoiceSettings?.clinicEmail || activeClinic?.email || '';
+  const doctorName = activeClinic?.invoiceSettings?.doctorName || activeClinic?.doctorName || '';
+  const doctorRegNo = activeClinic?.invoiceSettings?.doctorRegNo || activeClinic?.doctorRegNo || '';
+  const clinicGstin = activeClinic?.invoiceSettings?.gstin || activeClinic?.gstin || '';
+  const missingCredentials = !doctorName || !doctorRegNo;
 
   /* ── Derived KPI Calculations ── */
   const allPayments = useMemo(() => {
@@ -105,14 +113,23 @@ export default function BillingPage() {
     setInvoiceModalOpen(true);
   };
 
-  const handleDownloadPDF = async (inv: Invoice, template: 'nexora' | 'novatech', watermark: boolean) => {
+  const handleDownloadPDF = async (inv: Invoice, template: InvoiceTemplateId, watermark: boolean) => {
     const patient = patients.find(p => p.id === inv.patientId);
     const appt = inv.appointmentId ? appointments.find(a => a.id === inv.appointmentId) : null;
     await generateInvoicePDF(
       inv,
       patient,
       appt,
-      { clinicName, clinicAddress, clinicPhone, clinicUPI },
+      {
+        clinicName,
+        clinicAddress,
+        clinicPhone,
+        clinicUPI,
+        clinicEmail: activeClinic?.invoiceSettings?.clinicEmail || activeClinic?.email,
+        doctorName: activeClinic?.invoiceSettings?.doctorName || activeClinic?.doctorName,
+        doctorRegNo: activeClinic?.invoiceSettings?.doctorRegNo || activeClinic?.doctorRegNo,
+        gstin: activeClinic?.invoiceSettings?.gstin || activeClinic?.gstin,
+      },
       template,
       watermark
     );
@@ -171,9 +188,42 @@ export default function BillingPage() {
         </div>
 
         {/* Header Action Buttons */}
-        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
           {activeTab === 'invoices' && (
             <>
+              <button
+                className="btn"
+                onClick={() => setInvoiceSettingsOpen(true)}
+                style={{
+                  background: '#ffffff',
+                  border: '1px solid #cbd5e1',
+                  color: '#0f172a',
+                  fontWeight: 700,
+                  padding: '0.75rem 1.15rem',
+                  borderRadius: '1rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  boxShadow: '0 2px 8px var(--shadow-color, rgba(0,0,0,0.04))',
+                  position: 'relative',
+                  transition: 'all 0.2s'
+                }}
+                title="Edit Doctor Name, Reg No, Clinic Email, GSTIN & Invoice Numbering"
+              >
+                <Stethoscope size={17} style={{ color: 'var(--primary, #0284c7)' }} />
+                <span>Doctor &amp; GST Info</span>
+                {missingCredentials && (
+                  <span
+                    style={{
+                      width: '8px',
+                      height: '8px',
+                      borderRadius: '999px',
+                      background: '#f59e0b',
+                      display: 'inline-block',
+                    }}
+                  />
+                )}
+              </button>
               <button 
                 className="btn" 
                 onClick={() => openCreateInvoice('manual')}
@@ -377,6 +427,10 @@ export default function BillingPage() {
         clinicAddress={clinicAddress}
         clinicPhone={clinicPhone}
         clinicUPI={clinicUPI}
+        clinicEmail={clinicEmail}
+        doctorName={doctorName}
+        doctorRegNo={doctorRegNo}
+        gstin={clinicGstin}
         onDownloadPdf={(inv) => {
           setPreviewInvoice(null);
           setDownloadInv(inv);
@@ -391,6 +445,11 @@ export default function BillingPage() {
         invoice={downloadInv}
         onClose={() => setDownloadInv(null)}
         onDownload={handleDownloadPDF}
+      />
+
+      <InvoiceSettingsModal
+        isOpen={invoiceSettingsOpen}
+        onClose={() => setInvoiceSettingsOpen(false)}
       />
 
       <style jsx>{`

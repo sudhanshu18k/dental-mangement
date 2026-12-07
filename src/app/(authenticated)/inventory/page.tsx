@@ -1,8 +1,11 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { useInventoryStore, useClinicStore, useAuthStore } from '@/store';
-import { useSyncInventory } from '@/hooks/data';
+import { useInventoryStore, useProcurementStore, useClinicStore, useAuthStore } from '@/store';
+import { useSyncInventory, useSyncProcurement } from '@/hooks/data';
+import PurchaseOrdersTab, { PreFillPOData } from './components/PurchaseOrdersTab';
+import SuppliersTab from './components/SuppliersTab';
+import LowStockPOModal from './components/LowStockPOModal';
 import {
   Boxes,
   Plus,
@@ -30,7 +33,9 @@ import {
   Layers,
   ClipboardList,
   ArrowUpDown,
-  MapPin
+  MapPin,
+  ShoppingCart,
+  Building2
 } from 'lucide-react';
 import {
   InventoryItem,
@@ -159,10 +164,29 @@ export default function InventoryPage() {
 
   // Scoped Real-time Listeners
   useSyncInventory(activeClinicId, { syncBatches: true, syncMovements: true });
+  useSyncProcurement(activeClinicId);
 
   const items = useInventoryStore((s) => s.items);
   const batches = useInventoryStore((s) => s.batches);
   const movements = useInventoryStore((s) => s.movements);
+  const suppliers = useProcurementStore((s) => s.suppliers);
+  const purchaseOrders = useProcurementStore((s) => s.purchaseOrders);
+  const procurementError = useProcurementStore((s) => s.error);
+
+  // Page Tab & Procurement Orchestration
+  const [activeTab, setActiveTab] = useState<'stock' | 'purchase_orders' | 'suppliers'>('stock');
+  const [preFillPO, setPreFillPO] = useState<PreFillPOData | null>(null);
+  const [lowStockModalOpen, setLowStockModalOpen] = useState(false);
+
+  const openPOCount = useMemo(
+    () => purchaseOrders.filter((p) => p.status === 'draft' || p.status === 'ordered' || p.status === 'shipped').length,
+    [purchaseOrders]
+  );
+
+  const handleTriggerPO = (data: PreFillPOData) => {
+    setPreFillPO(data);
+    setActiveTab('purchase_orders');
+  };
 
   const addItem = useInventoryStore((s) => s.addItem);
   const updateItem = useInventoryStore((s) => s.updateItem);
@@ -557,33 +581,200 @@ export default function InventoryPage() {
               color: '#0f172a'
             }}
           >
-            Inventory & Stock
+            Inventory & Procurement
           </h1>
           <p style={{ fontSize: '0.88rem', color: '#64748b', margin: 0, fontWeight: 500 }}>
-            FEFO batch tracking, low-stock threshold warnings, and atomic clinical consumption logs.
+            {activeTab === 'stock'
+              ? 'FEFO batch tracking, low-stock threshold warnings, and atomic clinical consumption logs.'
+              : activeTab === 'purchase_orders'
+                ? 'Create purchase orders, track supplier dispatches, and auto-restock batches upon delivery.'
+                : 'Manage dental vendors, priced catalogs, and compare rates across suppliers.'}
           </p>
         </div>
 
         {/* Header Action Buttons */}
-        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-          <button
-            onClick={() => {
-              setCustomizedPresets(STARTER_PRESETS);
-              setPresetModalOpen(true);
-            }}
-            className="btn btn-secondary"
-          >
-            <Sparkles size={17} /> Dental Presets
-          </button>
+        {activeTab === 'stock' && (
+          <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            {stats.lowStock + stats.outOfStock > 0 && (
+              <button
+                type="button"
+                onClick={() => setLowStockModalOpen(true)}
+                disabled={isReadOnly}
+                className="btn"
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #fcd34d',
+                  color: '#b45309',
+                  fontWeight: 800,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.4rem'
+                }}
+              >
+                <ShoppingCart size={16} /> Order Low Stock ({stats.lowStock + stats.outOfStock})
+              </button>
+            )}
 
-          <button
-            className="btn btn-primary"
-            onClick={openAddModal}
-          >
-            <Plus size={18} /> Add Consumable
-          </button>
-        </div>
+            <button
+              onClick={() => {
+                setCustomizedPresets(STARTER_PRESETS);
+                setPresetModalOpen(true);
+              }}
+              className="btn btn-secondary"
+            >
+              <Sparkles size={17} /> Dental Presets
+            </button>
+
+            <button
+              className="btn btn-primary"
+              onClick={openAddModal}
+            >
+              <Plus size={18} /> Add Consumable
+            </button>
+          </div>
+        )}
       </div>
+
+      {/* ── Segmented Tab Switcher ── */}
+      <div
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          padding: '0.3rem',
+          background: '#f1f5f9',
+          borderRadius: '1.25rem',
+          gap: '0.25rem',
+          marginBottom: '1.5rem',
+          border: '1px solid #e2e8f0',
+          maxWidth: '100%',
+          overflowX: 'auto'
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setActiveTab('stock')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            padding: '0.55rem 1.15rem',
+            borderRadius: '1rem',
+            border: 'none',
+            fontSize: '0.85rem',
+            fontWeight: activeTab === 'stock' ? 800 : 600,
+            background: activeTab === 'stock' ? '#ffffff' : 'transparent',
+            color: activeTab === 'stock' ? '#0f172a' : '#64748b',
+            boxShadow: activeTab === 'stock' ? '0 2px 8px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)' : 'none',
+            cursor: 'pointer',
+            transition: 'all 0.15s ease',
+            whiteSpace: 'nowrap'
+          }}
+        >
+          <Boxes size={16} style={{ color: activeTab === 'stock' ? 'var(--primary, #0284c7)' : '#94a3b8' }} />
+          <span>Stock & Batches</span>
+          {stats.lowStock + stats.outOfStock > 0 && (
+            <span style={{ fontSize: '0.7rem', fontWeight: 800, background: '#fef3c7', color: '#d97706', padding: '1px 7px', borderRadius: '999px' }}>
+              {stats.lowStock + stats.outOfStock}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('purchase_orders')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            padding: '0.55rem 1.15rem',
+            borderRadius: '1rem',
+            border: 'none',
+            fontSize: '0.85rem',
+            fontWeight: activeTab === 'purchase_orders' ? 800 : 600,
+            background: activeTab === 'purchase_orders' ? '#ffffff' : 'transparent',
+            color: activeTab === 'purchase_orders' ? '#0f172a' : '#64748b',
+            boxShadow: activeTab === 'purchase_orders' ? '0 2px 8px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)' : 'none',
+            cursor: 'pointer',
+            transition: 'all 0.15s ease',
+            whiteSpace: 'nowrap'
+          }}
+        >
+          <ShoppingCart size={16} style={{ color: activeTab === 'purchase_orders' ? 'var(--primary, #0284c7)' : '#94a3b8' }} />
+          <span>Purchase Orders</span>
+          {openPOCount > 0 && (
+            <span style={{ fontSize: '0.7rem', fontWeight: 800, background: 'rgba(var(--primary-rgb, 2, 132, 199), 0.12)', color: 'var(--primary, #0284c7)', padding: '1px 7px', borderRadius: '999px' }}>
+              {openPOCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('suppliers')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            padding: '0.55rem 1.15rem',
+            borderRadius: '1rem',
+            border: 'none',
+            fontSize: '0.85rem',
+            fontWeight: activeTab === 'suppliers' ? 800 : 600,
+            background: activeTab === 'suppliers' ? '#ffffff' : 'transparent',
+            color: activeTab === 'suppliers' ? '#0f172a' : '#64748b',
+            boxShadow: activeTab === 'suppliers' ? '0 2px 8px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)' : 'none',
+            cursor: 'pointer',
+            transition: 'all 0.15s ease',
+            whiteSpace: 'nowrap'
+          }}
+        >
+          <Building2 size={16} style={{ color: activeTab === 'suppliers' ? 'var(--primary, #0284c7)' : '#94a3b8' }} />
+          <span>Suppliers & Catalog</span>
+          {suppliers.length > 0 && (
+            <span style={{ fontSize: '0.7rem', fontWeight: 800, background: '#f1f5f9', color: '#475569', padding: '1px 7px', borderRadius: '999px' }}>
+              {suppliers.length}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {procurementError && (activeTab === 'purchase_orders' || activeTab === 'suppliers') && (
+        <div
+          style={{
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            borderRadius: '14px',
+            padding: '0.9rem 1.15rem',
+            marginBottom: '1.15rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.75rem',
+            color: '#991b1b',
+            fontSize: '0.84rem',
+            fontWeight: 600,
+          }}
+        >
+          <AlertTriangle size={18} color="#dc2626" style={{ flexShrink: 0 }} />
+          <div>
+            <strong>Firebase Rules Deployment Required:</strong> {procurementError}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'purchase_orders' && (
+        <PurchaseOrdersTab
+          preFillPO={preFillPO}
+          onClearPreFill={() => setPreFillPO(null)}
+          onOpenLowStockWizard={() => setLowStockModalOpen(true)}
+        />
+      )}
+
+      {activeTab === 'suppliers' && (
+        <SuppliersTab onCreatePOFromSupplier={handleTriggerPO} />
+      )}
+
+      {activeTab === 'stock' && (
+        <>
 
       {/* ── KPI Metric Cards ── */}
       <div className="grid grid-4 gap-4 mb-6">
@@ -1285,6 +1476,15 @@ export default function InventoryPage() {
           })}
         </div>
       )}
+        </>
+      )}
+
+      {/* ── Low Stock → Purchase Order Wizard ── */}
+      <LowStockPOModal
+        open={lowStockModalOpen}
+        onClose={() => setLowStockModalOpen(false)}
+        onGeneratePO={handleTriggerPO}
+      />
 
       {/* ── Add / Edit Item Modal ── */}
       {addModalOpen && (

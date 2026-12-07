@@ -22,6 +22,7 @@ import { useInvoicesStore } from './store/useInvoicesStore';
 import { useFollowUpsStore } from './store/useFollowUpsStore';
 import { useLabOrdersStore } from './store/useLabOrdersStore';
 import { useInventoryStore } from './store/useInventoryStore';
+import { useProcurementStore } from './store/useProcurementStore';
 
 export {
   useAuthStore,
@@ -32,6 +33,7 @@ export {
   useFollowUpsStore,
   useLabOrdersStore,
   useInventoryStore,
+  useProcurementStore,
 };
 export * from './store/helpers';
 export type { AuthState } from './store/useAuthStore';
@@ -42,6 +44,7 @@ export type { InvoicesState } from './store/useInvoicesStore';
 export type { FollowUpsState } from './store/useFollowUpsStore';
 export type { LabOrdersState } from './store/useLabOrdersStore';
 export type { InventoryState } from './store/useInventoryStore';
+export type { ProcurementState } from './store/useProcurementStore';
 
 export interface StoreState {
   patients: Patient[];
@@ -128,6 +131,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       useFollowUpsStore.getState().reset();
       useLabOrdersStore.getState().reset();
       useInventoryStore.getState().reset();
+      useProcurementStore.getState().reset();
       useAuthStore.getState().setIsLoading(false);
       return;
     }
@@ -360,6 +364,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       useFollowUpsStore.getState().reset();
       useLabOrdersStore.getState().reset();
       useInventoryStore.getState().reset();
+      useProcurementStore.getState().reset();
       return;
     }
 
@@ -368,6 +373,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     useAppointmentsStore.getState().clearStaleData(activeClinicId);
     useInvoicesStore.getState().clearStaleData(activeClinicId);
     useFollowUpsStore.getState().clearStaleData(activeClinicId);
+    useProcurementStore.getState().clearStaleData(activeClinicId);
   }, [activeClinicId]);
 
   return (

@@ -58,6 +58,14 @@ service cloud.firestore {
       match /inventoryMovements/{movementId} {
         allow read, write: if true;
       }
+
+      match /suppliers/{supplierId} {
+        allow read, write: if true;
+      }
+
+      match /purchaseOrders/{poId} {
+        allow read, write: if true;
+      }
     }
 
     // Platform Level Collections (Admin, Subscriptions, Settings)

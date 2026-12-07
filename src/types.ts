@@ -419,3 +419,94 @@ export type InventoryItem = {
   createdAt: string;
   updatedAt: string;
 };
+
+// ── Supplier & Purchase Order Management ──
+export type SupplierCatalogItem = {
+  id: string;
+  inventoryItemId?: string;
+  itemName: string;
+  category?: InventoryCategory;
+  unit: string;
+  unitPrice: number;
+  sku?: string;
+  leadTimeDays?: number;
+  notes?: string;
+  updatedAt: string;
+};
+
+export type Supplier = {
+  id: string;
+  clinicId: string;
+  name: string;
+  contactPerson?: string;
+  phone: string;
+  email?: string;
+  address?: string;
+  gstin?: string;
+  paymentTerms?: string; // e.g. "Net 15", "COD", "Advance"
+  notes?: string;
+  catalog: SupplierCatalogItem[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PurchaseOrderStatus =
+  | 'draft'
+  | 'ordered'
+  | 'shipped'
+  | 'received'
+  | 'closed'
+  | 'cancelled';
+
+export type PurchaseOrderItem = {
+  id: string;
+  inventoryItemId?: string;
+  itemName: string;
+  category?: InventoryCategory;
+  unit: string;
+  quantityOrdered: number;
+  quantityReceived?: number;
+  unitPrice: number;
+  totalPrice: number;
+  batchNumber?: string;
+  expiryDate?: string;
+};
+
+export type PurchaseOrder = {
+  id: string;
+  clinicId: string;
+  poNumber: string; // e.g. "PO-1001"
+  supplierId: string;
+  supplierName: string;
+  supplierPhone?: string;
+  supplierEmail?: string;
+  status: PurchaseOrderStatus;
+  items: PurchaseOrderItem[];
+  subtotal: number;
+  tax?: number;
+  shippingCost?: number;
+  totalAmount: number;
+  expectedDeliveryDate?: string;
+  orderedDate?: string;
+  shippedDate?: string;
+  receivedDate?: string;
+  closedDate?: string;
+  notes?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export const VALID_PO_STATUS_TRANSITIONS: Record<PurchaseOrderStatus, PurchaseOrderStatus[]> = {
+  draft: ['ordered', 'cancelled'],
+  ordered: ['shipped', 'received', 'cancelled'],
+  shipped: ['received', 'cancelled'],
+  received: ['closed'],
+  closed: [],
+  cancelled: ['draft'],
+};
+
+export function isValidPOStatusTransition(from: PurchaseOrderStatus, to: PurchaseOrderStatus): boolean {
+  if (from === to) return true;
+  return VALID_PO_STATUS_TRANSITIONS[from]?.includes(to) ?? false;
+}

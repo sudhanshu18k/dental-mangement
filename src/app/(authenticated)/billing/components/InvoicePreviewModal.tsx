@@ -17,6 +17,10 @@ interface InvoicePreviewModalProps {
   clinicAddress: string;
   clinicPhone: string;
   clinicUPI: string;
+  clinicEmail?: string;
+  doctorName?: string;
+  doctorRegNo?: string;
+  gstin?: string;
   onDownloadPdf: (inv: Invoice) => void;
   onRecordPayment: (inv: Invoice) => void;
 }
@@ -28,6 +32,10 @@ export default function InvoicePreviewModal({
   clinicAddress,
   clinicPhone,
   clinicUPI,
+  clinicEmail,
+  doctorName,
+  doctorRegNo,
+  gstin,
   onDownloadPdf,
   onRecordPayment,
 }: InvoicePreviewModalProps) {
@@ -209,6 +217,20 @@ export default function InvoicePreviewModal({
                 >
                   {(clinicName || 'SmileSync').toUpperCase()}
                 </h3>
+                {(doctorName || doctorRegNo) && (
+                  <p
+                    style={{
+                      margin: '0.2rem 0 0',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      color: 'var(--on-surface)',
+                    }}
+                  >
+                    {doctorName}
+                    {doctorName && doctorRegNo ? ' • ' : ''}
+                    {doctorRegNo ? `Reg: ${doctorRegNo}` : ''}
+                  </p>
+                )}
                 <p
                   style={{
                     margin: '0.25rem 0 0',
@@ -228,7 +250,20 @@ export default function InvoicePreviewModal({
                   }}
                 >
                   Phone: {clinicPhone || 'Not set'}
+                  {clinicEmail ? ` • ${clinicEmail}` : ''}
                 </p>
+                {gstin && (
+                  <p
+                    style={{
+                      margin: '0.15rem 0 0',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      color: 'var(--on-surface-variant)',
+                    }}
+                  >
+                    GSTIN: {gstin}
+                  </p>
+                )}
               </div>
 
               {/* Dotted Divider */}
