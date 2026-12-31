@@ -108,8 +108,8 @@ Currently, SmileSync is being used by **5 dental clinics**.
                      |
           -------------------------
           |           |           |
-       Firebase    Firestore   Firebase
-         Auth        DB        Storage
+       clerk    Firestore        cludeflare
+         Auth        DB            d1 severless storage 
                      |
               Vercel Deployment
 ```
